@@ -130,8 +130,7 @@ const ProfilePage = () => {
     const { name, value } = e.target;
     setProfile(p => ({ ...p, [name]: value }));
   };
-
-  const handleSave = async () => {
+    const handleSave = async () => {
     try {
       const empNo = authService.getEmpNo() || 'employee';
       try {
