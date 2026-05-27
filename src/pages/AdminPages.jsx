@@ -79,6 +79,7 @@ export const OnboardEmployeePage = () => {
     empNo: '',
     name: '',
     email: '',
+    password: '', // Custom password option
     phoneNo: '',
     department: 'IT',
     sbu: 'OPS',
@@ -110,6 +111,7 @@ export const OnboardEmployeePage = () => {
       empNo: '',
       name: '',
       email: '',
+      password: '', // Reset custom password
       phoneNo: '',
       department: 'IT',
       sbu: 'OPS',
@@ -436,6 +438,20 @@ RITES Healthcare - Ministry of Railways, Govt of India.
                     <MenuItem value="ADMIN">System Administrator</MenuItem>
                   </Select>
                 </FormControl>
+              </Grid>
+
+              <Grid item xs={12} sm={4}>
+                <TextField
+                  label="Initial Password"
+                  name="password"
+                  type="password"
+                  placeholder="Leave blank to auto-generate..."
+                  value={form.password}
+                  onChange={handleChange}
+                  fullWidth
+                  size="small"
+                  helperText="Leave blank for random auto-generation"
+                />
               </Grid>
             </Grid>
 

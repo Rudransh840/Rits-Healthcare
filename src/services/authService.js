@@ -186,7 +186,9 @@ const authService = {
         throw new Error(`Account with Employee ID ${data.empNo} already exists`);
       }
 
-      const tempPassword = `RTS2026@Emp${Math.floor(100 + Math.random() * 900)}`;
+      const tempPassword = (data.password && data.password.trim())
+        ? data.password.trim()
+        : `RTS2026@Emp${Math.floor(100 + Math.random() * 900)}`;
       
       mockUsers[empNoLower] = {
         password: tempPassword,

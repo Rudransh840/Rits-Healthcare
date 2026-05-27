@@ -162,7 +162,7 @@ router.get('/stats', async (req, res) => {
  */
 router.post('/employees/onboard', async (req, res) => {
   const {
-    empNo, name, email, phoneNo, department, sbu, designation,
+    empNo, name, email, password, phoneNo, department, sbu, designation,
     maleFemale, dob, doj, bloodGroup, placeOfPosting, reportingManager,
     empType, role
   } = req.body;
@@ -184,8 +184,10 @@ router.post('/employees/onboard', async (req, res) => {
       return res.status(400).json({ message: `Profile with Email ${email} already exists` });
     }
 
-    // Auto-generate temporary password
-    const tempPassword = `RTS2026@Emp${Math.floor(100 + Math.random() * 900)}`;
+    // Use custom password if provided, otherwise auto-generate temporary password
+    const tempPassword = (password && password.trim())
+      ? password.trim()
+      : `RTS2026@Emp${Math.floor(100 + Math.random() * 900)}`;
 
     // Hash temporary password
     const salt = await bcrypt.genSalt(10);
