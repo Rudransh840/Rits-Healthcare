@@ -86,15 +86,22 @@ export const EmployeeDashboard = () => {
         } catch (apiErr) {
           console.warn('API connection offline, using mock data.');
           // Mock data fallback
-          setProfile({
-            empNo: 'employee',
-            name: authService.getName() || 'Rahul Verma',
-            designation: 'Senior Systems Engineer',
-            sbu: authService.getSbu() || 'OPS',
-            profileCompleted: 85,
-            bloodGroup: 'O+',
-            medicalHistory: ['Hypertension (Mild) - Diagnosed 2024', 'Dust Allergy'],
-          });
+          const mockEmps = JSON.parse(localStorage.getItem('hc_mock_employees')) || [];
+          const foundEmp = mockEmps.find(e => e.empNo.toLowerCase() === empNo.toLowerCase());
+          if (foundEmp) {
+            setProfile(foundEmp);
+          } else {
+            setProfile({
+              empNo: 'employee',
+              name: authService.getName() || 'Rahul Verma',
+              designation: 'Senior Systems Engineer',
+              sbu: authService.getSbu() || 'OPS',
+              dob: '1980-05-15', // Make over 40 for testing age warning
+              profileCompleted: 85,
+              bloodGroup: 'O+',
+              medicalHistory: ['Hypertension (Mild) - Diagnosed 2024', 'Dust Allergy'],
+            });
+          }
           setClaims([
             { _id: '1', filename: 'prescription-sample.pdf', filetype: 'application/pdf', claimAmount: 4500, claimType: 'PRESCRIPTION', status: 'PENDING', uploadDate: new Date() },
             { _id: '2', filename: 'dental-bill-2026.png', filetype: 'image/png', claimAmount: 8500, claimType: 'MEDICAL_BILL', status: 'APPROVED', remarks: 'Approved after verification.', uploadDate: new Date() },
@@ -120,9 +127,42 @@ export const EmployeeDashboard = () => {
   const approvedSum = claims.filter(c => c.status === 'APPROVED').reduce((sum, c) => sum + c.claimAmount, 0);
   const pendingSum = claims.filter(c => c.status === 'PENDING').reduce((sum, c) => sum + c.claimAmount, 0);
 
+  const calculateAge = (dobString) => {
+    if (!dobString) return 0;
+    const dob = new Date(dobString);
+    if (isNaN(dob.getTime())) return 0;
+    const today = new Date();
+    let age = today.getFullYear() - dob.getFullYear();
+    const m = today.getMonth() - dob.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
+      age--;
+    }
+    return age;
+  };
+
+  const age = profile?.dob ? calculateAge(profile.dob) : 0;
+
   return (
     <DashboardLayout title="Employee Portal">
       <Grid container spacing={3}>
+        {age >= 40 && (
+          <Grid item xs={12}>
+            <Alert
+              severity="warning"
+              variant="filled"
+              icon={<Warning sx={{ fontSize: 22 }} />}
+              sx={{
+                borderRadius: '8px',
+                fontWeight: 600,
+                background: 'linear-gradient(135deg, #DD6B20 0%, #C05621 100%)',
+                boxShadow: '0 4px 12px rgba(221, 107, 32, 0.2)',
+                py: 1.5,
+              }}
+            >
+              Mandatory Annual Medical Examination Notice: As per RITES Enterprise Medical Policy, all employees aged 40 and above are required to undergo a comprehensive health assessment. Please schedule your checkup or submit your latest report.
+            </Alert>
+          </Grid>
+        )}
         {/* Profile and Completeness Panel */}
         <Grid item xs={12} md={5}>
           <Card sx={{ background: 'linear-gradient(135deg, #0A3D62 0%, #1A5276 100%)', color: '#fff', height: '100%' }}>

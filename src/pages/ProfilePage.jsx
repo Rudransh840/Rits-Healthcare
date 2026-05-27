@@ -30,6 +30,7 @@ import {
   Edit,
   AddCircle,
   Delete,
+  Warning,
 } from '@mui/icons-material';
 import DashboardLayout from '../layouts/DashboardLayout';
 import { apiClient } from '../services/authService';
@@ -58,11 +59,16 @@ const ProfilePage = () => {
           setProfile(res.data);
         } catch (apiErr) {
           console.warn('API connection offline, fetching mock profile data.');
-          setProfile({
-            empNo: 'employee',
-            name: authService.getName() || 'Rahul Verma',
-            designation: 'Senior Systems Engineer',
-            curDiscipline: 'Information Technology',
+          const mockEmps = JSON.parse(localStorage.getItem('hc_mock_employees')) || [];
+          const foundEmp = mockEmps.find(e => e.empNo.toLowerCase() === empNo.toLowerCase());
+          if (foundEmp) {
+            setProfile(foundEmp);
+          } else {
+            setProfile({
+              empNo: 'employee',
+              name: authService.getName() || 'Rahul Verma',
+              designation: 'Senior Systems Engineer',
+              curDiscipline: 'Information Technology',
             oldDiscipline: 'Software Engineering',
             dob: '1990-08-15',
             doj: '2016-04-12',
@@ -116,6 +122,7 @@ const ProfilePage = () => {
               'Dust Allergy'
             ]
           });
+          }
         }
       } catch (err) {
         console.error(err);
@@ -205,9 +212,42 @@ const ProfilePage = () => {
     );
   }
 
+  const calculateAge = (dobString) => {
+    if (!dobString) return 0;
+    const dob = new Date(dobString);
+    if (isNaN(dob.getTime())) return 0;
+    const today = new Date();
+    let age = today.getFullYear() - dob.getFullYear();
+    const m = today.getMonth() - dob.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
+      age--;
+    }
+    return age;
+  };
+
+  const age = profile?.dob ? calculateAge(profile.dob) : 0;
+
   return (
     <DashboardLayout title="My Healthcare Profile">
       <Grid container spacing={3}>
+        {age >= 40 && (
+          <Grid item xs={12}>
+            <Alert
+              severity="warning"
+              variant="filled"
+              icon={<Warning sx={{ fontSize: 22 }} />}
+              sx={{
+                borderRadius: '8px',
+                fontWeight: 600,
+                background: 'linear-gradient(135deg, #DD6B20 0%, #C05621 100%)',
+                boxShadow: '0 4px 12px rgba(221, 107, 32, 0.2)',
+                py: 1.5,
+              }}
+            >
+              Mandatory Annual Medical Examination Notice: As per RITES Enterprise Medical Policy, all employees aged 40 and above are required to undergo a comprehensive health assessment. Please schedule your checkup or submit your latest report.
+            </Alert>
+          </Grid>
+        )}
         {/* Header Profile Summary Card */}
         <Grid item xs={12}>
           <Card sx={{ background: '#fff', p: 3 }}>
