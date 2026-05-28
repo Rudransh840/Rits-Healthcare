@@ -2,8 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Box,
-  Card,
-  CardContent,
   TextField,
   Button,
   Typography,
@@ -13,7 +11,8 @@ import {
   Checkbox,
   Alert,
   CircularProgress,
-  Divider,
+  Card,
+  CardContent,
 } from '@mui/material';
 import {
   Visibility,
@@ -21,6 +20,9 @@ import {
   Person,
   LockOutlined,
   ArrowForward,
+  Shield,
+  ContactSupport,
+  MedicalServices,
 } from '@mui/icons-material';
 
 import CompanyLogo from '../components/CompanyLogo';
@@ -29,56 +31,42 @@ import { getDashboardRoute } from '../utils/roleUtils';
 import { validateLoginForm, isFormValid } from '../utils/validators';
 
 const styles = `
-@keyframes float1 {
-  0% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(40px, -60px) scale(1.1); }
-  100% { transform: translate(0, 0) scale(1); }
+html, body {
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100% !important;
+  max-width: 100vw !important;
+  overflow-x: hidden !important;
+  background-color: #F8FAFC !important;
+  box-sizing: border-box !important;
 }
-@keyframes float2 {
-  0% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(-50px, 40px) scale(0.9); }
-  100% { transform: translate(0, 0) scale(1); }
+
+@media (min-width: 900px) {
+  html, body {
+    height: 100vh !important;
+    overflow: hidden !important;
+  }
+}
+
+*, *::before, *::after {
+  box-sizing: border-box !important;
+}
+
+@keyframes pulse {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(30, 132, 73, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(30, 132, 73, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(30, 132, 73, 0); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.fade-in {
+  animation: fadeIn 0.3s cubic-bezier(0.25, 1, 0.5, 1) forwards;
 }
 `;
-
-const BackgroundBlobs = () => (
-  <Box
-    sx={{
-      position: 'fixed',
-      inset: 0,
-      overflow: 'hidden',
-      zIndex: 0,
-      pointerEvents: 'none',
-    }}
-  >
-    {/* Blob 1 */}
-    <Box
-      sx={{
-        position: 'absolute',
-        top: '-10%',
-        left: '-10%',
-        width: '55vw',
-        height: '55vw',
-        borderRadius: '60% 40% 70% 30% / 50% 60% 40% 50%',
-        background: 'radial-gradient(circle at 40% 40%, rgba(10,61,98,0.15) 0%, transparent 70%)',
-        animation: 'float1 25s ease-in-out infinite',
-      }}
-    />
-    {/* Blob 2 */}
-    <Box
-      sx={{
-        position: 'absolute',
-        bottom: '-10%',
-        right: '-10%',
-        width: '50vw',
-        height: '50vw',
-        borderRadius: '50% 60% 30% 70% / 40% 50% 60% 50%',
-        background: 'radial-gradient(circle at 60% 60%, rgba(23,165,137,0.1) 0%, transparent 70%)',
-        animation: 'float2 30s ease-in-out infinite',
-      }}
-    />
-  </Box>
-);
 
 const LoginPage = () => {
   const navigate = useNavigate();
@@ -89,11 +77,10 @@ const LoginPage = () => {
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState('');
-  const [, setMounted] = useState(false);
+  const [infoMessage, setInfoMessage] = useState('');
 
   // Redirect if already authenticated
   useEffect(() => {
-    setMounted(true);
     if (authService.isAuthenticated()) {
       if (authService.getFirstLogin()) {
         navigate('/first-login', { replace: true });
@@ -156,194 +143,488 @@ const LoginPage = () => {
   return (
     <Box
       sx={{
-        position: 'relative',
-        minHeight: '100vh',
+        width: '100%',
+        height: '100vh',
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: '#F0F4F8',
+        flexDirection: 'column',
+        backgroundColor: '#F8FAFC',
         overflow: 'hidden',
-        py: 4,
-        px: 2,
+        boxSizing: 'border-box',
       }}
     >
-      <BackgroundBlobs />
-      
-      {/* styles tag for animations */}
       <style>{styles}</style>
-      
-      <Card
+
+      {/* 1. TOP GOVERNMENT STRIP (36px height) */}
+      <Box
         sx={{
-          position: 'relative',
-          width: '100%',
-          maxWidth: 440,
-          zIndex: 1,
-          borderRadius: 4,
-          boxShadow: '0 20px 60px rgba(10,61,98,0.15), 0 4px 16px rgba(10,61,98,0.08)',
-          background: 'rgba(255, 255, 255, 0.95)',
-          backdropFilter: 'blur(10px)',
-          border: '1px solid rgba(255, 255, 255, 0.8)',
+          height: '36px',
+          backgroundColor: '#051423',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          px: { xs: 2, md: 4 },
+          color: '#FFFFFF',
+          zIndex: 10,
+          boxSizing: 'border-box',
         }}
       >
-        <CardContent sx={{ p: 4 }}>
-          {/* Brand Logo & Title */}
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mb: 4 }}>
-            <CompanyLogo size="medium" />
-            <Typography variant="h5" sx={{ color: '#0A3D62', mt: 2, fontWeight: 700, fontFamily: '"IBM Plex Serif", Georgia, serif' }}>
-              RITES Healthcare
-            </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ letterSpacing: 1.5, textTransform: 'uppercase', mt: 0.5, fontWeight: 600 }}>
-              Employee Health Portal
+        <Typography
+          sx={{
+            fontSize: { xs: '0.65rem', sm: '0.72rem' },
+            fontWeight: 500,
+            fontFamily: '"IBM Plex Sans", sans-serif',
+            letterSpacing: 0.2,
+          }}
+        >
+          भारत सरकार | Government of India &middot; Ministry of Railways
+        </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <Typography
+            component="a"
+            href="#main-content"
+            sx={{
+              fontSize: '0.7rem',
+              color: 'rgba(255, 255, 255, 0.8)',
+              textDecoration: 'none',
+              display: { xs: 'none', sm: 'block' },
+              '&:hover': { color: '#FFFFFF' },
+            }}
+          >
+            Skip to content
+          </Typography>
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              backgroundColor: 'rgba(255,255,255,0.1)',
+              borderRadius: '4px',
+              px: 1,
+              py: 0.25,
+              cursor: 'pointer',
+            }}
+            onClick={() => {
+              setInfoMessage("Hindi language pack is loading. translations are initializing.");
+              setTimeout(() => setInfoMessage(''), 5000);
+            }}
+          >
+            <Typography sx={{ fontSize: '0.68rem', fontWeight: 600, color: '#FFFFFF' }}>
+              EN / हिन्दी
             </Typography>
           </Box>
+        </Box>
+      </Box>
 
-          {apiError && (
-            <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
-              {apiError}
-            </Alert>
-          )}
+      {/* 2. MAIN HEADER (64px height) */}
+      <Box
+        sx={{
+          height: '64px',
+          backgroundColor: '#FFFFFF',
+          borderBottom: '1px solid #E2E8F0',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          px: { xs: 2, md: 4 },
+          boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
+          zIndex: 9,
+          boxSizing: 'border-box',
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1.5, md: 3 } }}>
+          <CompanyLogo size="small" variant="full" />
+        </Box>
 
-          <Box component="form" onSubmit={handleSubmit} noValidate>
-            <TextField
-              margin="normal"
-              required
-              fullWidth
-              id="username"
-              label="Employee ID"
-              name="username"
-              autoComplete="username"
-              autoFocus
-              value={form.username}
-              onChange={handleChange}
-              error={!!errors.username}
-              helperText={errors.username}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Person sx={{ color: 'text.secondary' }} />
-                  </InputAdornment>
-                ),
-              }}
-              sx={{ mb: 2 }}
-            />
-            
-            <TextField
-              margin="normal"
-              required
-              fullWidth
-              name="password"
-              label="Password"
-              type={showPassword ? 'text' : 'password'}
-              id="password"
-              autoComplete="current-password"
-              value={form.password}
-              onChange={handleChange}
-              error={!!errors.password}
-              helperText={errors.password}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <LockOutlined sx={{ color: 'text.secondary' }} />
-                  </InputAdornment>
-                ),
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <IconButton
-                      onClick={() => setShowPassword(!showPassword)}
-                      edge="end"
-                    >
-                      {showPassword ? <VisibilityOff /> : <Visibility />}
-                    </IconButton>
-                  </InputAdornment>
-                ),
-              }}
-              sx={{ mb: 2 }}
-            />
+        <Box sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', gap: 1 }}>
+          <MedicalServices sx={{ color: '#0A3D62', fontSize: 16 }} />
+          <Typography
+            sx={{
+              fontWeight: 800,
+              fontSize: '0.72rem',
+              color: '#0A3D62',
+              letterSpacing: 0.5,
+              textTransform: 'uppercase',
+            }}
+          >
+            Employee Health Management System
+          </Typography>
+          <Box
+            sx={{
+              width: 7,
+              height: 7,
+              borderRadius: '50%',
+              backgroundColor: '#1E8449',
+              animation: 'pulse 2s infinite',
+              ml: 0.5,
+            }}
+          />
+        </Box>
 
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    color="primary"
-                  />
-                }
-                label={
-                  <Typography variant="body2" color="text.secondary" sx={{ userSelect: 'none' }}>
-                    Remember me
-                  </Typography>
-                }
-              />
-            </Box>
+        {/* Dynamic spacer on the right to keep the center title balanced and aligned */}
+        <Box sx={{ width: { xs: 'auto', md: '120px' } }} />
+      </Box>
 
-            <Button
-              type="submit"
-              fullWidth
-              variant="contained"
-              disabled={loading}
-              endIcon={!loading && <ArrowForward />}
+      {/* 3. MAIN SPLIT-SCREEN LAYOUT SECTION (50/50 split) */}
+      <Box
+        sx={{
+          flex: 1,
+          display: 'flex',
+          flexDirection: { xs: 'column', md: 'row' },
+          height: { xs: 'auto', md: 'calc(100vh - 100px)' },
+          width: '100%',
+          overflow: 'hidden',
+          boxSizing: 'border-box',
+        }}
+      >
+        {/* LEFT COLUMN: VISUAL HERO PANEL (50% Width) */}
+        <Box
+          sx={{
+            width: { xs: '100%', md: '50%' },
+            height: { xs: '380px', md: '100%' },
+            position: 'relative',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            p: { xs: 3, sm: 4, md: 5 },
+            color: '#FFFFFF',
+            overflow: 'hidden',
+            backgroundImage: 'url(/rites_healthcare_banner.png)',
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            boxSizing: 'border-box',
+            '&::before': {
+              content: '""',
+              position: 'absolute',
+              inset: 0,
+              background: 'linear-gradient(135deg, rgba(10, 61, 98, 0.7) 0%, rgba(23, 165, 137, 0.55) 100%)',
+              zIndex: 1,
+            },
+            '&::after': {
+              content: '""',
+              position: 'absolute',
+              inset: 0,
+              background: 'radial-gradient(circle, rgba(255,255,255,0.04) 1px, transparent 1px)',
+              backgroundSize: '24px 24px',
+              opacity: 0.5,
+              zIndex: 1,
+            },
+          }}
+        >
+          {/* Top Operational Badge */}
+          <Box sx={{ display: 'flex', zIndex: 2 }}>
+            <Box
               sx={{
-                py: 1.5,
-                background: 'linear-gradient(135deg, #0A3D62 0%, #17A589 100%)',
-                boxShadow: '0 4px 14px rgba(10,61,98,0.3)',
-                transition: 'all 0.25s ease',
-                '&:hover': {
-                  background: 'linear-gradient(135deg, #061E30 0%, #0E6655 100%)',
-                  transform: 'translateY(-1px)',
-                  boxShadow: '0 6px 20px rgba(10,61,98,0.4)',
-                },
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.75,
+                backgroundColor: 'rgba(30, 132, 73, 0.2)',
+                border: '1px solid rgba(46, 204, 113, 0.25)',
+                borderRadius: '4px',
+                px: 1.5,
+                py: 0.5,
               }}
             >
-              {loading ? <CircularProgress size={24} color="inherit" /> : 'Sign In'}
-            </Button>
+              <Box sx={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: '#2ecc71', animation: 'pulse 1.5s infinite' }} />
+              <Typography sx={{ fontSize: '0.65rem', fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', color: '#2ecc71' }}>
+                System Operational
+              </Typography>
+            </Box>
           </Box>
 
-          {/* Divider */}
-          <Divider sx={{ my: 3 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ px: 1 }}>
-              Need help?
-            </Typography>
-          </Divider>
-
-          {/* Support */}
-          <Box sx={{ textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-              Contact IT Support
+          {/* Heading Content - Centered & Glassmorphic Container */}
+          <Box
+            sx={{
+              zIndex: 2,
+              my: 'auto',
+              maxWidth: '520px',
+              p: { xs: 2.5, sm: 4 },
+              background: 'rgba(255, 255, 255, 0.03)',
+              backdropFilter: 'blur(16px)',
+              border: '1px solid rgba(255, 255, 255, 0.08)',
+              borderRadius: 3,
+              boxShadow: '0 20px 40px rgba(0, 0, 0, 0.2)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 2,
+              boxSizing: 'border-box',
+            }}
+          >
+            <Typography
+              variant="h3"
+              sx={{
+                fontFamily: '"IBM Plex Serif", Georgia, serif',
+                fontWeight: 700,
+                lineHeight: 1.25,
+                fontSize: { xs: '1.45rem', sm: '1.9rem', md: '2.3rem' },
+                letterSpacing: '-0.5px',
+                color: '#FFFFFF',
+              }}
+            >
+              Caring for those who build the nation's railways.
             </Typography>
             <Typography
-              component="a"
-              href="mailto:it.support@company.com"
-              variant="body2"
               sx={{
-                color: '#0A3D62',
-                fontWeight: 600,
-                textDecoration: 'none',
-                '&:hover': { color: '#17A589' },
-                transition: 'color 0.2s',
+                fontSize: { xs: '0.82rem', sm: '0.9rem', md: '0.96rem' },
+                opacity: 0.9,
+                lineHeight: 1.6,
+                color: '#E2E8F0',
+                fontWeight: 400,
+                letterSpacing: '0.1px',
               }}
             >
-              it.support@rites.com
+              Unified access to medical reimbursements, empanelled hospitals, dependant records and wellness benefits &mdash; all behind a single secure sign-in.
             </Typography>
           </Box>
 
-          {/* Footer */}
-          <Box sx={{ mt: 5, textAlign: 'center' }}>
-            <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.6 }}>
-              By signing in you agree to our{' '}
-              <Box component="a" href="#terms" sx={{ color: '#0A3D62', textDecoration: 'none' }}>
-                Terms of Use
-              </Box>{' '}
-              and{' '}
-              <Box component="a" href="#privacy" sx={{ color: '#0A3D62', textDecoration: 'none' }}>
-                Privacy Policy
-              </Box>
-              <br />
-              © {new Date().getFullYear()} RITES Healthcare - Ministry of Railways, Govt of India. All rights reserved.
+          {/* Left Hero Footer */}
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              zIndex: 2,
+              borderTop: '1px solid rgba(255, 255, 255, 0.15)',
+              pt: 2,
+              flexWrap: 'wrap',
+              gap: 1,
+              boxSizing: 'border-box',
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <Shield sx={{ color: 'rgba(255, 255, 255, 0.75)', fontSize: 13 }} />
+              <Typography sx={{ fontSize: '0.65rem', color: 'rgba(255, 255, 255, 0.75)', fontWeight: 500 }}>
+                Protected by CERT-In compliant infrastructure
+              </Typography>
+            </Box>
+            <Typography sx={{ fontSize: '0.65rem', color: 'rgba(255, 255, 255, 0.6)', fontWeight: 500 }}>
+              &copy; 2026 RITES Limited
             </Typography>
           </Box>
-        </CardContent>
-      </Card>
+        </Box>
+
+        {/* RIGHT COLUMN: SECURE AUTHENTICATION CARD PANEL (50% Width) */}
+        <Box
+          sx={{
+            width: { xs: '100%', md: '50%' },
+            height: { xs: 'auto', md: '100%' },
+            backgroundColor: '#F8FAFC',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            alignItems: 'center',
+            p: { xs: 3, sm: 4, md: 5 },
+            overflowY: 'auto',
+            boxSizing: 'border-box',
+          }}
+        >
+          {/* Centered Premium Login Card */}
+          <Card
+            component="form"
+            onSubmit={handleSubmit}
+            noValidate
+            sx={{
+              width: '100%',
+              maxWidth: '460px',
+              backgroundColor: '#FFFFFF',
+              borderRadius: 3,
+              border: '1px solid rgba(226, 232, 240, 0.8)',
+              boxShadow: '0 10px 30px rgba(10, 61, 98, 0.05)',
+              boxSizing: 'border-box',
+              className: 'fade-in',
+            }}
+          >
+            <CardContent sx={{ p: { xs: 3.5, sm: 5 } }}>
+              {/* Header Title */}
+              <Box sx={{ mb: 3.5 }}>
+                <Typography sx={{ fontSize: '0.62rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.8, color: '#17A589', mb: 0.5 }}>
+                  EMPLOYEE PORTAL SIGN IN
+                </Typography>
+                <Typography variant="h5" sx={{ fontFamily: '"IBM Plex Sans", sans-serif', fontWeight: 700, color: '#0A3D62', mb: 0.5, fontSize: '1.45rem', letterSpacing: '-0.3px' }}>
+                  RITES Active Directory
+                </Typography>
+                <Typography sx={{ color: '#5D6D7E', fontSize: '0.78rem', fontWeight: 500 }}>
+                  Sign in with your official corporate credentials.
+                </Typography>
+              </Box>
+
+              {/* Dynamic Status/Alert Messages */}
+              {infoMessage && (
+                <Alert severity="info" sx={{ mb: 2.5, borderRadius: 2, fontSize: '0.78rem' }} onClose={() => setInfoMessage('')}>
+                  {infoMessage}
+                </Alert>
+              )}
+
+              {apiError && (
+                <Alert severity="error" sx={{ mb: 2.5, borderRadius: 2, fontSize: '0.78rem' }} onClose={() => setApiError('')}>
+                  {apiError}
+                </Alert>
+              )}
+
+              {/* Credentials Inputs */}
+              <TextField
+                margin="dense"
+                required
+                fullWidth
+                id="username"
+                label="Employee ID"
+                name="username"
+                autoComplete="username"
+                autoFocus
+                value={form.username}
+                onChange={handleChange}
+                error={!!errors.username}
+                helperText={errors.username}
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <Person sx={{ color: '#0A3D62', fontSize: 18 }} />
+                    </InputAdornment>
+                  ),
+                }}
+                sx={{ mb: 1.75 }}
+              />
+
+              <TextField
+                margin="dense"
+                required
+                fullWidth
+                name="password"
+                label="Password"
+                type={showPassword ? 'text' : 'password'}
+                id="password"
+                autoComplete="current-password"
+                value={form.password}
+                onChange={handleChange}
+                error={!!errors.password}
+                helperText={errors.password}
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <LockOutlined sx={{ color: '#0A3D62', fontSize: 18 }} />
+                    </InputAdornment>
+                  ),
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton onClick={() => setShowPassword(!showPassword)} edge="end" size="small">
+                        {showPassword ? <VisibilityOff sx={{ fontSize: 18 }} /> : <Visibility sx={{ fontSize: 18 }} />}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                }}
+                sx={{ mb: 2 }}
+              />
+
+              {/* Remember Me and Forgot Password Action Row */}
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3.5, flexWrap: 'wrap', gap: 1 }}>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      color="primary"
+                      size="small"
+                    />
+                  }
+                  label={
+                    <Typography variant="body2" color="text.secondary" sx={{ userSelect: 'none', fontSize: '0.78rem', fontWeight: 500 }}>
+                      Remember my Employee ID
+                    </Typography>
+                  }
+                />
+                <Typography
+                  component="a"
+                  href="#forgot"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setInfoMessage("To reset your password, please contact the RITES Central IT helpdesk at 1800-180-5655 or raise an intranet support ticket.");
+                  }}
+                  sx={{
+                    fontSize: '0.78rem',
+                    color: '#0A3D62',
+                    fontWeight: 700,
+                    textDecoration: 'none',
+                    cursor: 'pointer',
+                    '&:hover': {
+                      color: '#17A589',
+                      textDecoration: 'underline',
+                    },
+                  }}
+                >
+                  Forgot password?
+                </Typography>
+              </Box>
+
+              <Button
+                type="submit"
+                fullWidth
+                variant="contained"
+                disabled={loading}
+                endIcon={!loading && <ArrowForward />}
+                sx={{
+                  py: 1.4,
+                  background: 'linear-gradient(135deg, #0A3D62 0%, #17A589 100%)',
+                  borderRadius: 1.5,
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  boxShadow: '0 4px 12px rgba(10,61,98,0.15)',
+                  transition: 'all 0.25s ease',
+                  '&:hover': {
+                    background: 'linear-gradient(135deg, #061E30 0%, #0E6655 100%)',
+                    transform: 'translateY(-1px)',
+                    boxShadow: '0 6px 18px rgba(10,61,98,0.22)',
+                  },
+                }}
+              >
+                {loading ? <CircularProgress size={22} color="inherit" /> : 'Secure Sign In'}
+              </Button>
+
+              {/* IT Compliance security warning notice */}
+              <Box
+                sx={{
+                  background: '#FFFBEB',
+                  border: '1px solid #FCD34D',
+                  borderRadius: 2,
+                  p: 1.75,
+                  mt: 4,
+                  display: 'flex',
+                  gap: 1,
+                  alignItems: 'flex-start',
+                  boxSizing: 'border-box',
+                }}
+              >
+                <Shield sx={{ color: '#D97706', fontSize: 16, flexShrink: 0, mt: 0.1 }} />
+                <Typography sx={{ color: '#78350F', fontSize: '0.65rem', lineHeight: 1.45, fontWeight: 500 }}>
+                  <strong>Authorized use only.</strong> All sign-in attempts are logged and monitored under the IT Act, 2000. Unauthorized access is strictly prohibited and punishable by law.
+                </Typography>
+              </Box>
+            </CardContent>
+          </Card>
+
+          {/* Support Helpdesk Footer at Bottom */}
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              pt: 3,
+              flexWrap: 'wrap',
+              gap: 1,
+              width: '100%',
+              maxWidth: '460px',
+              mx: 'auto',
+              boxSizing: 'border-box',
+            }}
+          >
+            <Typography sx={{ fontSize: '0.68rem', color: '#5D6D7E', fontWeight: 600 }}>
+              Trouble signing in?
+            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <ContactSupport sx={{ color: '#0A3D62', fontSize: 14 }} />
+              <Typography sx={{ fontSize: '0.68rem', color: '#0A3D62', fontWeight: 700 }}>
+                IT Helpdesk &middot; 1800-180-5655
+              </Typography>
+            </Box>
+          </Box>
+        </Box>
+      </Box>
     </Box>
   );
 };
