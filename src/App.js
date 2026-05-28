@@ -8,7 +8,6 @@ import {
   EmployeeDashboard,
   SbuDashboard,
   HrDashboard,
-  FinanceDashboard,
   AdminDashboard,
 } from './pages/DashboardPages';
 import ProfilePage from './pages/ProfilePage';
@@ -38,6 +37,25 @@ import {
   AccessControlPage,
   FirstLoginWizardPage,
 } from './pages/AdminPages';
+import {
+  HrIssueLetterPage,
+  HrClaimHistoryPage,
+  HrClarificationRequestsPage,
+  HrDepartmentEmployeesPage,
+  HrAuditLogsPage,
+  HrAnalyticsPage,
+} from './pages/HrExtendedPages';
+import {
+  FinanceExtendedDashboard,
+  FinancePendingPage,
+  FinanceProcessPage,
+  FinanceHistoryPage,
+  FinanceSettlementPage,
+  FinanceReportsPage,
+  FinanceExportPage,
+} from './pages/FinanceExtendedPages';
+// eslint-disable-next-line no-unused-vars
+import CityMasterPage from './pages/CityMasterPage';
 
 // Inject IBM Plex fonts
 const fontLink = document.createElement('link');
@@ -57,12 +75,15 @@ function App() {
 
           {/* Legacy Dashboards & Fallbacks */}
           <Route path="/employee/dashboard"    element={<ProtectedRoute allowedRoles={['EMPLOYEE']}><EmployeeDashboard /></ProtectedRoute>} />
+          <Route path="/employee-dashboard"    element={<ProtectedRoute allowedRoles={['EMPLOYEE']}><EmployeeDashboard /></ProtectedRoute>} />
           <Route path="/employee/profile"      element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE', 'ADMIN', 'SBU', 'HOSPITAL']}><ProfilePage /></ProtectedRoute>} />
           <Route path="/employee/upload-bills" element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE', 'ADMIN', 'SBU', 'HOSPITAL']}><UploadBillsPage /></ProtectedRoute>} />
           <Route path="/sbu/dashboard"         element={<ProtectedRoute allowedRoles={['SBU']}><SbuDashboard /></ProtectedRoute>} />
           <Route path="/hr/dashboard"          element={<ProtectedRoute allowedRoles={['HR']}><HrDashboard /></ProtectedRoute>} />
-          <Route path="/finance/dashboard"     element={<ProtectedRoute allowedRoles={['FINANCE']}><FinanceDashboard /></ProtectedRoute>} />
+          <Route path="/finance/dashboard"     element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinanceExtendedDashboard /></ProtectedRoute>} />
+          <Route path="/finance-dashboard"     element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinanceExtendedDashboard /></ProtectedRoute>} />
           <Route path="/admin/dashboard"       element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} />
+          <Route path="/admin-dashboard"       element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} />
 
           {/* RITES Empanelled Hospital Portal Screens */}
           <Route path="/hospital/dashboard"          element={<ProtectedRoute allowedRoles={['HOSPITAL']}><HospitalDashboard /></ProtectedRoute>} />
@@ -78,17 +99,36 @@ function App() {
           <Route path="/hospital/settings"           element={<ProtectedRoute allowedRoles={['HOSPITAL']}><HospitalSettingsPage /></ProtectedRoute>} />
 
           {/* New Enterprise/Government UI Screens */}
-          <Route path="/add-hospital"     element={<ProtectedRoute allowedRoles={['ADMIN']}><AddHospitalPage /></ProtectedRoute>} />
+          <Route path="/add-hospital"             element={<ProtectedRoute allowedRoles={['ADMIN']}><AddHospitalPage /></ProtectedRoute>} />
+          <Route path="/update-hospital"          element={<ProtectedRoute allowedRoles={['ADMIN']}><AddHospitalPage /></ProtectedRoute>} />
+          <Route path="/update-hospital-rates"    element={<ProtectedRoute allowedRoles={['ADMIN']}><AddHospitalPage /></ProtectedRoute>} />
           <Route path="/checkup-request"  element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE', 'ADMIN', 'SBU', 'HOSPITAL']}><CheckupRequestPage /></ProtectedRoute>} />
           <Route path="/approve-reject"   element={<ProtectedRoute allowedRoles={['HR', 'SBU', 'ADMIN']}><ApproveRejectPage /></ProtectedRoute>} />
           <Route path="/upload-bill"      element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE', 'ADMIN', 'SBU', 'HOSPITAL']}><UploadBillPage /></ProtectedRoute>} />
           <Route path="/prepare-bill"     element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><PrepareBillPage /></ProtectedRoute>} />
+
+          {/* New HR Extended Pages (Role-based Protected Routes for HR and ADMIN only) */}
+          <Route path="/hr/issue-letter"             element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><HrIssueLetterPage /></ProtectedRoute>} />
+          <Route path="/hr/claim-history"            element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><HrClaimHistoryPage /></ProtectedRoute>} />
+          <Route path="/hr/clarification-requests"   element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><HrClarificationRequestsPage /></ProtectedRoute>} />
+          <Route path="/hr/department-employees"     element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><HrDepartmentEmployeesPage /></ProtectedRoute>} />
+          <Route path="/hr/audit-logs"               element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><HrAuditLogsPage /></ProtectedRoute>} />
+          <Route path="/hr/analytics"                element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><HrAnalyticsPage /></ProtectedRoute>} />
+
+          {/* New Finance Extended Pages (Role-based Protected Routes for FINANCE and ADMIN only) */}
+          <Route path="/finance/pending"             element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinancePendingPage /></ProtectedRoute>} />
+          <Route path="/finance/process"             element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinanceProcessPage /></ProtectedRoute>} />
+          <Route path="/finance/history"             element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinanceHistoryPage /></ProtectedRoute>} />
+          <Route path="/finance/settlement"          element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinanceSettlementPage /></ProtectedRoute>} />
+          <Route path="/finance/reports"             element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinanceReportsPage /></ProtectedRoute>} />
+          <Route path="/finance/export"              element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinanceExportPage /></ProtectedRoute>} />
 
           {/* New Admin Account Management Screens */}
           <Route path="/admin/onboard"        element={<ProtectedRoute allowedRoles={['ADMIN']}><OnboardEmployeePage /></ProtectedRoute>} />
           <Route path="/admin/bulk-import"    element={<ProtectedRoute allowedRoles={['ADMIN']}><BulkImportPage /></ProtectedRoute>} />
           <Route path="/admin/directory"      element={<ProtectedRoute allowedRoles={['ADMIN']}><EmployeeDirectoryPage /></ProtectedRoute>} />
           <Route path="/admin/access-control" element={<ProtectedRoute allowedRoles={['ADMIN']}><AccessControlPage /></ProtectedRoute>} />
+          <Route path="/admin/city-master"    element={<ProtectedRoute allowedRoles={['ADMIN']}><CityMasterPage /></ProtectedRoute>} />
 
           {/* First Login Security & Reset Flow */}
           <Route path="/first-login" element={<ProtectedRoute><FirstLoginWizardPage /></ProtectedRoute>} />

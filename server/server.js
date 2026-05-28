@@ -9,6 +9,7 @@ const employeeRoutes = require('./routes/employeeRoutes');
 const fileRoutes = require('./routes/fileRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const seedRoutes = require('./routes/seedRoutes');
+const cityRoutes = require('./routes/cityRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 8080;
@@ -30,6 +31,7 @@ app.use('/api/employees', employeeRoutes);
 app.use('/api/files', fileRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/seed', seedRoutes);
+app.use('/api/cities', cityRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {

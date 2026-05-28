@@ -123,12 +123,20 @@ const LoginPage = () => {
         localStorage.removeItem('hc_remember');
       }
 
+      console.log("[DEBUG] Authentication result: SUCCESS");
+      console.log("[DEBUG] Logged-in role:", data.role);
+      console.log("[DEBUG] JWT payload / token:", data.token);
+      const redirectPath = data.firstLogin ? '/first-login' : getDashboardRoute(data.role);
+      console.log("[DEBUG] Redirect path:", redirectPath);
+
       if (data.firstLogin) {
         navigate('/first-login', { replace: true });
       } else {
-        navigate(getDashboardRoute(data.role), { replace: true });
+        navigate(redirectPath, { replace: true });
       }
     } catch (err) {
+      console.log("[DEBUG] Authentication result: FAILED");
+      console.log("[DEBUG] Error message:", err.message || err);
       setApiError(
         err.response?.data?.message ||
         err.response?.message ||
@@ -183,11 +191,32 @@ const LoginPage = () => {
             component="a"
             href="#main-content"
             sx={{
+              position: 'absolute',
+              width: '1px',
+              height: '1px',
+              padding: 0,
+              margin: '-1px',
+              overflow: 'hidden',
+              clip: 'rect(0, 0, 0, 0)',
+              border: 0,
               fontSize: '0.7rem',
-              color: 'rgba(255, 255, 255, 0.8)',
+              color: '#FFFFFF',
               textDecoration: 'none',
-              display: { xs: 'none', sm: 'block' },
-              '&:hover': { color: '#FFFFFF' },
+              transition: 'all 0.15s ease',
+              zIndex: 9999,
+              '&:focus': {
+                position: 'static',
+                width: 'auto',
+                height: 'auto',
+                overflow: 'visible',
+                clip: 'auto',
+                margin: 0,
+                padding: '4px 8px',
+                bgcolor: 'rgba(255, 255, 255, 0.15)',
+                borderRadius: '4px',
+                color: '#FFFFFF',
+                outline: 'none',
+              },
             }}
           >
             Skip to content

@@ -36,6 +36,8 @@ import {
   ListItemAvatar,
   ListItemText,
   IconButton,
+  Tooltip,
+  Stack,
 } from '@mui/material';
 import {
   Search,
@@ -49,10 +51,12 @@ import {
   People,
   TrendingUp,
   AccountBalanceWallet,
-  Settings,
   Edit,
   Visibility,
   Analytics,
+  Close,
+  History,
+  FactCheck,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../layouts/DashboardLayout';
@@ -755,6 +759,7 @@ export const FinanceDashboard = () => {
                         <TableCell sx={{ fontSize: '0.82rem' }}>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <FilePresent sx={{ fontSize: 16, color: '#2980B9' }} />
+                            {/* eslint-disable-next-line jsx-a11y/anchor-is-valid */}
                             <a href="#" style={{ textDecoration: 'none', color: '#2980B9', fontWeight: 600 }}>{claim.filename}</a>
                           </Box>
                         </TableCell>
@@ -1052,18 +1057,475 @@ export const AdminDashboard = () => {
 // ─────────────────────────────────────────────────────────────────────────────
 // ── 5. OTHER ROLES FALLBACKS (SBU & HOSPITAL) ────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
-export const SbuDashboard = () => (
-  <DashboardLayout title="SBU Manager Portal">
-    <Paper sx={{ p: 6, borderRadius: 3, textAlign: 'center' }}>
-      <Typography variant="h5" color="#0A3D62" fontWeight={700} gutterBottom>
-        Welcome to SBU Analytics Panel
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        Here you can view department performance, claim budgets, and employee health reports for your specific business unit.
-      </Typography>
-    </Paper>
-  </DashboardLayout>
-);
+export const SbuDashboard = () => {
+  const [claims, setClaims] = useState([]);
+  const [logs, setLogs] = useState([]);
+  
+  const [search, setSearch] = useState('');
+  const [filterMode, setFilterMode] = useState('ALL');
+  const [selectedClaim, setSelectedClaim] = useState(null);
+  const [openModal, setOpenModal] = useState(false);
+  const [remarks, setRemarks] = useState('');
+  const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
+  const [page, setPage] = useState(0);
+  const rowsPerPage = 5;
+
+  useEffect(() => {
+    let savedClaims = localStorage.getItem('hc_sbu_claims');
+    if (!savedClaims) {
+      const initial = [
+        { id: 'REQ-1002', empId: '100234', name: 'Rahul Verma', type: 'Health Checkup', hospital: 'Fortis Gurugram', amount: 4500, date: '2026-05-25', status: 'PENDING', priority: 'HIGH', remarks: '', summary: 'Annual preventive health assessment. Includes blood panels, ECG, and general physical examination.', documents: [{ name: 'health_package_invoice.pdf', size: '1.2 MB' }] },
+        { id: 'REQ-1005', empId: '100789', name: 'Neha Gupta', type: 'Medical Bill Reimburse', hospital: 'Max Saket', amount: 8500, date: '2026-05-24', status: 'PENDING', priority: 'HIGH', remarks: '', summary: 'Emergency treatment for acute gastroenteritis. Claim covers laboratory investigations and IV fluid administration.', documents: [{ name: 'max_hospital_discharge_summary.pdf', size: '3.4 MB' }] },
+        { id: 'REQ-0994', empId: '100112', name: 'Vikram Singh', type: 'Lab Report Review', hospital: 'Medanta Medicity', amount: 3500, date: '2026-05-20', status: 'APPROVED', priority: 'MEDIUM', remarks: 'Department submission approved.', summary: 'Cardiology review and diagnostic lab report review (Lipid profile + HbA1c).', documents: [{ name: 'medanta_lab_report.pdf', size: '2.1 MB' }] },
+        { id: 'REQ-0991', empId: '100854', name: 'Priyanka Sen', type: 'Medical Bill Reimburse', hospital: 'Apollo Indraprastha', amount: 12400, date: '2026-05-18', status: 'REJECTED', priority: 'LOW', remarks: 'Duplicate bill submission.', summary: 'Outpatient dental consult. Mismatching bill date.', documents: [{ name: 'apollo_invoice_duplicate.pdf', size: '1.8 MB' }] },
+        { id: 'REQ-0988', empId: '100902', name: 'Arjun Mehta', type: 'Health Checkup', hospital: 'Sir Ganga Ram Hospital', amount: 6000, date: '2026-05-15', status: 'PENDING', priority: 'MEDIUM', remarks: '', summary: 'Executive health evaluation. Routine checkup package.', documents: [{ name: 'ganga_ram_health_invoice.pdf', size: '1.5 MB' }] }
+      ];
+      localStorage.setItem('hc_sbu_claims', JSON.stringify(initial));
+      savedClaims = JSON.stringify(initial);
+    }
+    setClaims(JSON.parse(savedClaims));
+
+    let savedLogs = localStorage.getItem('hc_sbu_logs');
+    if (!savedLogs) {
+      const initialLogs = [
+        { id: 1, text: 'Medical bill submitted by Neha Gupta', time: '1 day ago' },
+        { id: 2, text: 'Health Checkup requested by Rahul Verma', time: '2 days ago' },
+        { id: 3, text: 'Reimbursement request of Vikram Singh approved', time: '3 days ago' },
+      ];
+      localStorage.setItem('hc_sbu_logs', JSON.stringify(initialLogs));
+      savedLogs = JSON.stringify(initialLogs);
+    }
+    setLogs(JSON.parse(savedLogs));
+  }, []);
+
+  const saveClaims = (updated) => {
+    setClaims(updated);
+    localStorage.setItem('hc_sbu_claims', JSON.stringify(updated));
+  };
+
+  const addLog = (text) => {
+    const newLog = {
+      id: Date.now(),
+      text,
+      time: 'Just now'
+    };
+    const updated = [newLog, ...logs];
+    setLogs(updated);
+    localStorage.setItem('hc_sbu_logs', JSON.stringify(updated));
+  };
+
+  const handleAction = (claimId, newStatus) => {
+    const updated = claims.map(c => 
+      c.id === claimId 
+        ? { ...c, status: newStatus, remarks: remarks } 
+        : c
+    );
+    saveClaims(updated);
+
+    const target = claims.find(c => c.id === claimId);
+    addLog(`${target.name} claim request marked ${newStatus.toLowerCase()} by SBU Manager`);
+    
+    setToast({
+      open: true,
+      message: `Claim ${claimId} successfully ${newStatus.toLowerCase()}.`,
+      severity: newStatus === 'APPROVED' ? 'success' : 'error'
+    });
+    setOpenModal(false);
+  };
+
+  const totalSubmissions = claims.length;
+  const pendingCount = claims.filter(c => c.status === 'PENDING').length;
+  const approvedCount = claims.filter(c => c.status === 'APPROVED').length;
+  const rejectedCount = claims.filter(c => c.status === 'REJECTED').length;
+
+  const filteredClaims = claims.filter(c => {
+    const matchesSearch = c.name.toLowerCase().includes(search.toLowerCase()) || c.id.toLowerCase().includes(search.toLowerCase());
+    
+    let matchesFilter = true;
+    if (filterMode === 'PENDING') matchesFilter = c.status === 'PENDING';
+    else if (filterMode === 'APPROVED') matchesFilter = c.status === 'APPROVED';
+    else if (filterMode === 'REJECTED') matchesFilter = c.status === 'REJECTED';
+    else if (filterMode === 'HIGH_PRIORITY') matchesFilter = c.priority === 'HIGH';
+    
+    return matchesSearch && matchesFilter;
+  });
+
+  const displayClaims = filterMode === 'RECENT' 
+    ? [...filteredClaims].sort((a,b) => b.date.localeCompare(a.date))
+    : filteredClaims;
+
+  const paginatedClaims = displayClaims.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
+
+  const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
+
+  return (
+    <DashboardLayout title="SBU Manager Portal">
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
+        
+        {/* Banner */}
+        <Box 
+          sx={{ 
+            background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', 
+            borderRadius: 3, 
+            p: 3, 
+            color: '#FFFFFF', 
+            border: '1px solid rgba(255,255,255,0.08)' 
+          }}
+        >
+          <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>SBU Manager Approval Center</Typography>
+          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>
+            Review pending healthcare checkup and medical bill reimbursement requests submitted by your business unit employees.
+          </Typography>
+        </Box>
+
+        {/* Overview Stats Cards */}
+        <Grid container spacing={3}>
+          {[
+            { title: 'Pending SBU Approvals', value: pendingCount, icon: <Warning sx={{ fontSize: 24, color: '#D35400' }} />, color: '#FEF9E7', border: 'rgba(211,84,0,0.15)' },
+            { title: 'Approved Today', value: approvedCount, icon: <CheckCircle sx={{ fontSize: 24, color: '#27AE60' }} />, color: '#E8F8F5', border: 'rgba(39,174,96,0.15)' },
+            { title: 'Rejected Claims', value: rejectedCount, icon: <Cancel sx={{ fontSize: 24, color: '#C0392B' }} />, color: '#FADBD8', border: 'rgba(192,57,43,0.15)' },
+            { title: 'Total Department Submissions', value: totalSubmissions, icon: <People sx={{ fontSize: 24, color: '#0A3D62' }} />, color: '#EAF2F8', border: 'rgba(10,61,98,0.15)' },
+          ].map((item, idx) => (
+            <Grid item xs={12} sm={6} md={3} key={idx}>
+              <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', boxShadow: '0 2px 10px rgba(0,0,0,0.01)', transition: 'transform 0.2s', '&:hover': { transform: 'translateY(-2px)' } }}>
+                <CardContent sx={{ p: 2.5, display: 'flex', alignItems: 'center', gap: 2 }}>
+                  <Box sx={{ width: 44, height: 44, borderRadius: 2.5, bgcolor: item.color, border: `1px solid ${item.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {item.icon}
+                  </Box>
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', textTransform: 'uppercase' }}>{item.title}</Typography>
+                    <Typography variant="h5" sx={{ fontWeight: 800, mt: 0.25 }}>{item.value}</Typography>
+                  </Box>
+                </CardContent>
+              </Card>
+            </Grid>
+          ))}
+        </Grid>
+
+        {/* Main Workstation Split Layout */}
+        <Grid container spacing={3.5}>
+          
+          {/* SBU Table */}
+          <Grid item xs={12} lg={8.5}>
+            <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', overflow: 'hidden' }}>
+              
+              {/* Table controls */}
+              <Box sx={{ p: 2.5, borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Active Claims Purview</Typography>
+                  
+                  <TextField
+                    placeholder="Search by Employee or Request ID..."
+                    size="small"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    InputProps={{ startAdornment: <InputAdornment position="start"><Search sx={{ fontSize: 18, color: 'text.secondary' }} /></InputAdornment> }}
+                    sx={{ width: 280 }}
+                  />
+                </Box>
+
+                {/* Filter Chips */}
+                <Stack direction="row" spacing={1} flexWrap="wrap" gap={1}>
+                  {[
+                    { label: 'All Requests', val: 'ALL' },
+                    { label: 'Pending Reviews', val: 'PENDING' },
+                    { label: 'Approved Claims', val: 'APPROVED' },
+                    { label: 'Rejected Claims', val: 'REJECTED' },
+                    { label: 'High Priority', val: 'HIGH_PRIORITY' },
+                    { label: 'Recent Submissions', val: 'RECENT' },
+                  ].map((chip) => (
+                    <Chip
+                      key={chip.val}
+                      label={chip.label}
+                      onClick={() => setFilterMode(chip.val)}
+                      variant={filterMode === chip.val ? 'filled' : 'outlined'}
+                      size="small"
+                      sx={{
+                        fontSize: '0.72rem',
+                        fontWeight: 600,
+                        bgcolor: filterMode === chip.val ? '#0A3D62' : 'transparent',
+                        color: filterMode === chip.val ? '#fff' : 'text.primary',
+                        borderColor: 'rgba(0,0,0,0.12)',
+                        '&:hover': { bgcolor: filterMode === chip.val ? '#061E30' : 'rgba(0,0,0,0.04)' }
+                      }}
+                    />
+                  ))}
+                </Stack>
+              </Box>
+
+              {/* Table */}
+              <TableContainer>
+                <Table size="medium">
+                  <TableHead sx={{ bgcolor: '#0A1E36' }}>
+                    <TableRow>
+                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Request ID</TableCell>
+                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Employee</TableCell>
+                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Type</TableCell>
+                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Hospital</TableCell>
+                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Value</TableCell>
+                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Submitted Date</TableCell>
+                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Status</TableCell>
+                      <TableCell align="center" sx={{ color: '#fff', fontWeight: 700 }}>Actions</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {paginatedClaims.length > 0 ? (
+                      paginatedClaims.map((row) => (
+                        <TableRow key={row.id} hover>
+                          <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
+                          <TableCell sx={{ fontWeight: 600 }}>{row.name}</TableCell>
+                          <TableCell>{row.type}</TableCell>
+                          <TableCell>{row.hospital}</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>{formatCurrency(row.amount)}</TableCell>
+                          <TableCell>{row.date}</TableCell>
+                          <TableCell>
+                            <Chip
+                              label={row.status}
+                              size="small"
+                              sx={{
+                                height: 20,
+                                fontSize: '0.64rem',
+                                fontWeight: 800,
+                                bgcolor: row.status === 'APPROVED' ? '#E8F8F5' : row.status === 'PENDING' ? '#FEF9E7' : '#FADBD8',
+                                color: row.status === 'APPROVED' ? '#1E8449' : row.status === 'PENDING' ? '#B7770D' : '#C0392B',
+                              }}
+                            />
+                          </TableCell>
+                          <TableCell align="center">
+                            <Stack direction="row" spacing={1} justifyContent="center">
+                              <Tooltip title="View Details Modal">
+                                <IconButton 
+                                  size="small" 
+                                  onClick={() => { setSelectedClaim(row); setRemarks(row.remarks || ''); setOpenModal(true); }}
+                                  sx={{ color: '#0A3D62', bgcolor: 'rgba(10,61,98,0.04)' }}
+                                >
+                                  <Visibility sx={{ fontSize: 16 }} />
+                                </IconButton>
+                              </Tooltip>
+
+                              {row.status === 'PENDING' && (
+                                <>
+                                  <Button 
+                                    size="small" 
+                                    variant="outlined" 
+                                    color="success" 
+                                    onClick={() => handleAction(row.id, 'APPROVED')} 
+                                    sx={{ py: 0.25, fontSize: '0.7rem', textTransform: 'none', minWidth: 60 }}
+                                  >
+                                    Approve
+                                  </Button>
+                                  <Button 
+                                    size="small" 
+                                    variant="outlined" 
+                                    color="error" 
+                                    onClick={() => handleAction(row.id, 'REJECTED')} 
+                                    sx={{ py: 0.25, fontSize: '0.7rem', textTransform: 'none', minWidth: 60 }}
+                                  >
+                                    Reject
+                                  </Button>
+                                </>
+                              )}
+                            </Stack>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
+                          <Typography variant="body2" color="text.secondary">No requests found under this filter option.</Typography>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+
+              {/* Table pagination */}
+              <Box sx={{ p: 2, display: 'flex', justifyContent: 'flex-end', gap: 1.5, alignItems: 'center', borderTop: '1px solid rgba(0,0,0,0.05)' }}>
+                <Typography variant="caption" color="text.secondary">
+                  Page {page + 1} of {Math.ceil(displayClaims.length / rowsPerPage) || 1}
+                </Typography>
+                <Button 
+                  size="small" 
+                  disabled={page === 0} 
+                  onClick={() => setPage(page - 1)}
+                  sx={{ textTransform: 'none' }}
+                >
+                  Previous
+                </Button>
+                <Button 
+                  size="small" 
+                  disabled={(page + 1) * rowsPerPage >= displayClaims.length} 
+                  onClick={() => setPage(page + 1)}
+                  sx={{ textTransform: 'none' }}
+                >
+                  Next
+                </Button>
+              </Box>
+
+            </Card>
+          </Grid>
+
+          {/* SBU Recent Activity panel */}
+          <Grid item xs={12} lg={3.5}>
+            <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', overflow: 'hidden' }}>
+              <Box sx={{ p: 2.5, bgcolor: '#F8FAFC', borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                <History sx={{ color: '#0A3D62' }} />
+                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Recent Activity Trail</Typography>
+              </Box>
+              
+              <CardContent sx={{ p: 2 }}>
+                <List disablePadding>
+                  {logs.slice(0, 5).map((log, index) => (
+                    <React.Fragment key={log.id}>
+                      <ListItem alignItems="flex-start" sx={{ px: 1, py: 1.5 }}>
+                        <ListItemAvatar sx={{ minWidth: 40 }}>
+                          <Avatar sx={{ width: 30, height: 30, bgcolor: 'rgba(10,61,98,0.08)', color: '#0A3D62' }}>
+                            <FactCheck sx={{ fontSize: 16 }} />
+                          </Avatar>
+                        </ListItemAvatar>
+                        <ListItemText
+                          primary={log.text}
+                          primaryTypographyProps={{ fontSize: '0.78rem', fontWeight: 600, color: '#2C3E50', lineHeight: 1.35 }}
+                          secondary={log.time}
+                          secondaryTypographyProps={{ fontSize: '0.68rem', color: 'text.secondary', sx: { mt: 0.5 } }}
+                        />
+                      </ListItem>
+                      {index < logs.length - 1 && index < 4 && <Divider variant="inset" component="li" sx={{ ml: 5 }} />}
+                    </React.Fragment>
+                  ))}
+                </List>
+              </CardContent>
+            </Card>
+          </Grid>
+
+        </Grid>
+      </Box>
+
+      {/* SBU Evaluation Modal */}
+      <Dialog open={openModal} onClose={() => setOpenModal(false)} fullWidth maxWidth="sm">
+        {selectedClaim && (
+          <>
+            <DialogTitle sx={{ bgcolor: '#0A1E36', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Evaluate Claim Submission: {selectedClaim.id}</Typography>
+              <IconButton size="small" onClick={() => setOpenModal(false)} sx={{ color: '#fff' }}><Close sx={{ fontSize: 18 }} /></IconButton>
+            </DialogTitle>
+            
+            <DialogContent sx={{ p: 3, mt: 1.5 }}>
+              <Stack spacing={3}>
+                
+                {/* Employee details panel */}
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 1 }}>Employee Details</Typography>
+                  <Grid container spacing={1.5} sx={{ bgcolor: '#F8FAFC', p: 2, borderRadius: 2, border: '1px solid rgba(0,0,0,0.04)' }}>
+                    <Grid item xs={6}>
+                      <Typography variant="caption" color="text.secondary">Name</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>{selectedClaim.name}</Typography>
+                    </Grid>
+                    <Grid item xs={6}>
+                      <Typography variant="caption" color="text.secondary">Employee ID</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>#{selectedClaim.empId}</Typography>
+                    </Grid>
+                  </Grid>
+                </Box>
+
+                {/* Medical Summary */}
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 0.5 }}>Reimbursement Description</Typography>
+                  <Typography variant="body2" sx={{ lineHeight: 1.5, color: '#34495E' }}>
+                    {selectedClaim.summary}
+                  </Typography>
+                </Box>
+
+                {/* Claim details */}
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 1 }}>Claim Particulars</Typography>
+                  <Grid container spacing={2}>
+                    <Grid item xs={6}>
+                      <Typography variant="caption" color="text.secondary">Reimbursement Value</Typography>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#C0392B' }}>{formatCurrency(selectedClaim.amount)}</Typography>
+                    </Grid>
+                    <Grid item xs={6}>
+                      <Typography variant="caption" color="text.secondary">Empanelled Institution</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>{selectedClaim.hospital}</Typography>
+                    </Grid>
+                  </Grid>
+                </Box>
+
+                {/* Supporting documents */}
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 1 }}>Uploaded Supporting Sheets</Typography>
+                  <Stack spacing={1}>
+                    {selectedClaim.documents && selectedClaim.documents.map((doc, idx) => (
+                      <Box key={idx} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1.25, border: '1px solid rgba(0,0,0,0.08)', borderRadius: 1.5, bgcolor: '#FFFFFF' }}>
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <FilePresent sx={{ color: '#0A3D62', fontSize: 18 }} />
+                          <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.78rem' }}>{doc.name} ({doc.size})</Typography>
+                        </Stack>
+                        <Button size="small" variant="text" sx={{ textTransform: 'none', fontSize: '0.72rem', fontWeight: 700, color: '#008080' }}>Preview Document</Button>
+                      </Box>
+                    ))}
+                  </Stack>
+                </Box>
+
+                {/*remarks */}
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 1 }}>SBU Auditor Remarks</Typography>
+                  <TextField
+                    fullWidth
+                    placeholder="Enter approval reasons or rejection remarks..."
+                    value={remarks}
+                    onChange={(e) => setRemarks(e.target.value)}
+                    multiline
+                    rows={2}
+                    size="small"
+                  />
+                </Box>
+
+              </Stack>
+            </DialogContent>
+
+            <Divider />
+
+            <DialogActions sx={{ p: 2, bgcolor: '#F8FAFC' }}>
+              <Button onClick={() => setOpenModal(false)} variant="outlined" color="primary" sx={{ textTransform: 'none', borderRadius: 1.5 }}>
+                Close
+              </Button>
+              {selectedClaim.status === 'PENDING' && (
+                <>
+                  <Button 
+                    onClick={() => handleAction(selectedClaim.id, 'REJECTED')} 
+                    variant="contained" 
+                    color="error" 
+                    sx={{ textTransform: 'none', borderRadius: 1.5, px: 2.5 }}
+                  >
+                    Reject Submission
+                  </Button>
+                  <Button 
+                    onClick={() => handleAction(selectedClaim.id, 'APPROVED')} 
+                    variant="contained" 
+                    color="success" 
+                    sx={{ textTransform: 'none', borderRadius: 1.5, px: 3, bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
+                  >
+                    Approve Submission
+                  </Button>
+                </>
+              )}
+            </DialogActions>
+          </>
+        )}
+      </Dialog>
+
+      {/* Toast popup */}
+      <Snackbar open={toast.open} autoHideDuration={4000} onClose={() => setToast(t => ({ ...t, open: false }))}>
+        <Alert severity={toast.severity} onClose={() => setToast(t => ({ ...t, open: false }))} sx={{ fontWeight: 600 }}>
+          {toast.message}
+        </Alert>
+      </Snackbar>
+
+    </DashboardLayout>
+  );
+};
 
 export const HospitalDashboard = () => (
   <DashboardLayout title="Hospital Staff Portal">

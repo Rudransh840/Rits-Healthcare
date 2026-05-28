@@ -2,11 +2,11 @@
  * Maps user roles to their respective dashboard routes.
  */
 export const ROLE_ROUTES = {
-  EMPLOYEE: '/employee/dashboard',
+  EMPLOYEE: '/employee-dashboard',
   SBU: '/sbu/dashboard',
-  HR: '/hr/dashboard',
-  FINANCE: '/finance/dashboard',
-  ADMIN: '/admin/dashboard',
+  HR: '/approve-reject',
+  FINANCE: '/finance-dashboard',
+  ADMIN: '/admin-dashboard',
   HOSPITAL: '/hospital/dashboard',
 };
 

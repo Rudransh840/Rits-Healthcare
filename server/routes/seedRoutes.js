@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const Employee = require('../models/Employee');
 const File = require('../models/File');
+const City = require('../models/City');
 
 const router = express.Router();
 
@@ -14,6 +15,7 @@ router.post('/', async (req, res) => {
       await User.deleteMany({});
       await Employee.deleteMany({});
       await File.deleteMany({});
+      await City.deleteMany({});
       console.log('Cleared existing database records for seeding');
     }
 
@@ -22,7 +24,7 @@ router.post('/', async (req, res) => {
       { username: 'admin',    password: 'admin123',  role: 'ADMIN' },
       { username: 'hr.user',  password: 'hr1234',    role: 'HR' },
       { username: 'employee', password: 'emp123',    role: 'EMPLOYEE' },
-      { username: 'finance',  password: 'fin123',    role: 'FINANCE' },
+      { username: 'finance',  password: 'finance123', role: 'FINANCE' },
       { username: 'sbu',      password: 'sbu123',    role: 'SBU' },
       { username: 'hospital', password: 'hosp123',   role: 'HOSPITAL' },
     ];
@@ -30,11 +32,11 @@ router.post('/', async (req, res) => {
     // Seed Users
     const seededUsers = [];
     for (const item of MOCK_USERS_DATA) {
+      const salt = await bcrypt.genSalt(10);
+      const hashedPassword = await bcrypt.hash(item.password, salt);
+      
       const existingUser = await User.findOne({ username: item.username });
       if (!existingUser) {
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(item.password, salt);
-        
         const newUser = new User({
           username: item.username,
           password: hashedPassword,
@@ -44,6 +46,12 @@ router.post('/', async (req, res) => {
         
         await newUser.save();
         seededUsers.push(item.username);
+      } else {
+        // Force update credentials and role to sync with the latest specifications
+        existingUser.password = hashedPassword;
+        existingUser.role = item.role;
+        await existingUser.save();
+        seededUsers.push(item.username + ' (updated)');
       }
     }
 
@@ -217,11 +225,30 @@ router.post('/', async (req, res) => {
       }
     }
 
+    // Seed default cities
+    const existingCitiesCount = await City.countDocuments();
+    let seededCities = [];
+    if (existingCitiesCount === 0) {
+      const defaultCities = [
+        { cityName: 'New Delhi', stateName: 'Delhi', cityCode: 'DEL', status: 'ACTIVE' },
+        { cityName: 'Mumbai', stateName: 'Maharashtra', cityCode: 'MUM', status: 'ACTIVE' },
+        { cityName: 'Pune', stateName: 'Maharashtra', cityCode: 'PUN', status: 'ACTIVE' },
+        { cityName: 'Gurugram', stateName: 'Haryana', cityCode: 'GUR', status: 'ACTIVE' },
+        { cityName: 'Noida', stateName: 'Uttar Pradesh', cityCode: 'NOI', status: 'ACTIVE' },
+      ];
+      for (const city of defaultCities) {
+        const newCity = new City(city);
+        await newCity.save();
+        seededCities.push(city.cityName);
+      }
+    }
+
     res.json({
       message: 'Database seeded successfully',
       usersSeeded: seededUsers,
       employeesSeeded: seededEmployees,
       claimsSeeded: existingClaimsCount === 0 ? 3 : 0,
+      citiesSeeded: seededCities,
     });
   } catch (error) {
     console.error('Seeding Error:', error);

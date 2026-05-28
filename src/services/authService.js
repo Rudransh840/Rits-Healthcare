@@ -79,12 +79,12 @@ const authService = {
       
       // ── Mock credentials fallback with LocalStorage persistence ──
       let mockUsers = JSON.parse(localStorage.getItem('hc_mock_users'));
-      if (!mockUsers) {
+      if (!mockUsers || !mockUsers['finance'] || mockUsers['finance'].password !== 'finance123') {
         mockUsers = {
           'admin':    { password: 'admin123',  role: 'ADMIN',    name: 'Arjun Mehta',    sbu: 'IT',    firstLogin: false, active: true },
           'hr.user':  { password: 'hr1234',    role: 'HR',       name: 'Priya Sharma',   sbu: 'HR',    firstLogin: false, active: true },
           'employee': { password: 'emp123',    role: 'EMPLOYEE', name: 'Rahul Verma',    sbu: 'OPS',   firstLogin: false, active: true },
-          'finance':  { password: 'fin123',    role: 'FINANCE',  name: 'Neha Gupta',     sbu: 'FIN',   firstLogin: false, active: true },
+          'finance':  { password: 'finance123', role: 'FINANCE',  name: 'Neha Gupta',     sbu: 'FIN',   firstLogin: false, active: true },
           'sbu':      { password: 'sbu123',    role: 'SBU',      name: 'Vikram Singh',   sbu: 'MFG',   firstLogin: false, active: true },
           'hospital': { password: 'hosp123',   role: 'HOSPITAL', name: 'Dr. Anita Rao',  sbu: 'MED',   firstLogin: false, active: true },
         };

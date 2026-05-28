@@ -9,7 +9,6 @@ import {
   Badge,
   Drawer,
   List,
-  ListItem,
   ListItemButton,
   ListItemIcon,
   ListItemText,
@@ -37,6 +36,12 @@ import {
   Analytics,
   Settings,
   People,
+  Assignment,
+  History,
+  QuestionAnswer,
+  HourglassEmpty,
+  AccountBalanceWallet,
+  FileDownload,
 } from '@mui/icons-material';
 import authService from '../services/authService';
 import CompanyLogo from '../components/CompanyLogo';
@@ -68,26 +73,41 @@ const DashboardLayout = ({ children, title }) => {
       <ListItemButton
         onClick={() => navigate(path)}
         sx={{
-          py: 0.6,
-          pl: nested ? 4 : 2,
-          borderLeft: active ? '4px solid #007BFF' : '4px solid transparent',
-          bgcolor: active ? 'rgba(255,255,255,0.06)' : 'transparent',
-          color: active ? '#FFFFFF' : 'rgba(255,255,255,0.78)',
+          py: 0.7,
+          pl: nested ? 4 : 2.5,
+          borderLeft: active ? '4px solid #00B5B5' : '4px solid transparent',
+          bgcolor: active ? 'rgba(0, 128, 128, 0.15)' : 'transparent',
+          color: active ? '#FFFFFF' : 'rgba(255,255,255,0.7)',
+          boxShadow: active ? 'inset 4px 0 10px rgba(0, 128, 128, 0.1)' : 'none',
           '&:hover': {
             bgcolor: 'rgba(255,255,255,0.04)',
             color: '#FFFFFF',
+            transform: 'translateX(4px)',
+            '& .MuiListItemIcon-root': {
+              color: '#00B5B5',
+              transform: 'scale(1.12)'
+            }
           },
-          transition: 'all 0.15s ease',
+          transition: 'all 0.22s cubic-bezier(0.4, 0, 0.2, 1)',
         }}
       >
-        <ListItemIcon sx={{ color: active ? '#FFFFFF' : 'rgba(255,255,255,0.5)', minWidth: 32, fontSize: 16 }}>
-          {icon || <ChevronRight sx={{ fontSize: 14 }} />}
+        <ListItemIcon 
+          className="MuiListItemIcon-root"
+          sx={{ 
+            color: active ? '#00B5B5' : 'rgba(255,255,255,0.45)', 
+            minWidth: 30, 
+            fontSize: 16,
+            transition: 'all 0.22s ease'
+          }}
+        >
+          {icon || <ChevronRight sx={{ fontSize: 13 }} />}
         </ListItemIcon>
         <ListItemText
           primary={text}
           primaryTypographyProps={{
-            fontSize: '0.82rem',
-            fontWeight: active ? 600 : 500,
+            fontSize: '0.8rem',
+            fontWeight: active ? 700 : 500,
+            letterSpacing: '0.2px'
           }}
         />
       </ListItemButton>
@@ -153,12 +173,12 @@ const DashboardLayout = ({ children, title }) => {
                   <Collapse in={openHospital} timeout="auto" unmountOnExit>
                     <List disablePadding>
                       {renderItem('Add Hospital', '/add-hospital', null, true)}
-                      {renderItem('Update Hospital', '/add-hospital', null, true)}
-                      {renderItem('Update Hospital Rates', '/add-hospital', null, true)}
+                      {renderItem('Update Hospital', '/update-hospital', null, true)}
+                      {renderItem('Update Hospital Rates', '/update-hospital-rates', null, true)}
                     </List>
                   </Collapse>
 
-                  {renderItem('City Master', '#', <LocationCity sx={{ fontSize: 18 }} />)}
+                  {renderItem('City Master', '/admin/city-master', <LocationCity sx={{ fontSize: 18 }} />)}
 
                   {/* Collapsible Employee Onboarding & Management */}
                   <ListItemButton onClick={() => setOpenEmployee(!openEmployee)} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
@@ -225,6 +245,12 @@ const DashboardLayout = ({ children, title }) => {
                     </Typography>
                   </Box>
                   {renderItem('Approve/Reject Request', '/approve-reject', <FactCheck sx={{ fontSize: 18 }} />)}
+                  {renderItem('Issue Letter', '/hr/issue-letter', <Assignment sx={{ fontSize: 18 }} />)}
+                  {renderItem('Employee Claim History', '/hr/claim-history', <History sx={{ fontSize: 18 }} />)}
+                  {renderItem('Clarification Requests', '/hr/clarification-requests', <QuestionAnswer sx={{ fontSize: 18 }} />)}
+                  {renderItem('Department Employees', '/hr/department-employees', <People sx={{ fontSize: 18 }} />)}
+                  {renderItem('Audit Logs', '/hr/audit-logs', <History sx={{ fontSize: 18 }} />)}
+                  {renderItem('Reports & Analytics', '/hr/analytics', <Analytics sx={{ fontSize: 18 }} />)}
                 </>
               )}
 
@@ -236,7 +262,14 @@ const DashboardLayout = ({ children, title }) => {
                       FINANCE
                     </Typography>
                   </Box>
+                  {renderItem('Finance Dashboard', '/finance-dashboard', <Dashboard sx={{ fontSize: 18 }} />)}
                   {renderItem('Prepare Bill', '/prepare-bill', <Receipt sx={{ fontSize: 18 }} />)}
+                  {renderItem('Pending Reimbursements', '/finance/pending', <HourglassEmpty sx={{ fontSize: 18 }} />)}
+                  {renderItem('Process Payments', '/finance/process', <AccountBalanceWallet sx={{ fontSize: 18 }} />)}
+                  {renderItem('Payment History', '/finance/history', <History sx={{ fontSize: 18 }} />)}
+                  {renderItem('Claim Settlement', '/finance/settlement', <Assignment sx={{ fontSize: 18 }} />)}
+                  {renderItem('Financial Reports', '/finance/reports', <Analytics sx={{ fontSize: 18 }} />)}
+                  {renderItem('Export Ledger', '/finance/export', <FileDownload sx={{ fontSize: 18 }} />)}
                 </>
               )}
             </>
