@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Grid,
   Card,
@@ -42,6 +42,7 @@ import {
   Timeline,
 } from '@mui/icons-material';
 import DashboardLayout from '../layouts/DashboardLayout';
+import { apiClient } from '../services/authService';
 
 const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
 
@@ -624,11 +625,20 @@ export const HrDepartmentEmployeesPage = () => {
 // ── 5. AUDIT LOGS PAGE ───────────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const HrAuditLogsPage = () => {
-  const [logs] = useState([
-    { id: 1, timestamp: '2026-05-28 14:32:05', hrName: 'Anika Sharma', action: 'APPROVED', empName: 'Vikram Singh', reqId: 'REQ-0994', remarks: 'Diagnostics verified against rate guidelines.' },
-    { id: 2, timestamp: '2026-05-28 11:15:42', hrName: 'Anika Sharma', action: 'CLARIFICATION REQUESTED', empName: 'Arjun Mehta', reqId: 'REQ-0988', remarks: 'Requested original hospital bills.' },
-    { id: 3, timestamp: '2026-05-27 16:45:18', hrName: 'Rajesh Kumar', action: 'REJECTED', empName: 'Priyanka Sen', reqId: 'REQ-0991', remarks: 'Rejected due to duplication with prior claim REQ-0921.' }
-  ]);
+  const [logs, setLogs] = useState([]);
+
+  useEffect(() => {
+    const fetchLogs = async () => {
+      try {
+        const res = await apiClient.get('/api/employees/audit-logs');
+        setLogs(res.data || []);
+      } catch (err) {
+        console.error('Error fetching audit logs:', err);
+        setLogs([]);
+      }
+    };
+    fetchLogs();
+  }, []);
 
   return (
     <DashboardLayout title="Governance Audit Trail Log">
@@ -640,68 +650,78 @@ export const HrAuditLogsPage = () => {
 
         {/* Audit timeline list of cards */}
         <Stack spacing={2.5}>
-          {logs.map((log) => (
-            <Card
-              key={log.id}
-              variant="outlined"
-              sx={{
-                borderRadius: 3,
-                borderColor: 'rgba(0,0,0,0.08)',
-                boxShadow: '0 2px 10px rgba(0,0,0,0.01)',
-                bgcolor: '#FFFFFF',
-                position: 'relative',
-                overflow: 'hidden',
-                '&::before': {
-                  content: '""',
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: 5,
-                  height: '100%',
-                  bgcolor: log.action === 'APPROVED' ? '#2ECC71' : log.action === 'REJECTED' ? '#E74C3C' : '#F39C12'
-                }
-              }}
-            >
-              <CardContent sx={{ p: 3 }}>
-                <Grid container spacing={2} alignItems="center">
-                  <Grid item xs={12} sm={3}>
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <Timeline sx={{ fontSize: 18, color: 'text.secondary' }} />
-                      <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: '0.78rem' }}>
-                        {log.timestamp}
+          {logs.length > 0 ? (
+            logs.map((log) => (
+              <Card
+                key={log.id}
+                variant="outlined"
+                sx={{
+                  borderRadius: 3,
+                  borderColor: 'rgba(0,0,0,0.08)',
+                  boxShadow: '0 2px 10px rgba(0,0,0,0.01)',
+                  bgcolor: '#FFFFFF',
+                  position: 'relative',
+                  overflow: 'hidden',
+                  '&::before': {
+                    content: '""',
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: 5,
+                    height: '100%',
+                    bgcolor: log.action === 'APPROVED' ? '#2ECC71' : log.action === 'REJECTED' ? '#E74C3C' : '#F39C12'
+                  }
+                }}
+              >
+                <CardContent sx={{ p: 3 }}>
+                  <Grid container spacing={2} alignItems="center">
+                    <Grid item xs={12} sm={3}>
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <Timeline sx={{ fontSize: 18, color: 'text.secondary' }} />
+                        <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: '0.78rem' }}>
+                          {log.timestamp}
+                        </Typography>
+                      </Stack>
+                    </Grid>
+                    <Grid item xs={12} sm={4}>
+                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#0A3D62' }}>
+                        Auditor: {log.hrName}
                       </Typography>
-                    </Stack>
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        Applicant Target: {log.empName} (REQ: {log.reqId})
+                      </Typography>
+                    </Grid>
+                    <Grid item xs={12} sm={2.5}>
+                      <Chip
+                        label={log.action}
+                        size="small"
+                        sx={{
+                          height: 20,
+                          fontSize: '0.62rem',
+                          fontWeight: 800,
+                          bgcolor: log.action === 'APPROVED' ? '#E8F8F5' : log.action === 'REJECTED' ? '#FADBD8' : '#FEF9E7',
+                          color: log.action === 'APPROVED' ? '#1E8449' : log.action === 'REJECTED' ? '#C0392B' : '#B7770D',
+                        }}
+                      />
+                    </Grid>
+                    <Grid item xs={12} sm={2.5}>
+                      <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: '0.78rem', fontStyle: 'italic' }}>
+                        "{log.remarks}"
+                      </Typography>
+                    </Grid>
                   </Grid>
-                  <Grid item xs={12} sm={4}>
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#0A3D62' }}>
-                      Auditor: {log.hrName}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      Applicant Target: {log.empName} (REQ: {log.reqId})
-                    </Typography>
-                  </Grid>
-                  <Grid item xs={12} sm={2.5}>
-                    <Chip
-                      label={log.action}
-                      size="small"
-                      sx={{
-                        height: 20,
-                        fontSize: '0.62rem',
-                        fontWeight: 800,
-                        bgcolor: log.action === 'APPROVED' ? '#E8F8F5' : log.action === 'REJECTED' ? '#FADBD8' : '#FEF9E7',
-                        color: log.action === 'APPROVED' ? '#1E8449' : log.action === 'REJECTED' ? '#C0392B' : '#B7770D',
-                      }}
-                    />
-                  </Grid>
-                  <Grid item xs={12} sm={2.5}>
-                    <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: '0.78rem', fontStyle: 'italic' }}>
-                      "{log.remarks}"
-                    </Typography>
-                  </Grid>
-                </Grid>
+                </CardContent>
+              </Card>
+            ))
+          ) : (
+            <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)' }}>
+              <CardContent sx={{ p: 4, textAlign: 'center' }}>
+                <Typography variant="body2" color="text.secondary">
+                  No audit logs available.
+                </Typography>
               </CardContent>
             </Card>
-          ))}
+          )}
         </Stack>
       </Box>
     </DashboardLayout>

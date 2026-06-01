@@ -98,10 +98,7 @@ export const EmployeeDashboard = () => {
             dependantDetails: [],
             emergencyContact: []
           });
-          setClaims([
-            { _id: '1', filename: 'prescription-sample.pdf', filetype: 'application/pdf', claimAmount: 4500, claimType: 'PRESCRIPTION', status: 'PENDING', uploadDate: new Date() },
-            { _id: '2', filename: 'dental-bill-2026.png', filetype: 'image/png', claimAmount: 8500, claimType: 'MEDICAL_BILL', status: 'APPROVED', remarks: 'Approved after verification.', uploadDate: new Date() },
-          ]);
+          setClaims([]);
         }
       } catch (err) {
         console.error(err);
@@ -120,8 +117,8 @@ export const EmployeeDashboard = () => {
     );
   }
 
-  const approvedSum = claims.filter(c => c.status === 'APPROVED').reduce((sum, c) => sum + c.claimAmount, 0);
-  const pendingSum = claims.filter(c => c.status === 'PENDING').reduce((sum, c) => sum + c.claimAmount, 0);
+  const approvedSum = (Array.isArray(claims) ? claims : []).filter(c => c.status === 'APPROVED' || c.status === 'PAID').reduce((sum, c) => sum + c.claimAmount, 0);
+  const pendingSum = (Array.isArray(claims) ? claims : []).filter(c => c.status === 'PENDING').reduce((sum, c) => sum + c.claimAmount, 0);
 
   const calculateAge = (dobString) => {
     if (!dobString) return 0;
@@ -282,31 +279,9 @@ export const EmployeeDashboard = () => {
               <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 2.5, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <CalendarMonth sx={{ color: '#0A3D62' }} /> Upcoming Checkups & Appointments
               </Typography>
-              <List sx={{ p: 0 }}>
-                <ListItem sx={{ px: 0, py: 1.5 }}>
-                  <ListItemAvatar>
-                    <Avatar sx={{ bgcolor: '#EAF2F8', color: '#0A3D62' }}><LocalHospital /></Avatar>
-                  </ListItemAvatar>
-                  <ListItemText
-                    primary="Annual Health Assessment"
-                    secondary="RITES Dispensary, Gurugram | Date: 12th June 2026 (10:00 AM)"
-                    primaryTypographyProps={{ fontWeight: 600, fontSize: '0.9rem' }}
-                  />
-                  <Chip label="Confirmed" size="small" sx={{ bg: '#EBF5FB', color: '#2874A6', fontWeight: 600 }} />
-                </ListItem>
-                <Divider />
-                <ListItem sx={{ px: 0, py: 1.5 }}>
-                  <ListItemAvatar>
-                    <Avatar sx={{ bgcolor: '#EBF5FB', color: '#2874A6' }}><CalendarMonth /></Avatar>
-                  </ListItemAvatar>
-                  <ListItemText
-                    primary="Cardiology Review (Follow-up)"
-                    secondary="Fortis Hospital, Noida | Date: 28th June 2026 (02:30 PM)"
-                    primaryTypographyProps={{ fontWeight: 600, fontSize: '0.9rem' }}
-                  />
-                  <Chip label="Pending Confirmation" size="small" sx={{ bg: '#FDEDEC', color: '#C0392B', fontWeight: 600 }} />
-                </ListItem>
-              </List>
+              <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+                No upcoming checkups or appointments.
+              </Typography>
             </CardContent>
           </Card>
         </Grid>
@@ -1062,20 +1037,32 @@ export const SbuDashboard = () => {
   const [page, setPage] = useState(0);
   const rowsPerPage = 5;
 
-  useEffect(() => {
-    let savedClaims = localStorage.getItem('hc_sbu_claims');
-    if (!savedClaims) {
-      const initial = [
-        { id: 'REQ-1002', empId: '100234', name: 'Rahul Verma', type: 'Health Checkup', hospital: 'Fortis Gurugram', amount: 4500, date: '2026-05-25', status: 'PENDING', priority: 'HIGH', remarks: '', summary: 'Annual preventive health assessment. Includes blood panels, ECG, and general physical examination.', documents: [{ name: 'health_package_invoice.pdf', size: '1.2 MB' }] },
-        { id: 'REQ-1005', empId: '100789', name: 'Neha Gupta', type: 'Medical Bill Reimburse', hospital: 'Max Saket', amount: 8500, date: '2026-05-24', status: 'PENDING', priority: 'HIGH', remarks: '', summary: 'Emergency treatment for acute gastroenteritis. Claim covers laboratory investigations and IV fluid administration.', documents: [{ name: 'max_hospital_discharge_summary.pdf', size: '3.4 MB' }] },
-        { id: 'REQ-0994', empId: '100112', name: 'Vikram Singh', type: 'Lab Report Review', hospital: 'Medanta Medicity', amount: 3500, date: '2026-05-20', status: 'APPROVED', priority: 'MEDIUM', remarks: 'Department submission approved.', summary: 'Cardiology review and diagnostic lab report review (Lipid profile + HbA1c).', documents: [{ name: 'medanta_lab_report.pdf', size: '2.1 MB' }] },
-        { id: 'REQ-0991', empId: '100854', name: 'Priyanka Sen', type: 'Medical Bill Reimburse', hospital: 'Apollo Indraprastha', amount: 12400, date: '2026-05-18', status: 'REJECTED', priority: 'LOW', remarks: 'Duplicate bill submission.', summary: 'Outpatient dental consult. Mismatching bill date.', documents: [{ name: 'apollo_invoice_duplicate.pdf', size: '1.8 MB' }] },
-        { id: 'REQ-0988', empId: '100902', name: 'Arjun Mehta', type: 'Health Checkup', hospital: 'Sir Ganga Ram Hospital', amount: 6000, date: '2026-05-15', status: 'PENDING', priority: 'MEDIUM', remarks: '', summary: 'Executive health evaluation. Routine checkup package.', documents: [{ name: 'ganga_ram_health_invoice.pdf', size: '1.5 MB' }] }
-      ];
-      localStorage.setItem('hc_sbu_claims', JSON.stringify(initial));
-      savedClaims = JSON.stringify(initial);
+  const fetchClaims = async () => {
+    try {
+      const res = await apiClient.get('/api/files/all');
+      const mapped = res.data.map(claim => ({
+        id: String(claim.id || claim._id),
+        empId: claim.uploadedBy || 'N/A',
+        name: claim.uploadedBy || 'Employee',
+        designation: 'Enterprise Staff',
+        type: claim.claimType || 'MEDICAL_BILL',
+        hospital: claim.sbu || 'RITES HQ Dispensary',
+        amount: claim.claimAmount || 0,
+        date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
+        status: claim.status || 'PENDING',
+        priority: 'MEDIUM',
+        summary: claim.remarks || 'Medical reimbursement claim submission.',
+        documents: claim.filename ? [{ name: claim.filename, size: '2.0 MB' }] : []
+      }));
+      setClaims(mapped);
+    } catch (err) {
+      console.error('Error fetching claims:', err);
+      setClaims([]);
     }
-    setClaims(JSON.parse(savedClaims));
+  };
+
+  useEffect(() => {
+    fetchClaims();
 
     let savedLogs = localStorage.getItem('hc_sbu_logs');
     if (!savedLogs) {
@@ -1090,11 +1077,6 @@ export const SbuDashboard = () => {
     setLogs(JSON.parse(savedLogs));
   }, []);
 
-  const saveClaims = (updated) => {
-    setClaims(updated);
-    localStorage.setItem('hc_sbu_claims', JSON.stringify(updated));
-  };
-
   const addLog = (text) => {
     const newLog = {
       id: Date.now(),
@@ -1106,23 +1088,33 @@ export const SbuDashboard = () => {
     localStorage.setItem('hc_sbu_logs', JSON.stringify(updated));
   };
 
-  const handleAction = (claimId, newStatus) => {
-    const updated = claims.map(c => 
-      c.id === claimId 
-        ? { ...c, status: newStatus, remarks: remarks } 
-        : c
-    );
-    saveClaims(updated);
+  const handleAction = async (claimId, newStatus) => {
+    try {
+      await apiClient.put(`/api/files/approve/${claimId}`, {
+        status: newStatus,
+        remarks: remarks
+      });
 
-    const target = claims.find(c => c.id === claimId);
-    addLog(`${target.name} claim request marked ${newStatus.toLowerCase()} by SBU Manager`);
-    
-    setToast({
-      open: true,
-      message: `Claim ${claimId} successfully ${newStatus.toLowerCase()}.`,
-      severity: newStatus === 'APPROVED' ? 'success' : 'error'
-    });
-    setOpenModal(false);
+      const target = claims.find(c => c.id === claimId);
+      addLog(`${target ? target.name : 'Employee'} claim request marked ${newStatus.toLowerCase()} by SBU Manager`);
+      
+      setToast({
+        open: true,
+        message: `Claim ${claimId} successfully ${newStatus.toLowerCase()}.`,
+        severity: newStatus === 'APPROVED' ? 'success' : 'error'
+      });
+      fetchClaims();
+    } catch (err) {
+      console.error('Error updating claim status:', err);
+      setToast({
+        open: true,
+        message: 'Failed to update claim status on server.',
+        severity: 'error'
+      });
+    } finally {
+      setOpenModal(false);
+      setRemarks('');
+    }
   };
 
   const totalSubmissions = claims.length;

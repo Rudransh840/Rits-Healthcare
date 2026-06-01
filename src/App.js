@@ -13,7 +13,7 @@ import {
   AdminDashboard,
 } from './pages/DashboardPages';
 import ProfilePage from './pages/ProfilePage';
-import UploadBillsPage from './pages/UploadBillsPage';
+// import UploadBillsPage from './pages/UploadBillsPage';
 import {
   CheckupRequestPage,
   AddHospitalPage,
@@ -85,7 +85,7 @@ function App() {
           <Route path="/employee/dashboard"    element={<ProtectedRoute allowedRoles={['EMPLOYEE']}><EmployeeDashboard /></ProtectedRoute>} />
           <Route path="/employee-dashboard"    element={<ProtectedRoute allowedRoles={['EMPLOYEE']}><EmployeeDashboard /></ProtectedRoute>} />
           <Route path="/employee/profile"      element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE', 'ADMIN', 'SBU', 'HOSPITAL']}><ProfilePage /></ProtectedRoute>} />
-          <Route path="/employee/upload-bills" element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE', 'ADMIN', 'SBU', 'HOSPITAL']}><UploadBillsPage /></ProtectedRoute>} />
+          <Route path="/employee/upload-bills" element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE', 'ADMIN', 'SBU', 'HOSPITAL']}><UploadBillPage /></ProtectedRoute>} />
           <Route path="/sbu/dashboard"         element={<ProtectedRoute allowedRoles={['SBU']}><SbuDashboard /></ProtectedRoute>} />
           <Route path="/hr/dashboard"          element={<ProtectedRoute allowedRoles={['HR']}><HrDashboard /></ProtectedRoute>} />
           <Route path="/finance/dashboard"     element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinanceExtendedDashboard /></ProtectedRoute>} />

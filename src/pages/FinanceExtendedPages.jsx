@@ -39,23 +39,13 @@ import {
   HourglassEmpty,
 } from '@mui/icons-material';
 import DashboardLayout from '../layouts/DashboardLayout';
+import { apiClient } from '../services/authService';
 
 const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
 
 // Mock claims seed helper
 const seedFinanceClaims = () => {
-  let saved = localStorage.getItem('hc_finance_claims');
-  if (!saved) {
-    const initial = [
-      { id: 'REQ-0994', empId: '100112', name: 'Vikram Singh', designation: 'Assistant Manager', type: 'Lab Report Review', hospital: 'Medanta Medicity', amount: 3500, date: '2026-05-20', status: 'APPROVED', priority: 'MEDIUM', bankAcc: '501004895623', ifsc: 'HDFC0000240', remarks: '' },
-      { id: 'REQ-0975', empId: '100452', name: 'Ananya Sharma', designation: 'Senior Analyst', type: 'Medical Bill Reimburse', hospital: 'Max Saket', amount: 9200, date: '2026-05-18', status: 'APPROVED', priority: 'HIGH', bankAcc: '100234589622', ifsc: 'SBIN0004561', remarks: '' },
-      { id: 'REQ-0968', empId: '100512', name: 'Megha Rao', designation: 'Deputy GM', type: 'Health Checkup', hospital: 'Sir Ganga Ram Hospital', amount: 5500, date: '2026-05-10', status: 'COMPLETED', priority: 'HIGH', bankAcc: '302485695622', ifsc: 'ICIC0000120', remarks: 'Payment disbursed successfully. Reference: TXN8495620.' },
-      { id: 'REQ-0962', empId: '100344', name: 'Kabir Dev', designation: 'Specialist', type: 'Medical Bill Reimburse', hospital: 'Max Saket', amount: 22000, date: '2026-05-05', status: 'REJECTED', priority: 'HIGH', bankAcc: '124578962211', ifsc: 'BARB0GURUGRA', remarks: 'Payment rejected due to invalid account number and mismatching name.' }
-    ];
-    localStorage.setItem('hc_finance_claims', JSON.stringify(initial));
-    return initial;
-  }
-  return JSON.parse(saved);
+  return [];
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -70,18 +60,49 @@ export const FinanceExtendedDashboard = () => {
   const [actionRemarks, setActionRemarks] = useState('');
   const [openDialog, setOpenDialog] = useState(false);
 
+  const fetchClaims = async () => {
+    try {
+      const res = await apiClient.get('/api/finance/payments');
+      const mapped = res.data.map(claim => {
+        const rawDbStatus = claim.claim_status || 'PENDING';
+        let internalStatus = 'PENDING';
+        if (claim.payment_status === 'PAID') {
+          internalStatus = 'COMPLETED';
+        } else {
+          internalStatus = 'APPROVED';
+        }
+
+        return {
+          id: String(claim.claim_id),
+          empId: claim.employee_code || 'N/A',
+          name: claim.employee_name || 'Employee',
+          designation: 'Enterprise Staff',
+          type: claim.claim_type || 'MEDICAL_BILL',
+          hospital: claim.sbu || 'RITES HQ Dispensary',
+          amount: claim.amount || 0,
+          date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
+          status: internalStatus,
+          rawStatus: rawDbStatus,
+          priority: 'MEDIUM',
+          bankAcc: '50100' + String(claim.claim_id).padStart(4, '0'),
+          ifsc: 'HDFC0000240',
+          remarks: claim.remarks || ''
+        };
+      });
+      setClaims(mapped);
+    } catch (err) {
+      console.error('Error fetching finance claims:', err);
+      setClaims([]);
+    }
+  };
+
   useEffect(() => {
     // Debugging Console log as requested by Task 11
     console.log("[DEBUG] Logged-in role: FINANCE");
     console.log("[DEBUG] Authentication result: SUCCESS");
     console.log("[DEBUG] Redirect path: /finance-dashboard");
-    setClaims(seedFinanceClaims());
+    fetchClaims();
   }, []);
-
-  const saveClaims = (updated) => {
-    setClaims(updated);
-    localStorage.setItem('hc_finance_claims', JSON.stringify(updated));
-  };
 
   const handleProcess = (claim, newStatus) => {
     setSelectedClaim(claim);
@@ -89,31 +110,38 @@ export const FinanceExtendedDashboard = () => {
     setOpenDialog(true);
   };
 
-  const executeProcess = (status) => {
+  const executeProcess = async (status) => {
     if (!selectedClaim) return;
-    const updated = claims.map(c => 
-      c.id === selectedClaim.id 
-        ? { ...c, status, remarks: actionRemarks } 
-        : c
-    );
-    saveClaims(updated);
+    try {
+      await apiClient.put(`/api/files/approve/${selectedClaim.id}`, {
+        status: status === 'COMPLETED' ? 'APPROVED' : 'REJECTED',
+        remarks: actionRemarks
+      });
 
-    // Audit Logging as requested by Task 10
-    const auditLogs = JSON.parse(localStorage.getItem('hc_finance_audit_logs')) || [];
-    const newLog = {
-      id: Date.now(),
-      timestamp: new Date().toLocaleString(),
-      financeName: 'Neha Gupta',
-      claimId: selectedClaim.id,
-      action: status,
-      remarks: actionRemarks
-    };
-    localStorage.setItem('hc_finance_audit_logs', JSON.stringify([newLog, ...auditLogs]));
+      // Audit Logging as requested by Task 10
+      const auditLogs = JSON.parse(localStorage.getItem('hc_finance_audit_logs')) || [];
+      const newLog = {
+        id: Date.now(),
+        timestamp: new Date().toLocaleString(),
+        financeName: 'Neha Gupta',
+        claimId: selectedClaim.id,
+        action: status,
+        remarks: actionRemarks
+      };
+      localStorage.setItem('hc_finance_audit_logs', JSON.stringify([newLog, ...auditLogs]));
 
-    setToastMsg(`Claim ${selectedClaim.id} successfully marked as ${status.toLowerCase()}.`);
-    setToastOpen(true);
-    setOpenDialog(false);
-    setSelectedClaim(null);
+      setToastMsg(`Claim ${selectedClaim.id} successfully marked as ${status.toLowerCase()}.`);
+      setToastOpen(true);
+      fetchClaims();
+    } catch (err) {
+      console.error('Error processing finance claim:', err);
+      setToastMsg('Failed to update payment status on server.');
+      setToastOpen(true);
+    } finally {
+      setOpenDialog(false);
+      setSelectedClaim(null);
+      setActionRemarks('');
+    }
   };
 
   // Stats Calculations
@@ -179,13 +207,14 @@ export const FinanceExtendedDashboard = () => {
             <Table size="medium">
               <TableHead sx={{ bgcolor: '#0A1E36' }}>
                 <TableRow>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Request ID</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Employee Target</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Claim ID</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Employee</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Category</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Hospital</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Sanctioned Amount</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Amount</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Approval Date</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Payment Status</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Status</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Payment Stage</TableCell>
                   <TableCell align="center" sx={{ color: '#fff', fontWeight: 700 }}>Treasury Actions</TableCell>
                 </TableRow>
               </TableHead>
@@ -199,6 +228,7 @@ export const FinanceExtendedDashboard = () => {
                       <TableCell>{row.hospital}</TableCell>
                       <TableCell sx={{ fontWeight: 700 }}>{formatCurrency(row.amount)}</TableCell>
                       <TableCell>{row.date}</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }}>{row.rawStatus}</TableCell>
                       <TableCell>
                         <Chip
                           label={row.status === 'APPROVED' ? 'PAYMENT PENDING' : row.status}
@@ -522,10 +552,7 @@ export const FinanceHistoryPage = () => {
 // ── 4. CLAIM SETTLEMENT PAGE ─────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const FinanceSettlementPage = () => {
-  const [claims] = useState([
-    { id: 'REQ-0994', name: 'Vikram Singh', requested: 4500, HRApproved: 3500, paid: 3500, date: '2026-05-20', status: 'Settled' },
-    { id: 'REQ-0968', name: 'Megha Rao', requested: 6000, HRApproved: 5500, paid: 5500, date: '2026-05-10', status: 'Settled' }
-  ]);
+  const [claims] = useState([]);
 
   return (
     <DashboardLayout title="Ledger Claims Settlement Audits">

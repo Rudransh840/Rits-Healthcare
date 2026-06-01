@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   AppBar,
@@ -46,7 +46,7 @@ import {
   AccountBalanceWallet,
   FileDownload,
 } from '@mui/icons-material';
-import authService from '../services/authService';
+import authService, { apiClient } from '../services/authService';
 import CompanyLogo from '../components/CompanyLogo';
 import { getDashboardRoute } from '../utils/roleUtils';
 
@@ -62,6 +62,28 @@ const DashboardLayout = ({ children, title }) => {
   const [openHospital, setOpenHospital] = useState(true);
   const [openCheckup, setOpenCheckup] = useState(true);
   const [openEmployee, setOpenEmployee] = useState(true);
+
+  // Notifications Count State (default to 0, hidden when 0)
+  const [notificationsCount, setNotificationsCount] = useState(0);
+
+  useEffect(() => {
+    const fetchUnreadCount = async () => {
+      try {
+        const res = await apiClient.get('/api/notifications/unread-count');
+        setNotificationsCount(res.data.unreadCount || 0);
+      } catch (err) {
+        console.error('Error fetching unread notifications count:', err);
+        setNotificationsCount(0);
+      }
+    };
+
+    if (authService.getToken()) {
+      fetchUnreadCount();
+      // Poll every 30 seconds to fetch live notifications count
+      const interval = setInterval(fetchUnreadCount, 30000);
+      return () => clearInterval(interval);
+    }
+  }, []);
 
   // Profile Dropdown Menu State
   const [anchorEl, setAnchorEl] = useState(null);
@@ -336,7 +358,7 @@ const DashboardLayout = ({ children, title }) => {
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5 }}>
               
               <IconButton size="small" color="primary">
-                <Badge badgeContent={2} color="error">
+                <Badge badgeContent={notificationsCount} color="error" invisible={notificationsCount === 0}>
                   <Notifications sx={{ fontSize: 20 }} />
                 </Badge>
               </IconButton>

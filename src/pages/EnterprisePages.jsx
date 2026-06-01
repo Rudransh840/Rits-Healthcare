@@ -20,6 +20,7 @@ import {
   TableRow,
   Paper,
   Chip,
+  LinearProgress,
   Checkbox,
   FormControlLabel,
   Divider,
@@ -42,6 +43,7 @@ import {
   Receipt,
   FilePresent,
   TrendingUp,
+  AttachMoney,
   CheckCircle,
   Cancel,
   ArrowBack,
@@ -433,78 +435,7 @@ export const AddHospitalPage = () => {
 // ── 3. APPROVE/REJECT REQUEST PAGE ───────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const ApproveRejectPage = () => {
-  const [requests, setRequests] = useState([
-    {
-      id: 'REQ-1002',
-      empId: '100234',
-      name: 'Rahul Verma',
-      designation: 'Senior Systems Engineer',
-      type: 'Health Checkup',
-      hospital: 'Fortis Gurugram',
-      amount: 4500,
-      date: '2026-05-25',
-      status: 'PENDING',
-      priority: 'HIGH',
-      summary: 'Annual preventive health assessment. Includes blood panels, ECG, and general physical examination.',
-      attachments: [{ name: 'health_package_invoice.pdf', size: '1.2 MB' }]
-    },
-    {
-      id: 'REQ-1005',
-      empId: '100789',
-      name: 'Neha Gupta',
-      designation: 'Technical Lead',
-      type: 'Medical Bill Reimburse',
-      hospital: 'Max Saket',
-      amount: 8500,
-      date: '2026-05-24',
-      status: 'PENDING',
-      priority: 'HIGH',
-      summary: 'Emergency treatment for acute gastroenteritis. Claim covers laboratory investigations and IV fluid administration.',
-      attachments: [{ name: 'max_hospital_discharge_summary.pdf', size: '3.4 MB' }, { name: 'pharmacy_receipt_max.pdf', size: '840 KB' }]
-    },
-    {
-      id: 'REQ-0994',
-      empId: '100112',
-      name: 'Vikram Singh',
-      designation: 'Assistant Manager',
-      type: 'Lab Report Review',
-      hospital: 'Medanta Medicity',
-      amount: 0,
-      date: '2026-05-20',
-      status: 'APPROVED',
-      priority: 'MEDIUM',
-      summary: 'Cardiology review and diagnostic lab report review (Lipid profile + HbA1c).',
-      attachments: [{ name: 'medanta_lab_report.pdf', size: '2.1 MB' }]
-    },
-    {
-      id: 'REQ-0991',
-      empId: '100854',
-      name: 'Priyanka Sen',
-      designation: 'HR Coordinator',
-      type: 'Medical Bill Reimburse',
-      hospital: 'Apollo Indraprastha',
-      amount: 12400,
-      date: '2026-05-18',
-      status: 'REJECTED',
-      priority: 'LOW',
-      summary: 'Claim rejected due to duplicate bill submission for outpatient dental consult.',
-      attachments: [{ name: 'apollo_invoice_duplicate.pdf', size: '1.8 MB' }]
-    },
-    {
-      id: 'REQ-0988',
-      empId: '100902',
-      name: 'Arjun Mehta',
-      designation: 'Principal Architect',
-      type: 'Health Checkup',
-      hospital: 'Sir Ganga Ram Hospital',
-      amount: 6000,
-      date: '2026-05-15',
-      status: 'UNDER REVIEW',
-      priority: 'MEDIUM',
-      summary: 'Executive health evaluation. Pending verification of original diagnostic invoices from SBU head.',
-      attachments: [{ name: 'ganga_ram_health_invoice.pdf', size: '1.5 MB' }]
-    }
-  ]);
+  const [requests, setRequests] = useState([]);
 
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('ALL');
@@ -517,13 +448,52 @@ export const ApproveRejectPage = () => {
   const [toastMsg, setToastMsg] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
 
-  const handleAction = (status) => {
+  const fetchRequests = async () => {
+    try {
+      const res = await apiClient.get('/api/files/all');
+      const mapped = res.data.map(claim => ({
+        id: String(claim.id || claim._id),
+        empId: claim.uploadedBy || 'N/A',
+        name: claim.uploadedBy || 'Employee',
+        designation: 'Enterprise Staff',
+        type: claim.claimType || 'MEDICAL_BILL',
+        hospital: claim.sbu || 'RITES HQ Dispensary',
+        amount: claim.claimAmount || 0,
+        date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
+        status: claim.status || 'PENDING',
+        priority: 'MEDIUM',
+        summary: claim.remarks || 'Medical reimbursement claim submission.',
+        attachments: claim.filename ? [{ name: claim.filename, path: claim.filepath }] : []
+      }));
+      setRequests(mapped);
+    } catch (err) {
+      console.error('Error fetching requests:', err);
+      setRequests([]);
+    }
+  };
+
+  useEffect(() => {
+    fetchRequests();
+  }, []);
+
+  const handleAction = async (status) => {
     if (!selectedReq) return;
-    setRequests(requests.map(r => r.id === selectedReq.id ? { ...r, status } : r));
-    setToastMsg(`Application ${selectedReq.id} has been successfully updated to ${status.toLowerCase()}.`);
-    setToastOpen(true);
-    setSelectedReq(null);
-    setRemarks('');
+    try {
+      await apiClient.put(`/api/files/approve/${selectedReq.id}`, {
+        status,
+        remarks
+      });
+      setToastMsg(`Application ${selectedReq.id} has been successfully updated to ${status.toLowerCase()}.`);
+      setToastOpen(true);
+      fetchRequests();
+    } catch (err) {
+      console.error('Error updating claim:', err);
+      setToastMsg('Failed to update claim on server.');
+      setToastOpen(true);
+    } finally {
+      setSelectedReq(null);
+      setRemarks('');
+    }
   };
 
   const handleExport = () => {
@@ -1310,16 +1280,104 @@ export const ApproveRejectPage = () => {
 // ─────────────────────────────────────────────────────────────────────────────
 export const UploadBillPage = () => {
   const [file, setFile] = useState(null);
-  const [category, setCategory] = useState('MEDICAL_BILL');
-  const [amount, setAmount] = useState('');
+  const [claimAmount, setClaimAmount] = useState('');
+  const [claimType, setClaimType] = useState('MEDICAL_BILL');
+  const [claims, setClaims] = useState([]);
+  
+  // UI states
+  const [isDragActive, setIsDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
-
-  const [claims, setClaims] = useState([
-    { _id: '1', filename: 'prescription-sample.pdf', filetype: 'application/pdf', claimAmount: 4500, claimType: 'PRESCRIPTION', status: 'PENDING', uploadDate: new Date() },
-    { _id: '2', filename: 'dental-bill-2026.png', filetype: 'image/png', claimAmount: 8500, claimType: 'MEDICAL_BILL', status: 'APPROVED', uploadDate: new Date() },
-  ]);
-
+  const [progress, setProgress] = useState(0);
+  
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastSeverity, setToastSeverity] = useState('success');
   const [toastOpen, setToastOpen] = useState(false);
+
+  const fetchClaims = async () => {
+    console.log('==============================');
+    console.log('FETCH Enterprise CLAIMS STARTED');
+    console.log('==============================');
+
+    try {
+      const res = await apiClient.get('/api/files/my-claims');
+
+      console.log('Enterprise CLAIMS RESPONSE STATUS:', res.status);
+      console.log('Enterprise CLAIMS RESPONSE DATA:', res.data);
+
+      setClaims(res.data || []);
+
+      console.log(
+        'Enterprise CLAIMS LOADED:',
+        Array.isArray(res.data) ? res.data.length : 0
+      );
+    } catch (apiErr) {
+      console.error('==============================');
+      console.error('Enterprise CLAIMS ERROR:', apiErr);
+      console.error('==============================');
+
+      setClaims([]);
+
+      setToastMsg('Unable to load claims from server.');
+      setToastSeverity('error');
+      setToastOpen(true);
+    }
+  };
+
+  const handleViewFile = async (claim) => {
+    if (!claim.filename) {
+      setToastMsg('No filename associated with this claim');
+      setToastSeverity('warning');
+      setToastOpen(true);
+      return;
+    }
+
+    try {
+      setToastMsg('Opening file securely...');
+      setToastSeverity('info');
+      setToastOpen(true);
+
+      const res = await apiClient.get(`/api/files/view/${claim.filename}`, {
+        responseType: 'blob',
+      });
+
+      const fileBlob = new Blob([res.data], {
+        type: res.headers['content-type'] || claim.filetype || 'application/pdf',
+      });
+      const fileUrl = URL.createObjectURL(fileBlob);
+      window.open(fileUrl, '_blank');
+    } catch (err) {
+      console.error('Error viewing file:', err);
+      setToastMsg('Could not securely open file. Access denied or file missing.');
+      setToastSeverity('error');
+      setToastOpen(true);
+    }
+  };
+
+  useEffect(() => {
+    fetchClaims();
+  }, []);
+
+  // Dropzone drag-and-drop triggers
+  const handleDrag = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === 'dragenter' || e.type === 'dragover') {
+      setIsDragActive(true);
+    } else if (e.type === 'dragleave') {
+      setIsDragActive(false);
+    }
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragActive(false);
+    
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      const droppedFile = e.dataTransfer.files[0];
+      setFile(droppedFile);
+    }
+  };
 
   const handleFileChange = (e) => {
     if (e.target.files && e.target.files[0]) {
@@ -1327,131 +1385,269 @@ export const UploadBillPage = () => {
     }
   };
 
-  const handleUploadSubmit = async (e) => {
+  const handleUpload = async (e) => {
     e.preventDefault();
-    if (!file) return;
+    if (!file) {
+      setToastMsg('Please select or drag a file to upload!');
+      setToastSeverity('error');
+      setToastOpen(true);
+      return;
+    }
 
     setUploading(true);
-    await new Promise(r => setTimeout(r, 1200)); // simulate delay
-    
-    setClaims([{
-      _id: Date.now().toString(),
-      filename: file.name,
-      filetype: file.type,
-      claimAmount: parseFloat(amount) || 0,
-      claimType: category,
-      status: 'PENDING',
-      uploadDate: new Date()
-    }, ...claims]);
+    setProgress(20);
 
-    setUploading(false);
-    setFile(null);
-    setAmount('');
-    setToastOpen(true);
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('claimAmount', claimAmount || 0);
+    formData.append('claimType', claimType);
+
+    try {
+      setProgress(50);
+      await apiClient.post('/api/files/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (progressEvent) => {
+          const currentProgress = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+          setProgress(currentProgress);
+        }
+      });
+      
+      setProgress(100);
+      await fetchClaims();
+
+      setToastMsg('Healthcare file uploaded and claim submitted successfully!');
+      setToastSeverity('success');
+      setToastOpen(true);
+      
+      // Clear forms
+      setFile(null);
+      setClaimAmount('');
+      setClaimType('MEDICAL_BILL');
+    } catch (err) {
+      console.error(err);
+      setToastMsg(err.response?.data?.message || 'Server error while uploading. Please check connection.');
+      setToastSeverity('error');
+      setToastOpen(true);
+    } finally {
+      setUploading(false);
+      setProgress(0);
+    }
   };
 
   return (
     <DashboardLayout title="Employee Reimbursement Bills Upload Hub">
       <Grid container spacing={3}>
-        {/* FILE UPLOAD INPUT MODULE */}
+        {/* Upload Bill Form / Dropzone */}
         <Grid item xs={12} md={5}>
-          <Card variant="outlined">
-            <Box sx={{ bgcolor: '#0A3D62', color: '#fff', p: 1.5, borderBottom: '2px solid #0056B3' }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700, fontSize: '0.85rem' }}>
-                Invoice & Attachment Upload
-              </Typography>
-            </Box>
-            <CardContent sx={{ p: 3 }}>
-              <form onSubmit={handleUploadSubmit}>
-                
-                {/* File picker */}
-                <Box sx={{ p: 3, border: '2px dashed #BDC3C7', borderRadius: 1, textAlign: 'center', bgcolor: '#F9FAFB', cursor: 'pointer', mb: 2.5 }}>
-                  <input type="file" id="file-picker-input" style={{ display: 'none' }} onChange={handleFileChange} accept=".pdf,.png,.jpg,.jpeg" />
-                  <label htmlFor="file-picker-input" style={{ cursor: 'pointer', display: 'block' }}>
-                    <CloudUpload sx={{ fontSize: 36, color: '#7F8C8D', mb: 1 }} />
-                    {file ? (
+          <Card sx={{ background: '#fff', p: 3, height: '100%' }}>
+            <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 3 }}>
+              File Upload & Claims Details
+            </Typography>
+
+            <form onSubmit={handleUpload}>
+              {/* Dropzone container */}
+              <Box
+                onDragEnter={handleDrag}
+                onDragOver={handleDrag}
+                onDragLeave={handleDrag}
+                onDrop={handleDrop}
+                sx={{
+                  border: '2px dashed',
+                  borderColor: isDragActive ? '#17A589' : '#D5DBDB',
+                  borderRadius: 3,
+                  p: 4,
+                  textAlign: 'center',
+                  bgcolor: isDragActive ? 'rgba(23,165,137,0.04)' : '#F9FAFB',
+                  cursor: 'pointer',
+                  mb: 3,
+                  position: 'relative',
+                  '&:hover': {
+                    borderColor: '#0A3D62',
+                  },
+                  transition: 'all 0.25s ease',
+                }}
+              >
+                <input
+                  type="file"
+                  id="file-upload-input"
+                  style={{ display: 'none' }}
+                  onChange={handleFileChange}
+                  accept=".pdf,.png,.jpg,.jpeg"
+                  disabled={uploading}
+                />
+                <label htmlFor="file-upload-input" style={{ cursor: 'pointer', width: '100%', height: '100%', display: 'block' }}>
+                  <CloudUpload sx={{ fontSize: 44, color: isDragActive ? '#17A589' : '#7F8C8D', mb: 1.5 }} />
+                  {file ? (
+                    <Box>
                       <Typography variant="body2" fontWeight={600} color="#0A3D62">
+                        Selected File:
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: '#566573', wordBreak: 'break-all', mt: 0.5, display: 'block' }}>
                         {file.name} ({Math.round(file.size / 1024)} KB)
                       </Typography>
-                    ) : (
-                      <Typography variant="caption" color="text.secondary" display="block">
-                        Click here to select healthcare claim file (PDF/JPEG up to 5MB)
+                    </Box>
+                  ) : (
+                    <Box>
+                      <Typography variant="body2" fontWeight={600} color="#1A252F">
+                        Drag and drop your healthcare file here
                       </Typography>
-                    )}
-                  </label>
-                </Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                        Accepts PDF, PNG, JPG, JPEG (Max 5MB)
+                      </Typography>
+                    </Box>
+                  )}
+                </label>
+              </Box>
 
-                <Grid container spacing={2} sx={{ mb: 3 }}>
-                  <Grid item xs={12}>
-                    <FormControl fullWidth size="small" required>
-                      <InputLabel>Claim Document Category</InputLabel>
-                      <Select value={category} label="Claim Document Category" onChange={(e) => setCategory(e.target.value)}>
-                        <MenuItem value="PRESCRIPTION">Doctor Prescription</MenuItem>
-                        <MenuItem value="MEDICAL_BILL">Medical Invoice Bill</MenuItem>
-                        <MenuItem value="LAB_REPORT">Lab Diagnostics Report</MenuItem>
-                      </Select>
-                    </FormControl>
-                  </Grid>
-                  <Grid item xs={12}>
-                    <TextField label="Claim Value (INR)" type="number" value={amount} onChange={(e) => setAmount(e.target.value)} fullWidth size="small" required placeholder="Specify invoice value..." />
-                  </Grid>
+              {/* Form Metadata */}
+              <Grid container spacing={2.5}>
+                <Grid item xs={12}>
+                  <FormControl fullWidth size="small">
+                    <InputLabel>Document / Claim Category</InputLabel>
+                    <Select
+                      value={claimType}
+                      label="Document / Claim Category"
+                      onChange={(e) => setClaimType(e.target.value)}
+                      disabled={uploading}
+                    >
+                      <MenuItem value="PRESCRIPTION">Doctor Prescription</MenuItem>
+                      <MenuItem value="MEDICAL_BILL">Medical Invoice / Bill</MenuItem>
+                      <MenuItem value="LAB_REPORT">Diagnostics / Lab Report</MenuItem>
+                      <MenuItem value="HEALTHCARE_DOC">General Healthcare Document</MenuItem>
+                    </Select>
+                  </FormControl>
                 </Grid>
+                <Grid item xs={12}>
+                  <TextField
+                    fullWidth
+                    label="Claim Amount (INR)"
+                    size="small"
+                    value={claimAmount}
+                    onChange={(e) => setClaimAmount(e.target.value)}
+                    disabled={uploading || claimType === 'LAB_REPORT' || claimType === 'HEALTHCARE_DOC'}
+                    placeholder="Enter bill value..."
+                    InputProps={{
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <AttachMoney sx={{ fontSize: 18, color: '#566573' }} />
+                        </InputAdornment>
+                      )
+                    }}
+                  />
+                </Grid>
+              </Grid>
 
-                <Button type="submit" fullWidth variant="contained" disabled={uploading || !file} sx={{ bgcolor: '#0A3D62', borderRadius: 1, py: 1, fontWeight: 700 }}>
-                  {uploading ? 'Processing File...' : 'Submit Claim File'}
-                </Button>
-              </form>
-            </CardContent>
+              {/* Progress Indicator */}
+              {uploading && (
+                <Box sx={{ mt: 3 }}>
+                  <LinearProgress variant="determinate" value={progress} sx={{ height: 6, borderRadius: 3, mb: 1 }} />
+                  <Typography variant="caption" color="text.secondary" align="right" display="block">
+                    Uploading... {progress}%
+                  </Typography>
+                </Box>
+              )}
+
+              <Button
+                type="submit"
+                fullWidth
+                variant="contained"
+                disabled={uploading || !file}
+                sx={{
+                  mt: 3,
+                  py: 1.25,
+                  bgcolor: '#0A3D62',
+                  '&:hover': { bgcolor: '#072b47' },
+                  fontWeight: 600,
+                }}
+              >
+                Submit File & Claims
+              </Button>
+            </form>
           </Card>
         </Grid>
 
-        {/* SUBMITTED CLAIMS ARCHIVE TABLE */}
+        {/* Claim Directory list */}
         <Grid item xs={12} md={7}>
-          <Card variant="outlined">
-            <Box sx={{ bgcolor: '#0A3D62', color: '#fff', p: 1.5, borderBottom: '2px solid #0056B3' }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700, fontSize: '0.85rem' }}>
-                Your Submitted Invoices & Receipts
-              </Typography>
-            </Box>
-            <TableContainer component={Paper} elevation={0}>
+          <Card sx={{ background: '#fff', p: 3, height: '100%' }}>
+            <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 2.5 }}>
+              Your Submitted Invoices & Receipts
+            </Typography>
+
+            <TableContainer component={Paper} elevation={0} sx={{ border: '1px solid #E5E7EB', borderRadius: 3 }}>
               <Table size="small">
-                <TableHead sx={{ bgcolor: '#F4F6F7' }}>
+                <TableHead sx={{ bgcolor: '#F9FAFB' }}>
                   <TableRow>
-                    <TableCell sx={{ fontWeight: 700, py: 1 }}>Date</TableCell>
-                    <TableCell sx={{ fontWeight: 700, py: 1 }}>Attachment</TableCell>
-                    <TableCell sx={{ fontWeight: 700, py: 1 }}>Category</TableCell>
-                    <TableCell sx={{ fontWeight: 700, py: 1 }}>Value</TableCell>
-                    <TableCell sx={{ fontWeight: 700, py: 1 }}>Status</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Date</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Document</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Category</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Value</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Status</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Action</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {claims.map((claim) => (
-                    <TableRow key={claim._id} hover>
-                      <TableCell sx={{ fontSize: '0.78rem', py: 0.8 }}>{new Date(claim.uploadDate).toLocaleDateString()}</TableCell>
-                      <TableCell sx={{ fontSize: '0.78rem', fontWeight: 600, color: '#0056B3', py: 0.8 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                          <FilePresent sx={{ fontSize: 14 }} />
-                          {claim.filename}
-                        </Box>
-                      </TableCell>
-                      <TableCell><Chip label={claim.claimType} size="small" sx={{ fontSize: '0.62rem', height: 18, borderRadius: 1 }} /></TableCell>
-                      <TableCell sx={{ fontWeight: 700 }}>{formatCurrency(claim.claimAmount)}</TableCell>
-                      <TableCell sx={{ py: 0.8 }}>
-                        <Chip
-                          label={claim.status}
-                          size="small"
-                          sx={{
-                            height: 18,
-                            fontSize: '0.62rem',
-                            fontWeight: 700,
-                            bgcolor: claim.status === 'APPROVED' ? '#E8F8F5' : claim.status === 'PENDING' ? '#FEF9E7' : '#FADBD8',
-                            color: claim.status === 'APPROVED' ? '#1E8449' : claim.status === 'PENDING' ? '#B7770D' : '#C0392B',
-                            borderRadius: 1,
-                          }}
-                        />
+                  {claims.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={6} align="center" sx={{ py: 6 }}>
+                        <Typography color="text.secondary">No files uploaded yet.</Typography>
                       </TableCell>
                     </TableRow>
-                  ))}
+                  ) : (
+                    claims.map((claim) => (
+                      <TableRow key={claim._id} hover>
+                        <TableCell sx={{ fontSize: '0.82rem' }}>
+                          {new Date(claim.uploadDate).toLocaleDateString()}
+                        </TableCell>
+                        <TableCell sx={{ fontSize: '0.82rem', fontWeight: 500 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <FilePresent sx={{ fontSize: 16, color: '#7F8C8D' }} />
+                            {claim.filename.length > 22 ? claim.filename.substring(0, 19) + '...' : claim.filename}
+                          </Box>
+                        </TableCell>
+                        <TableCell>
+                          <Chip label={claim.claimType} size="small" sx={{ fontSize: '0.62rem', fontWeight: 600, height: 20 }} />
+                        </TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>
+                          {claim.claimAmount > 0 ? formatCurrency(claim.claimAmount) : 'N/A'}
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            label={claim.status}
+                            size="small"
+                            sx={{
+                              height: 20,
+                              fontSize: '0.65rem',
+                              fontWeight: 700,
+                              background: claim.status === 'APPROVED' ? '#E8F8F5' : claim.status === 'PENDING' ? '#FEF9E7' : '#FADBD8',
+                              color: claim.status === 'APPROVED' ? '#1E8449' : claim.status === 'PENDING' ? '#B7770D' : '#C0392B',
+                            }}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            variant="outlined"
+                            size="small"
+                            startIcon={<Visibility sx={{ fontSize: '14px !important' }} />}
+                            onClick={() => handleViewFile(claim)}
+                            sx={{
+                              fontSize: '0.7rem',
+                              py: 0.25,
+                              px: 1,
+                              borderColor: '#0A3D62',
+                              color: '#0A3D62',
+                              textTransform: 'none',
+                              '&:hover': {
+                                borderColor: '#072b47',
+                                bgcolor: 'rgba(10, 61, 98, 0.04)',
+                              }
+                            }}
+                          >
+                            View
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
                 </TableBody>
               </Table>
             </TableContainer>
@@ -1459,10 +1655,9 @@ export const UploadBillPage = () => {
         </Grid>
       </Grid>
 
+      {/* Toast Alert popup */}
       <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
-        <Alert severity="success" onClose={() => setToastOpen(false)}>
-          Claim invoice uploaded successfully! Track status in side ledger.
-        </Alert>
+        <Alert severity={toastSeverity} onClose={() => setToastOpen(false)} sx={{ width: '100%' }}>{toastMsg}</Alert>
       </Snackbar>
     </DashboardLayout>
   );

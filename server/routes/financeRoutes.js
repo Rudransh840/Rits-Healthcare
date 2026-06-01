@@ -1,0 +1,40 @@
+const express = require('express');
+const db = require('../config/db');
+const { verifyToken, authorizeRoles } = require('../middleware/auth');
+
+const router = express.Router();
+
+/**
+ * @route   GET /api/finance/payments
+ * @desc    Get real claims and payments data joined with employee details
+ * @access  Private (FINANCE, ADMIN)
+ */
+router.get('/payments', verifyToken, authorizeRoles('FINANCE', 'ADMIN'), async (req, res) => {
+  try {
+    const [rows] = await db.promise().query(
+      `SELECT 
+        c.id AS claim_id,
+        e.name AS employee_name,
+        e.employee_id AS employee_code,
+        c.claim_type AS claim_type,
+        c.amount AS amount,
+        c.status AS claim_status,
+        p.payment_status AS payment_status,
+        p.paid_amount AS paid_amount,
+        p.payment_date AS payment_date,
+        p.transaction_ref AS transaction_ref,
+        c.created_at AS uploadDate,
+        e.department AS sbu
+       FROM claims c
+       JOIN employees e ON c.employee_id = e.id
+       LEFT JOIN payments p ON c.id = p.claim_id
+       ORDER BY c.created_at DESC`
+    );
+    res.json(rows);
+  } catch (error) {
+    console.error('Fetch Finance Payments Error:', error);
+    res.status(500).json({ message: 'Server error fetching payment logs' });
+  }
+});
+
+module.exports = router;

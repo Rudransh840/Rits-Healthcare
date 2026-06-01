@@ -376,4 +376,33 @@ router.put('/profile', verifyToken, async (req, res) => {
   }
 });
 
+/**
+ * @route   GET /api/employees/audit-logs
+ * @desc    Get compliance audit logs
+ * @access  Private (HR, ADMIN)
+ */
+router.get('/audit-logs', verifyToken, authorizeRoles('HR', 'ADMIN'), async (req, res) => {
+  try {
+    const [rows] = await db.promise().query(
+      `SELECT 
+        al.id AS id,
+        DATE_FORMAT(al.created_at, '%Y-%m-%d %H:%i:%s') AS timestamp,
+        COALESCE(aud.name, 'Auditor') AS hrName,
+        al.action AS action,
+        COALESCE(app.name, 'N/A') AS empName,
+        al.entity_id AS reqId,
+        al.description AS remarks
+       FROM audit_logs al
+       LEFT JOIN employees aud ON al.employee_id = aud.id
+       LEFT JOIN claims c ON al.entity_type = 'CLAIM' AND al.entity_id = c.id
+       LEFT JOIN employees app ON c.employee_id = app.id
+       ORDER BY al.created_at DESC`
+    );
+    res.json(rows);
+  } catch (error) {
+    console.error('Fetch Audit Logs Error:', error);
+    res.status(500).json({ message: 'Server error retrieving audit logs' });
+  }
+});
+
 module.exports = router;
