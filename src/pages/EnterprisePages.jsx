@@ -84,9 +84,15 @@ export const CheckupRequestPage = () => {
   useEffect(() => {
     const fetchMe = async () => {
       try {
-        const res = await apiClient.get('/api/auth/me');
-        if (res.data && res.data.employeeDetails && res.data.employeeDetails.dependantDetails) {
-          setDependants(res.data.employeeDetails.dependantDetails.map(d => ({ ...d, selected: false })));
+        const res = await apiClient.get(`/api/employees/${empNo}/dependants`);
+        if (res.data && Array.isArray(res.data)) {
+          setDependants(res.data.map(d => ({
+            name: d.name,
+            relation: d.relationship || 'Spouse',
+            dob: d.dob ? d.dob.split('T')[0] : '',
+            gender: d.gender || '',
+            selected: false
+          })));
         } else {
           setDependants([]);
         }
@@ -96,7 +102,7 @@ export const CheckupRequestPage = () => {
       }
     };
     fetchMe();
-  }, []);
+  }, [empNo]);
 
   const [toastOpen, setToastOpen] = useState(false);
 

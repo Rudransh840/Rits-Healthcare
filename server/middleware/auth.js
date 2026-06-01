@@ -13,7 +13,7 @@ const verifyToken = async (req, res, next) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'rites_enterprise_secret_key_2026');
     
     const [rows] = await db.promise().query(
-      'SELECT id, employee_id, name, email, department, role FROM employees WHERE id = ?',
+      'SELECT id, employee_id, name, email, department, role, first_login, profile_completed FROM employees WHERE id = ?',
       [decoded.id]
     );
 
@@ -32,6 +32,8 @@ const verifyToken = async (req, res, next) => {
       name: employee.name,
       email: employee.email,
       department: employee.department,
+      first_login: employee.first_login,
+      profile_completed: employee.profile_completed,
       active: true,
     };
     next();

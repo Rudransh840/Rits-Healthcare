@@ -64,6 +64,7 @@ router.post('/login', async (req, res) => {
       sbu: employee.department || 'N/A',
       username: employee.employee_id,
       empNo: employee.employee_id,
+      firstLogin: employee.first_login === 1,
     });
   } catch (error) {
     console.error('Login Error:', error);
@@ -80,18 +81,50 @@ router.get('/me', verifyToken, async (req, res) => {
   try {
     const user = req.user;
     
+    // Fetch latest profile details from database
+    const [rows] = await db.promise().query(
+      'SELECT * FROM employees WHERE id = ?',
+      [user.id]
+    );
+
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+
+    const employee = rows[0];
+
+    // Construct emergencyContact array if fields are populated
+    const emergencyContact = [];
+    if (employee.emergency_contact_name) {
+      emergencyContact.push({
+        name: employee.emergency_contact_name,
+        relation: employee.emergency_contact_relation || 'Contact',
+        phoneNo: employee.emergency_contact_phone || ''
+      });
+    }
+
+    // Fetch dependants list from database
+    const [depRows] = await db.promise().query(
+      'SELECT name, relationship AS relation, DATE_FORMAT(dob, "%Y-%m-%d") AS dob, gender FROM dependants WHERE employee_id = ?',
+      [employee.employee_id]
+    );
+
     // Construct schema-compatible employeeDetails object
     const employeeDetails = {
-      empNo: user.username,
-      name: user.name,
-      email: user.email,
-      sbu: user.department || 'N/A',
-      department: user.department || 'N/A',
-      designation: user.role === 'ADMIN' ? 'Administrator' : user.role,
-      phoneNo: '',
-      profileCompleted: 100,
-      dependantDetails: [],
-      emergencyContact: [],
+      empNo: employee.employee_id,
+      name: employee.name,
+      email: employee.email,
+      phoneNo: employee.phone || '',
+      dob: employee.dob ? employee.dob.toISOString().split('T')[0] : '',
+      gender: employee.gender || '',
+      bloodGroup: employee.blood_group || '',
+      address: employee.address || '',
+      sbu: employee.department || 'N/A',
+      department: employee.department || 'N/A',
+      designation: employee.role === 'ADMIN' ? 'Administrator' : employee.role,
+      profileCompleted: employee.profile_completed === 1 ? 100 : 15,
+      dependantDetails: depRows || [],
+      emergencyContact: emergencyContact,
       medicalHistory: []
     };
 
@@ -100,11 +133,86 @@ router.get('/me', verifyToken, async (req, res) => {
       username: user.username,
       role: user.role,
       active: true,
+      firstLogin: employee.first_login === 1,
       employeeDetails: employeeDetails,
     });
   } catch (error) {
     console.error('Me Profile Error:', error);
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+/**
+ * @route   POST /api/auth/complete-first-login
+ * @desc    Complete first login wizard (password reset + profile completion + dependants list)
+ * @access  Private
+ */
+router.post('/complete-first-login', verifyToken, async (req, res) => {
+  const { newPassword, email, phone, emergencyContact, dependants, address } = req.body;
+  const username = req.user.username;
+
+  try {
+    // 1. Hash the new password using bcrypt
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(newPassword, salt);
+
+    // 2. Extract emergency contact details
+    let eName = '';
+    let ePhone = '';
+    let eRelation = '';
+    if (emergencyContact && emergencyContact.length > 0) {
+      eName = emergencyContact[0].name || '';
+      ePhone = emergencyContact[0].phoneNo || '';
+      eRelation = emergencyContact[0].relation || '';
+    }
+
+    // 3. Update employees table in MySQL
+    await db.promise().query(
+      `UPDATE employees SET 
+        password = ?, 
+        email = ?, 
+        phone = ?, 
+        first_login = 0, 
+        profile_completed = 1,
+        address = ?,
+        emergency_contact_name = ?,
+        emergency_contact_phone = ?,
+        emergency_contact_relation = ?
+       WHERE id = ?`,
+      [
+        hashedPassword,
+        email,
+        phone,
+        address || '',
+        eName,
+        ePhone,
+        eRelation,
+        req.user.id
+      ]
+    );
+
+    // 4. Save dependants to MySQL dependants table
+    if (dependants && Array.isArray(dependants)) {
+      for (const dep of dependants) {
+        if (!dep.name) continue;
+        await db.promise().query(
+          `INSERT INTO dependants (employee_id, name, relationship, dob, gender)
+           VALUES (?, ?, ?, ?, ?)`,
+          [
+            username,
+            dep.name,
+            dep.relation || dep.relationship || 'Spouse',
+            dep.dob ? new Date(dep.dob) : null,
+            dep.gender || 'Family'
+          ]
+        );
+      }
+    }
+
+    res.json({ message: 'First login workflow successfully finalized' });
+  } catch (error) {
+    console.error('Complete First Login Error:', error);
+    res.status(500).json({ message: 'Server error completing first login' });
   }
 });
 

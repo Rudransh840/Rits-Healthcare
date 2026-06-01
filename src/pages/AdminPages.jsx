@@ -1426,6 +1426,7 @@ export const FirstLoginWizardPage = () => {
         phone,
         emergencyContact: [{ name: emergencyName || 'Family Contact', relation: 'Contact', phoneNo: emergencyPhone || phone }],
         dependants,
+        address,
         medicalHistory: ['Completed initial enrollment health questionnaire'],
       };
 

@@ -211,11 +211,11 @@ router.put('/profile/:empNo', verifyToken, async (req, res) => {
   }
 });
 /**
- * @route   GET /api/employees/dependants/:employeeId
+ * @route   GET /api/employees/:employeeId/dependants
  * @desc    Get dependants of an employee
  * @access  Private
  */
-router.get('/dependants/:employeeId', verifyToken, async (req, res) => {
+router.get('/:employeeId/dependants', verifyToken, async (req, res) => {
   try {
     const { employeeId } = req.params;
 
