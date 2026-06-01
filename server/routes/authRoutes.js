@@ -14,6 +14,9 @@ const router = express.Router();
  * @access  Public
  */
 router.post('/login', async (req, res) => {
+  console.log("LOGIN API HIT");
+  console.log("REQUEST BODY:", req.body);
+
   const { username, password } = req.body;
 
   if (!username || !password) {
@@ -80,7 +83,7 @@ router.post('/login', async (req, res) => {
 router.get('/me', verifyToken, async (req, res) => {
   try {
     const user = req.user;
-    
+
     // Fetch latest profile details from database
     const [rows] = await db.promise().query(
       'SELECT * FROM employees WHERE id = ?',

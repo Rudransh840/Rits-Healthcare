@@ -467,7 +467,7 @@ const LoginPage = () => {
                   EMPLOYEE PORTAL SIGN IN
                 </Typography>
                 <Typography variant="h5" sx={{ fontFamily: '"IBM Plex Sans", sans-serif', fontWeight: 700, color: '#0A3D62', mb: 0.5, fontSize: { xs: '1.25rem', sm: '1.45rem' }, letterSpacing: '-0.3px' }}>
-                  RITES Active Directory
+                  RITES
                 </Typography>
                 <Typography sx={{ color: '#5D6D7E', fontSize: '0.78rem', fontWeight: 500 }}>
                   Sign in with your official corporate credentials.

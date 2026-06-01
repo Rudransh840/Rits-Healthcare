@@ -9,7 +9,7 @@ const authRoutes = require('./routes/authRoutes');
 const employeeRoutes = require('./routes/employeeRoutes');
 const fileRoutes = require('./routes/fileRoutes');
 const adminRoutes = require('./routes/adminRoutes');
-const seedRoutes = require('./routes/seedRoutes');
+//const seedRoutes = require('./routes/seedRoutes');
 const cityRoutes = require('./routes/cityRoutes');
 
 const app = express();
