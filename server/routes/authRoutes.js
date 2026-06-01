@@ -30,7 +30,10 @@ router.post('/login', async (req, res) => {
       [username.toLowerCase().trim(), username.toLowerCase().trim()]
     );
 
+    console.log("[DEBUG] User found in database:", rows && rows.length > 0);
+
     if (!rows || rows.length === 0) {
+      console.log("[DEBUG] Login failed: User not found in database (401)");
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
@@ -45,11 +48,16 @@ router.post('/login', async (req, res) => {
     let isMatch = false;
     if (employee.password.startsWith('$2a$') || employee.password.length === 60) {
       isMatch = await bcrypt.compare(password, employee.password);
+      console.log("[DEBUG] Bcrypt comparison executed. Match result:", isMatch);
     } else {
       isMatch = (password === employee.password);
+      console.log("[DEBUG] Plaintext comparison executed. Match result:", isMatch);
     }
 
+    console.log("[DEBUG] User role:", employee.role);
+
     if (!isMatch) {
+      console.log("[DEBUG] Login failed: Password mismatch for employee_id " + employee.employee_id + " (401)");
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
@@ -59,6 +67,8 @@ router.post('/login', async (req, res) => {
       process.env.JWT_SECRET || 'rites_enterprise_secret_key_2026',
       { expiresIn: '8h' }
     );
+
+    console.log("[DEBUG] JWT token generated successfully:", !!token);
 
     res.json({
       token,

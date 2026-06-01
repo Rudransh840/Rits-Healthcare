@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   AppBar,
@@ -52,6 +52,15 @@ import { getDashboardRoute } from '../utils/roleUtils';
 
 const drawerWidth = 260;
 
+const getStoredState = (key, defaultValue) => {
+  const val = localStorage.getItem(key);
+  return val !== null ? val === 'true' : defaultValue;
+};
+
+const setStoredState = (key, value) => {
+  localStorage.setItem(key, value);
+};
+
 const DashboardLayout = ({ children, title }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -59,9 +68,119 @@ const DashboardLayout = ({ children, title }) => {
   const role = authService.getRole() || 'EMPLOYEE';
 
   // Toggle collapsible menu groups
-  const [openHospital, setOpenHospital] = useState(true);
-  const [openCheckup, setOpenCheckup] = useState(true);
-  const [openEmployee, setOpenEmployee] = useState(true);
+  const [openHospital, setOpenHospital] = useState(() => getStoredState('openHospital', false));
+  const [openCheckup, setOpenCheckup] = useState(() => getStoredState('openCheckup', false));
+  const [openEmployee, setOpenEmployee] = useState(() => getStoredState('openEmployee', false));
+
+  const [openHr, setOpenHr] = useState(() => getStoredState('openHr', false));
+  const [openFinance, setOpenFinance] = useState(() => getStoredState('openFinance', false));
+
+  const sidebarScrollRef = useRef(null);
+  const lastScrollTopRef = useRef(0);
+
+  const saveScroll = () => {
+    if (sidebarScrollRef.current) {
+      lastScrollTopRef.current = sidebarScrollRef.current.scrollTop;
+      localStorage.setItem('sidebarScrollTop', sidebarScrollRef.current.scrollTop);
+    }
+  };
+
+  const restoreScroll = () => {
+    if (sidebarScrollRef.current) {
+      const stored = localStorage.getItem('sidebarScrollTop');
+      const targetScroll = stored !== null ? parseFloat(stored) : lastScrollTopRef.current;
+      sidebarScrollRef.current.scrollTop = targetScroll;
+    }
+  };
+
+  const handleHospitalClick = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.currentTarget) {
+        e.currentTarget.blur();
+      }
+    }
+    saveScroll();
+    setOpenHospital((prev) => {
+      const next = !prev;
+      setStoredState('openHospital', next);
+      return next;
+    });
+    setTimeout(restoreScroll, 0);
+  };
+
+  const handleEmployeeClick = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.currentTarget) {
+        e.currentTarget.blur();
+      }
+    }
+    saveScroll();
+    setOpenEmployee((prev) => {
+      const next = !prev;
+      setStoredState('openEmployee', next);
+      return next;
+    });
+    setTimeout(restoreScroll, 0);
+  };
+
+  const handleCheckupClick = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.currentTarget) {
+        e.currentTarget.blur();
+      }
+    }
+    saveScroll();
+    setOpenCheckup((prev) => {
+      const next = !prev;
+      setStoredState('openCheckup', next);
+      return next;
+    });
+    setTimeout(restoreScroll, 0);
+  };
+
+  const handleHrClick = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.currentTarget) {
+        e.currentTarget.blur();
+      }
+    }
+    saveScroll();
+    setOpenHr((prev) => {
+      const next = !prev;
+      setStoredState('openHr', next);
+      return next;
+    });
+    setTimeout(restoreScroll, 0);
+  };
+
+  const handleFinanceClick = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.currentTarget) {
+        e.currentTarget.blur();
+      }
+    }
+    saveScroll();
+    setOpenFinance((prev) => {
+      const next = !prev;
+      setStoredState('openFinance', next);
+      return next;
+    });
+    setTimeout(restoreScroll, 0);
+  };
+
+  useEffect(() => {
+    restoreScroll();
+  }, [openHr, openFinance, openHospital, openEmployee, openCheckup]);
 
   // Notifications Count State (default to 0, hidden when 0)
   const [notificationsCount, setNotificationsCount] = useState(0);
@@ -98,6 +217,12 @@ const DashboardLayout = ({ children, title }) => {
   };
 
   const handleLogout = () => {
+    localStorage.removeItem('openHospital');
+    localStorage.removeItem('openCheckup');
+    localStorage.removeItem('openEmployee');
+    localStorage.removeItem('openHr');
+    localStorage.removeItem('openFinance');
+    localStorage.removeItem('sidebarScrollTop');
     authService.logout();
     navigate('/login', { replace: true });
   };
@@ -168,7 +293,7 @@ const DashboardLayout = ({ children, title }) => {
       </Box>
 
       {/* NAVIGATION SECTIONS */}
-      <Box sx={{ flex: 1, overflowY: 'auto', py: 1 }}>
+      <Box ref={sidebarScrollRef} onScroll={saveScroll} sx={{ flex: 1, overflowY: 'auto', py: 1 }}>
         <List disablePadding>
           
           {isHospital ? (
@@ -202,13 +327,13 @@ const DashboardLayout = ({ children, title }) => {
                   </Box>
                   
                   {/* Collapsible Hospital Master */}
-                  <ListItemButton onClick={() => setOpenHospital(!openHospital)} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
+                  <ListItemButton onClick={handleHospitalClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
                     <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><LocalHospital sx={{ fontSize: 18 }} /></ListItemIcon>
                     <ListItemText primary="Hospital Master" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 500 }} />
                     {openHospital ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
                   </ListItemButton>
                   
-                  <Collapse in={openHospital} timeout="auto" unmountOnExit>
+                  <Collapse in={openHospital} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
                     <List disablePadding>
                       {renderItem('Add Hospital', '/add-hospital', null, true)}
                       {renderItem('Update Hospital', '/update-hospital', null, true)}
@@ -219,16 +344,14 @@ const DashboardLayout = ({ children, title }) => {
                   {renderItem('City Master', '/admin/city-master', <LocationCity sx={{ fontSize: 18 }} />)}
 
                   {/* Collapsible Employee Onboarding & Management */}
-                  <ListItemButton onClick={() => setOpenEmployee(!openEmployee)} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
+                  <ListItemButton onClick={handleEmployeeClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
                     <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><People sx={{ fontSize: 18 }} /></ListItemIcon>
                     <ListItemText primary="Employee Management" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 500 }} />
                     {openEmployee ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
                   </ListItemButton>
                   
-                  <Collapse in={openEmployee} timeout="auto" unmountOnExit>
+                  <Collapse in={openEmployee} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
                     <List disablePadding>
-                      {renderItem('Onboard Employee', '/admin/onboard', null, true)}
-                      {renderItem('Bulk Import', '/admin/bulk-import', null, true)}
                       {renderItem('Employee Directory', '/admin/directory', null, true)}
                       {renderItem('Access Control & Roles', '/admin/access-control', null, true)}
                     </List>
@@ -246,13 +369,13 @@ const DashboardLayout = ({ children, title }) => {
                   </Box>
 
                   {/* Collapsible Executive Health Checkup */}
-                  <ListItemButton onClick={() => setOpenCheckup(!openCheckup)} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
+                  <ListItemButton onClick={handleCheckupClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
                     <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><MedicalInformation sx={{ fontSize: 18 }} /></ListItemIcon>
                     <ListItemText primary="Executive Health Checkup" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 500 }} />
                     {openCheckup ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
                   </ListItemButton>
 
-                  <Collapse in={openCheckup} timeout="auto" unmountOnExit>
+                  <Collapse in={openCheckup} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
                     <List disablePadding>
                       {renderItem('Health Checkup Request', '/checkup-request', null, true)}
                     </List>
@@ -277,37 +400,47 @@ const DashboardLayout = ({ children, title }) => {
               {/* SECTION 4: HR */}
               {isHr && (
                 <>
-                  <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
-                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.45)', fontWeight: 700, letterSpacing: '0.8px', textTransform: 'uppercase', fontSize: '0.68rem' }}>
-                      HR
-                    </Typography>
-                  </Box>
-                  {renderItem('Approve/Reject Request', '/approve-reject', <FactCheck sx={{ fontSize: 18 }} />)}
-                  {renderItem('Issue Letter', '/hr/issue-letter', <Assignment sx={{ fontSize: 18 }} />)}
-                  {renderItem('Employee Claim History', '/hr/claim-history', <History sx={{ fontSize: 18 }} />)}
-                  {renderItem('Clarification Requests', '/hr/clarification-requests', <QuestionAnswer sx={{ fontSize: 18 }} />)}
-                  {renderItem('Department Employees', '/hr/department-employees', <People sx={{ fontSize: 18 }} />)}
-                  {renderItem('Audit Logs', '/hr/audit-logs', <History sx={{ fontSize: 18 }} />)}
-                  {renderItem('Reports & Analytics', '/hr/analytics', <Analytics sx={{ fontSize: 18 }} />)}
+                  <ListItemButton onClick={handleHrClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
+                    <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><People sx={{ fontSize: 18 }} /></ListItemIcon>
+                    <ListItemText primary="HR" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 700, letterSpacing: '0.5px' }} />
+                    {openHr ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
+                  </ListItemButton>
+                  
+                  <Collapse in={openHr} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
+                    <List disablePadding>
+                      {renderItem('Approve/Reject Request', '/approve-reject', <FactCheck sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Issue Letter', '/hr/issue-letter', <Assignment sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Employee Claim History', '/hr/claim-history', <History sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Clarification Requests', '/hr/clarification-requests', <QuestionAnswer sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Department Employees', '/hr/department-employees', <People sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Audit Logs', '/hr/audit-logs', <History sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Reports & Analytics', '/hr/analytics', <Analytics sx={{ fontSize: 18 }} />, true)}
+                    </List>
+                  </Collapse>
                 </>
               )}
 
               {/* SECTION 5: FINANCE */}
               {isFinance && (
                 <>
-                  <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
-                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.45)', fontWeight: 700, letterSpacing: '0.8px', textTransform: 'uppercase', fontSize: '0.68rem' }}>
-                      FINANCE
-                    </Typography>
-                  </Box>
-                  {renderItem('Finance Dashboard', '/finance-dashboard', <Dashboard sx={{ fontSize: 18 }} />)}
-                  {renderItem('Prepare Bill', '/prepare-bill', <Receipt sx={{ fontSize: 18 }} />)}
-                  {renderItem('Pending Reimbursements', '/finance/pending', <HourglassEmpty sx={{ fontSize: 18 }} />)}
-                  {renderItem('Process Payments', '/finance/process', <AccountBalanceWallet sx={{ fontSize: 18 }} />)}
-                  {renderItem('Payment History', '/finance/history', <History sx={{ fontSize: 18 }} />)}
-                  {renderItem('Claim Settlement', '/finance/settlement', <Assignment sx={{ fontSize: 18 }} />)}
-                  {renderItem('Financial Reports', '/finance/reports', <Analytics sx={{ fontSize: 18 }} />)}
-                  {renderItem('Export Ledger', '/finance/export', <FileDownload sx={{ fontSize: 18 }} />)}
+                  <ListItemButton onClick={handleFinanceClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
+                    <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><AccountBalanceWallet sx={{ fontSize: 18 }} /></ListItemIcon>
+                    <ListItemText primary="Finance" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 700, letterSpacing: '0.5px' }} />
+                    {openFinance ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
+                  </ListItemButton>
+                  
+                  <Collapse in={openFinance} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
+                    <List disablePadding>
+                      {renderItem('Finance Dashboard', '/finance-dashboard', <Dashboard sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Prepare Bill', '/prepare-bill', <Receipt sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Pending Reimbursements', '/finance/pending', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Process Payments', '/finance/process', <AccountBalanceWallet sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Payment History', '/finance/history', <History sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Claim Settlement', '/finance/settlement', <Assignment sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Financial Reports', '/finance/reports', <Analytics sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Export Ledger', '/finance/export', <FileDownload sx={{ fontSize: 18 }} />, true)}
+                    </List>
+                  </Collapse>
                 </>
               )}
             </>
@@ -338,6 +471,7 @@ const DashboardLayout = ({ children, title }) => {
             width: drawerWidth,
             boxSizing: 'border-box',
             borderRight: 'none',
+            overflow: 'hidden',
           },
         }}
       >

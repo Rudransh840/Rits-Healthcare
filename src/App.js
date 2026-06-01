@@ -33,8 +33,6 @@ import {
   HospitalSettingsPage,
 } from './pages/HospitalPages';
 import {
-  OnboardEmployeePage,
-  BulkImportPage,
   EmployeeDirectoryPage,
   AccessControlPage,
   FirstLoginWizardPage,
@@ -132,8 +130,6 @@ function App() {
           <Route path="/finance/export"              element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinanceExportPage /></ProtectedRoute>} />
 
           {/* New Admin Account Management Screens */}
-          <Route path="/admin/onboard"        element={<ProtectedRoute allowedRoles={['ADMIN']}><OnboardEmployeePage /></ProtectedRoute>} />
-          <Route path="/admin/bulk-import"    element={<ProtectedRoute allowedRoles={['ADMIN']}><BulkImportPage /></ProtectedRoute>} />
           <Route path="/admin/directory"      element={<ProtectedRoute allowedRoles={['ADMIN']}><EmployeeDirectoryPage /></ProtectedRoute>} />
           <Route path="/admin/access-control" element={<ProtectedRoute allowedRoles={['ADMIN']}><AccessControlPage /></ProtectedRoute>} />
           <Route path="/admin/city-master"    element={<ProtectedRoute allowedRoles={['ADMIN']}><CityMasterPage /></ProtectedRoute>} />

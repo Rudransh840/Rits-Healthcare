@@ -508,7 +508,6 @@ const LoginPage = () => {
                     </InputAdornment>
                   ),
                 }}
-                sx={{ mb: 1.5 }}
               />
 
               <TextField
