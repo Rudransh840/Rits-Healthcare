@@ -3,7 +3,9 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider, CssBaseline } from '@mui/material';
 import theme from './theme/theme';
 import LoginPage from './pages/LoginPage';
+import authService from './services/authService';
 import ProtectedRoute from './routes/ProtectedRoute';
+import { getDashboardRoute } from './utils/roleUtils';
 import {
   EmployeeDashboard,
   SbuDashboard,
@@ -64,6 +66,11 @@ fontLink.href =
   'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Serif:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap';
 document.head.appendChild(fontLink);
 
+const DashboardRedirect = () => {
+  const role = authService.getRole();
+  return <Navigate to={getDashboardRoute(role)} replace />;
+};
+
 function App() {
   return (
     <ThemeProvider theme={theme}>
@@ -72,6 +79,7 @@ function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/dashboard" element={<ProtectedRoute><DashboardRedirect /></ProtectedRoute>} />
 
           {/* Legacy Dashboards & Fallbacks */}
           <Route path="/employee/dashboard"    element={<ProtectedRoute allowedRoles={['EMPLOYEE']}><EmployeeDashboard /></ProtectedRoute>} />

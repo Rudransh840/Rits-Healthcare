@@ -106,9 +106,9 @@ router.get('/me', verifyToken, async (req, res) => {
       });
     }
 
-    // Fetch dependants list from database
+    // Fetch dependants list from database (only active dependants)
     const [depRows] = await db.promise().query(
-      'SELECT name, relationship AS relation, DATE_FORMAT(dob, "%Y-%m-%d") AS dob, gender FROM dependants WHERE employee_id = ?',
+      'SELECT id, name, relationship AS relation, DATE_FORMAT(dob, "%Y-%m-%d") AS dob, gender, blood_group, mobile FROM dependants WHERE employee_id = ? AND active = TRUE',
       [employee.employee_id]
     );
 
@@ -151,7 +151,7 @@ router.get('/me', verifyToken, async (req, res) => {
  * @access  Private
  */
 router.post('/complete-first-login', verifyToken, async (req, res) => {
-  const { newPassword, email, phone, emergencyContact, dependants, address } = req.body;
+  const { newPassword, email, phone, emergencyContact, dependants, address, dob, gender, bloodGroup } = req.body;
   const username = req.user.username;
 
   try {
@@ -175,6 +175,9 @@ router.post('/complete-first-login', verifyToken, async (req, res) => {
         password = ?, 
         email = ?, 
         phone = ?, 
+        dob = ?,
+        gender = ?,
+        blood_group = ?,
         first_login = 0, 
         profile_completed = 1,
         address = ?,
@@ -186,6 +189,9 @@ router.post('/complete-first-login', verifyToken, async (req, res) => {
         hashedPassword,
         email,
         phone,
+        dob ? new Date(dob) : null,
+        gender || '',
+        bloodGroup || '',
         address || '',
         eName,
         ePhone,

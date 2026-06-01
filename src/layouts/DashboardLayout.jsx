@@ -15,6 +15,8 @@ import {
   Divider,
   Avatar,
   Collapse,
+  Menu,
+  MenuItem,
 } from '@mui/material';
 import {
   Notifications,
@@ -29,6 +31,7 @@ import {
   ExpandMore,
   ChevronRight,
   AccountCircle,
+  Person,
   Dashboard,
   AssignmentInd,
   CalendarMonth,
@@ -45,6 +48,7 @@ import {
 } from '@mui/icons-material';
 import authService from '../services/authService';
 import CompanyLogo from '../components/CompanyLogo';
+import { getDashboardRoute } from '../utils/roleUtils';
 
 const drawerWidth = 260;
 
@@ -58,6 +62,18 @@ const DashboardLayout = ({ children, title }) => {
   const [openHospital, setOpenHospital] = useState(true);
   const [openCheckup, setOpenCheckup] = useState(true);
   const [openEmployee, setOpenEmployee] = useState(true);
+
+  // Profile Dropdown Menu State
+  const [anchorEl, setAnchorEl] = useState(null);
+  const openMenu = Boolean(anchorEl);
+
+  const handleMenuClick = (event) => {
+    setAnchorEl(event.currentTarget);
+  };
+
+  const handleMenuClose = () => {
+    setAnchorEl(null);
+  };
 
   const handleLogout = () => {
     authService.logout();
@@ -327,7 +343,21 @@ const DashboardLayout = ({ children, title }) => {
 
               <Divider orientation="vertical" flexItem sx={{ my: 1.5 }} />
 
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Box 
+                onClick={handleMenuClick}
+                sx={{ 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: 1, 
+                  cursor: 'pointer',
+                  p: 0.75,
+                  borderRadius: 1.5,
+                  transition: 'all 0.15s ease',
+                  '&:hover': {
+                    bgcolor: 'rgba(0, 86, 179, 0.06)'
+                  }
+                }}
+              >
                 <Avatar sx={{ width: 28, height: 28, bgcolor: '#0056B3', fontSize: '0.78rem' }}>
                   <AccountCircle sx={{ fontSize: 20 }} />
                 </Avatar>
@@ -336,9 +366,41 @@ const DashboardLayout = ({ children, title }) => {
                 </Typography>
               </Box>
 
-              <IconButton onClick={handleLogout} color="error" size="small" title="Sign Out">
-                <Logout sx={{ fontSize: 18 }} />
-              </IconButton>
+              <Menu
+                anchorEl={anchorEl}
+                open={openMenu}
+                onClose={handleMenuClose}
+                transformOrigin={{ horizontal: 'right', vertical: 'top' }}
+                anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
+                PaperProps={{
+                  elevation: 3,
+                  sx: {
+                    mt: 1.5,
+                    minWidth: 200,
+                    border: '1px solid #E2E8F0',
+                    borderRadius: 2,
+                    boxShadow: '0 4px 20px rgba(0,0,0,0.06)'
+                  }
+                }}
+              >
+                <MenuItem onClick={() => { handleMenuClose(); navigate(getDashboardRoute(role)); }}>
+                  <ListItemIcon><Dashboard sx={{ fontSize: 18, color: '#0A3D62' }} /></ListItemIcon>
+                  <ListItemText primary="Dashboard" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 600, color: '#2C3E50' }} />
+                </MenuItem>
+                <MenuItem onClick={() => { handleMenuClose(); navigate('/employee/profile'); }}>
+                  <ListItemIcon><Person sx={{ fontSize: 18, color: '#0A3D62' }} /></ListItemIcon>
+                  <ListItemText primary="My Profile" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 600, color: '#2C3E50' }} />
+                </MenuItem>
+                <MenuItem onClick={() => { handleMenuClose(); navigate('/employee/profile', { state: { activeTab: 3 } }); }}>
+                  <ListItemIcon><Settings sx={{ fontSize: 18, color: '#0A3D62' }} /></ListItemIcon>
+                  <ListItemText primary="Change Password" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 600, color: '#2C3E50' }} />
+                </MenuItem>
+                <Divider sx={{ my: 1 }} />
+                <MenuItem onClick={() => { handleMenuClose(); handleLogout(); }} sx={{ color: '#C0392B' }}>
+                  <ListItemIcon><Logout sx={{ fontSize: 18, color: '#C0392B' }} /></ListItemIcon>
+                  <ListItemText primary="Logout" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 600 }} />
+                </MenuItem>
+              </Menu>
             </Box>
 
           </Toolbar>

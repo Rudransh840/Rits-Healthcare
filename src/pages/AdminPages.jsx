@@ -1348,55 +1348,127 @@ export const FirstLoginWizardPage = () => {
   const navigate = useNavigate();
   const [activeStep, setActiveStep] = useState(0);
 
-  // Forms states
+  // User & Profile States
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [q1, setQ1] = useState('first_pet');
-  const [a1, setA1] = useState('');
-  
-  // Profile forms
+  const [dob, setDob] = useState('');
+  const [gender, setGender] = useState('Male');
+  const [bloodGroup, setBloodGroup] = useState('O+');
   const [address, setAddress] = useState('');
+
+  // Emergency Contact States
   const [emergencyName, setEmergencyName] = useState('');
+  const [emergencyRelation, setEmergencyRelation] = useState('Spouse');
   const [emergencyPhone, setEmergencyPhone] = useState('');
-  
-  // Dependants lists
+
+  // Dependants States
   const [dependants, setDependants] = useState([]);
   const [depName, setDepName] = useState('');
   const [depRel, setDepRel] = useState('Spouse');
   const [depDob, setDepDob] = useState('');
+  const [depGender, setDepGender] = useState('Male');
 
   const [toast, setToast] = useState({ open: false, msg: '', severity: 'success' });
   const [loading, setLoading] = useState(false);
 
   const steps = [
-    'Update Security Credentials',
-    'Verify Official Access Details',
-    'Register Dependant Master File',
-    'Authorize & Review Profile'
+    'Change Password',
+    'Personal Profile',
+    'Emergency Contact',
+    'Add Dependants'
   ];
 
+  // Load existing details on mount
+  useEffect(() => {
+    const fetchUser = async () => {
+      try {
+        const data = await authService.getCurrentUser();
+        if (data?.employeeDetails) {
+          setEmail(data.employeeDetails.email || '');
+          setPhone(data.employeeDetails.phoneNo || '');
+          setDob(data.employeeDetails.dob || '');
+          setGender(data.employeeDetails.gender || 'Male');
+          setBloodGroup(data.employeeDetails.bloodGroup || 'O+');
+          setAddress(data.employeeDetails.address || '');
+          
+          if (data.employeeDetails.emergencyContact && data.employeeDetails.emergencyContact.length > 0) {
+            setEmergencyName(data.employeeDetails.emergencyContact[0].name || '');
+            setEmergencyRelation(data.employeeDetails.emergencyContact[0].relation || 'Spouse');
+            setEmergencyPhone(data.employeeDetails.emergencyContact[0].phoneNo || '');
+          }
+          
+          if (data.employeeDetails.dependantDetails && data.employeeDetails.dependantDetails.length > 0) {
+            setDependants(data.employeeDetails.dependantDetails.map(d => ({
+              name: d.name,
+              relation: d.relation || d.relationship || 'Spouse',
+              dob: d.dob || '',
+              gender: d.gender || 'Male'
+            })));
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching current user in wizard:', err);
+      }
+    };
+    fetchUser();
+  }, []);
+
   const handleNext = () => {
-    // Step validation checks
+    // Step 1: Password Validation
     if (activeStep === 0) {
-      if (!newPassword || newPassword.length < 5) {
-        setToast({ open: true, msg: 'Password must be at least 5 characters.', severity: 'error' });
+      if (!newPassword || newPassword.length < 8) {
+        setToast({ open: true, msg: 'Password must be at least 8 characters long.', severity: 'error' });
         return;
       }
       if (newPassword !== confirmPassword) {
-        setToast({ open: true, msg: 'Confirm password mismatch.', severity: 'error' });
+        setToast({ open: true, msg: 'Passwords do not match. Please verify.', severity: 'error' });
         return;
       }
     }
 
+    // Step 2: Personal Profile Validation
     if (activeStep === 1) {
-      if (!email || !phone) {
-        setToast({ open: true, msg: 'Please provide official verification email and phone.', severity: 'error' });
+      if (!phone.trim()) {
+        setToast({ open: true, msg: 'Please provide a valid phone number.', severity: 'error' });
+        return;
+      }
+      if (!dob) {
+        setToast({ open: true, msg: 'Please select your Date of Birth.', severity: 'error' });
+        return;
+      }
+      if (!gender) {
+        setToast({ open: true, msg: 'Please select your gender.', severity: 'error' });
+        return;
+      }
+      if (!bloodGroup) {
+        setToast({ open: true, msg: 'Please select your blood group.', severity: 'error' });
+        return;
+      }
+      if (!address.trim()) {
+        setToast({ open: true, msg: 'Please provide your home address.', severity: 'error' });
         return;
       }
     }
 
+    // Step 3: Emergency Contact Validation
+    if (activeStep === 2) {
+      if (!emergencyName.trim()) {
+        setToast({ open: true, msg: 'Please enter emergency contact name.', severity: 'error' });
+        return;
+      }
+      if (!emergencyRelation) {
+        setToast({ open: true, msg: 'Please select relationship to emergency contact.', severity: 'error' });
+        return;
+      }
+      if (!emergencyPhone.trim()) {
+        setToast({ open: true, msg: 'Please enter emergency contact phone number.', severity: 'error' });
+        return;
+      }
+    }
+
+    // Finalize on last step
     if (activeStep === steps.length - 1) {
       handleFinalizeSetup();
       return;
@@ -1406,10 +1478,19 @@ export const FirstLoginWizardPage = () => {
   };
 
   const handleAddDependant = () => {
-    if (!depName.trim() || !depDob) return;
-    setDependants([...dependants, { name: depName, relation: depRel, dob: depDob, gender: 'Family' }]);
+    if (!depName.trim()) {
+      setToast({ open: true, msg: 'Please enter family member name.', severity: 'error' });
+      return;
+    }
+    if (!depDob) {
+      setToast({ open: true, msg: 'Please enter family member date of birth.', severity: 'error' });
+      return;
+    }
+    setDependants([...dependants, { name: depName, relation: depRel, dob: depDob, gender: depGender }]);
     setDepName('');
     setDepDob('');
+    setDepGender('Male');
+    setDepRel('Spouse');
   };
 
   const handleRemoveDependant = (idx) => {
@@ -1419,30 +1500,38 @@ export const FirstLoginWizardPage = () => {
   const handleFinalizeSetup = async () => {
     setLoading(true);
     try {
-      const data = {
+      const payload = {
         username: authService.getUsername(),
         newPassword,
         email,
         phone,
-        emergencyContact: [{ name: emergencyName || 'Family Contact', relation: 'Contact', phoneNo: emergencyPhone || phone }],
-        dependants,
+        dob,
+        gender,
+        bloodGroup,
         address,
-        medicalHistory: ['Completed initial enrollment health questionnaire'],
+        emergencyContact: [{ name: emergencyName, relation: emergencyRelation, phoneNo: emergencyPhone }],
+        dependants,
+        medicalHistory: ['Completed initial enrollment healthcare wizard']
       };
 
-      await authService.completeFirstLogin(data);
+      await authService.completeFirstLogin(payload);
       
-      // Update local first-login flag
+      // Update first login state to enable entry
       localStorage.setItem('hc_firstLogin', 'false');
       
-      setToast({ open: true, msg: 'Onboarding wizard successfully processed!', severity: 'success' });
+      setToast({ open: true, msg: 'Profile finalized successfully! Redirecting...', severity: 'success' });
       
       setTimeout(() => {
-        navigate(authService.getRole() === 'ADMIN' ? '/admin/directory' : '/employee/dashboard', { replace: true });
+        navigate('/dashboard', { replace: true });
       }, 1500);
 
     } catch (err) {
-      setToast({ open: true, msg: 'Setup finalized failure.', severity: 'error' });
+      console.error('Finalize onboarding failed:', err);
+      setToast({ 
+        open: true, 
+        msg: err.response?.data?.message || 'Failed to complete onboarding workflow. Please try again.', 
+        severity: 'error' 
+      });
     } finally {
       setLoading(false);
     }
@@ -1452,58 +1541,67 @@ export const FirstLoginWizardPage = () => {
     <Box
       sx={{
         minHeight: '100vh',
-        bgcolor: '#F4F6F7',
+        bgcolor: '#F8FAFC',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        p: 3,
+        p: { xs: 2, md: 4 },
         fontFamily: '"IBM Plex Sans", sans-serif',
       }}
     >
-      {/* Mini Gov Logo */}
-      <Box sx={{ mb: 3 }}>
+      <Box sx={{ mb: 4 }}>
         <CompanyLogo size="large" variant="full" />
       </Box>
 
-      <Card variant="outlined" sx={{ width: '100%', maxWidth: '640px', borderRadius: '4px', boxShadow: '0 4px 20px rgba(0,0,0,0.06)' }}>
-        <Box sx={{ bgcolor: '#0A3D62', color: '#fff', p: 2, borderBottom: '2px solid #0056B3', textAlign: 'center' }}>
-          <Typography variant="subtitle2" sx={{ fontWeight: 800, fontSize: '0.9rem', letterSpacing: '0.5px' }}>
-            FIRST-TIME LOGIN POLICY WIZARD
+      <Card variant="outlined" sx={{ width: '100%', maxWidth: '700px', borderRadius: 3, boxShadow: '0 10px 35px rgba(10, 61, 98, 0.06)' }}>
+        <Box sx={{ bgcolor: '#0A3D62', color: '#fff', p: 3, borderBottom: '3px solid #17A589', textAlign: 'center' }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 800, fontSize: '1.05rem', letterSpacing: '0.6px', textTransform: 'uppercase' }}>
+            FIRST-TIME LOGIN SECURITY & ONBOARDING
           </Typography>
-          <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.7)', display: 'block', mt: 0.5 }}>
-            Security verification & Employee Healthcare Profile Setup
+          <Typography variant="caption" sx={{ color: '#E2E8F0', display: 'block', mt: 0.75, fontSize: '0.78rem' }}>
+            Establish access credentials & set up your corporate healthcare master profile.
           </Typography>
         </Box>
 
-        <Box sx={{ width: '100%', p: 3, borderBottom: '1px solid #E2E8F0' }}>
+        <Box sx={{ width: '100%', py: 3.5, px: 2, borderBottom: '1px solid #E2E8F0', bgcolor: '#F8FAFC' }}>
           <Stepper activeStep={activeStep} alternativeLabel size="small">
             {steps.map((label) => (
               <Step key={label}>
-                <StepLabel><span style={{ fontSize: '0.68rem', fontWeight: 700 }}>{label}</span></StepLabel>
+                <StepLabel>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0A3D62' }}>{label}</span>
+                </StepLabel>
               </Step>
             ))}
           </Stepper>
         </Box>
 
-        <CardContent sx={{ p: 3.5 }}>
-          {/* STEP 0: Credentials change */}
+        <CardContent sx={{ p: { xs: 3, sm: 5 } }}>
+          {/* STEP 1: PASSWORD RESET */}
           {activeStep === 0 && (
             <Box>
-              <Alert severity="info" sx={{ mb: 3, fontSize: '0.76rem' }}>
-                Your employee account was initialized with a single-use temporary password. To preserve cyber compliance, you must establish a new account access key now.
+              <Alert severity="warning" sx={{ mb: 4, borderRadius: 2, fontSize: '0.78rem' }}>
+                Your employee account is currently secured with a temporary system-generated password. For IT compliance and account protection, you must choose a secure personal password now.
               </Alert>
 
-              <Grid container spacing={2.5}>
+              <Grid container spacing={3}>
                 <Grid item xs={12}>
                   <TextField
-                    label="Establish New Password"
+                    label="Choose New Password"
                     type="password"
                     fullWidth
-                    size="small"
+                    size="medium"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     required
+                    helperText="Minimum length: 8 characters"
+                    InputProps={{
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <VpnKey sx={{ color: '#0A3D62', fontSize: 20 }} />
+                        </InputAdornment>
+                      ),
+                    }}
                   />
                 </Grid>
                 <Grid item xs={12}>
@@ -1511,67 +1609,99 @@ export const FirstLoginWizardPage = () => {
                     label="Confirm New Password"
                     type="password"
                     fullWidth
-                    size="small"
+                    size="medium"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     required
+                    InputProps={{
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <LockReset sx={{ color: '#0A3D62', fontSize: 20 }} />
+                        </InputAdornment>
+                      ),
+                    }}
                   />
                 </Grid>
               </Grid>
             </Box>
           )}
 
-          {/* STEP 1: Security questions and email verify */}
+          {/* STEP 2: PERSONAL PROFILE */}
           {activeStep === 1 && (
             <Box>
-              <Typography variant="subtitle2" color="#0A3D62" sx={{ fontWeight: 700, mb: 2, borderBottom: '1px solid #BDC3C7', pb: 0.5 }}>
-                Official Verification Credentials
+              <Typography variant="subtitle2" color="#0A3D62" sx={{ fontWeight: 700, mb: 3, borderBottom: '1px solid #E2E8F0', pb: 1, fontSize: '0.9rem' }}>
+                Employee Information details
               </Typography>
-              <Grid container spacing={2}>
+              <Grid container spacing={2.5}>
                 <Grid item xs={12} sm={6}>
                   <TextField
-                    label="Confirm Official Email"
+                    label="Official Email Address"
                     type="email"
                     fullWidth
                     size="small"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
+                    helperText="For official communications"
                   />
                 </Grid>
                 <Grid item xs={12} sm={6}>
                   <TextField
-                    label="Confirm Mobile Number"
+                    label="Mobile Number"
                     fullWidth
                     size="small"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     required
+                    helperText="For emergency and contact alerts"
                   />
-                </Grid>
-              </Grid>
-
-              <Typography variant="subtitle2" color="#0A3D62" sx={{ mt: 3, mb: 2, fontWeight: 700, borderBottom: '1px solid #BDC3C7', pb: 0.5 }}>
-                Setup Security Reset Questions
-              </Typography>
-              <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}>
-                  <FormControl fullWidth size="small">
-                    <InputLabel>Security Question</InputLabel>
-                    <Select value={q1} label="Security Question" onChange={(e) => setQ1(e.target.value)}>
-                      <MenuItem value="first_pet">What was your first pet name?</MenuItem>
-                      <MenuItem value="birth_city">In which city were you born?</MenuItem>
-                      <MenuItem value="first_school">What was the name of your first school?</MenuItem>
-                    </Select>
-                  </FormControl>
                 </Grid>
                 <Grid item xs={12} sm={6}>
                   <TextField
-                    label="Your Answer"
+                    label="Date of Birth"
+                    type="date"
                     fullWidth
                     size="small"
-                    value={a1}
-                    onChange={(e) => setA1(e.target.value)}
+                    value={dob}
+                    onChange={(e) => setDob(e.target.value)}
+                    required
+                    InputLabelProps={{ shrink: true }}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={3}>
+                  <FormControl fullWidth size="small">
+                    <InputLabel>Gender</InputLabel>
+                    <Select value={gender} label="Gender" onChange={(e) => setGender(e.target.value)}>
+                      <MenuItem value="Male">Male</MenuItem>
+                      <MenuItem value="Female">Female</MenuItem>
+                      <MenuItem value="Other">Other</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Grid>
+                <Grid item xs={12} sm={3}>
+                  <FormControl fullWidth size="small">
+                    <InputLabel>Blood Group</InputLabel>
+                    <Select value={bloodGroup} label="Blood Group" onChange={(e) => setBloodGroup(e.target.value)}>
+                      <MenuItem value="A+">A+</MenuItem>
+                      <MenuItem value="A-">A-</MenuItem>
+                      <MenuItem value="B+">B+</MenuItem>
+                      <MenuItem value="B-">B-</MenuItem>
+                      <MenuItem value="AB+">AB+</MenuItem>
+                      <MenuItem value="AB-">AB-</MenuItem>
+                      <MenuItem value="O+">O+</MenuItem>
+                      <MenuItem value="O-">O-</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Grid>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Residential Address"
+                    multiline
+                    rows={2}
+                    fullWidth
+                    size="small"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
                     required
                   />
                 </Grid>
@@ -1579,21 +1709,68 @@ export const FirstLoginWizardPage = () => {
             </Box>
           )}
 
-          {/* STEP 2: Dependant registration */}
+          {/* STEP 3: EMERGENCY CONTACT */}
           {activeStep === 2 && (
             <Box>
-              <Alert severity="info" sx={{ mb: 2.5, fontSize: '0.74rem' }}>
-                Onboard your empanelled dependants to authorize their future medical consultations and annual executive health checkups under RITES policies.
+              <Typography variant="subtitle2" color="#0A3D62" sx={{ fontWeight: 700, mb: 3, borderBottom: '1px solid #E2E8F0', pb: 1, fontSize: '0.9rem' }}>
+                Primary Emergency Contact Profile
+              </Typography>
+              <Grid container spacing={2.5}>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Contact Full Name"
+                    fullWidth
+                    size="small"
+                    value={emergencyName}
+                    onChange={(e) => setEmergencyName(e.target.value)}
+                    required
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <FormControl fullWidth size="small">
+                    <InputLabel>Relationship</InputLabel>
+                    <Select value={emergencyRelation} label="Relationship" onChange={(e) => setEmergencyRelation(e.target.value)}>
+                      <MenuItem value="Spouse">Spouse</MenuItem>
+                      <MenuItem value="Father">Father</MenuItem>
+                      <MenuItem value="Mother">Mother</MenuItem>
+                      <MenuItem value="Brother">Brother</MenuItem>
+                      <MenuItem value="Sister">Sister</MenuItem>
+                      <MenuItem value="Daughter">Daughter</MenuItem>
+                      <MenuItem value="Son">Son</MenuItem>
+                      <MenuItem value="Friend">Friend</MenuItem>
+                      <MenuItem value="Other">Other</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Grid>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Contact Phone Number"
+                    fullWidth
+                    size="small"
+                    value={emergencyPhone}
+                    onChange={(e) => setEmergencyPhone(e.target.value)}
+                    required
+                  />
+                </Grid>
+              </Grid>
+            </Box>
+          )}
+
+          {/* STEP 4: DEPENDANTS LIST */}
+          {activeStep === 3 && (
+            <Box>
+              <Alert severity="info" sx={{ mb: 3.5, borderRadius: 2, fontSize: '0.78rem' }}>
+                Add your legal family dependants. Onboarded dependants will instantly qualify for cashless executive medical appointments under RITES healthcare policies.
               </Alert>
 
-              <Typography variant="subtitle2" color="#0A3D62" sx={{ fontWeight: 700, mb: 1 }}>
-                Register Empanelled Family Member
+              <Typography variant="subtitle2" color="#0A3D62" sx={{ fontWeight: 700, mb: 2, fontSize: '0.9rem' }}>
+                Empanell Family Member Details
               </Typography>
-              <Grid container spacing={1.5} sx={{ mb: 3 }}>
-                <Grid item xs={5}>
+              <Grid container spacing={2} sx={{ mb: 4 }}>
+                <Grid item xs={12} sm={4}>
                   <TextField label="Full Name" size="small" fullWidth value={depName} onChange={(e) => setDepName(e.target.value)} />
                 </Grid>
-                <Grid item xs={3}>
+                <Grid item xs={12} sm={2.5}>
                   <FormControl fullWidth size="small">
                     <InputLabel>Relation</InputLabel>
                     <Select value={depRel} label="Relation" onChange={(e) => setDepRel(e.target.value)}>
@@ -1605,35 +1782,63 @@ export const FirstLoginWizardPage = () => {
                     </Select>
                   </FormControl>
                 </Grid>
-                <Grid item xs={4} sx={{ display: 'flex', gap: 1 }}>
-                  <TextField type="date" size="small" fullWidth value={depDob} onChange={(e) => setDepDob(e.target.value)} InputLabelProps={{ shrink: true }} />
-                  <Button variant="contained" color="secondary" size="small" onClick={handleAddDependant} sx={{ py: 0, px: 2 }}>
-                    Add
+                <Grid item xs={12} sm={3.5}>
+                  <TextField type="date" label="Date of Birth" size="small" fullWidth value={depDob} onChange={(e) => setDepDob(e.target.value)} InputLabelProps={{ shrink: true }} />
+                </Grid>
+                <Grid item xs={12} sm={2}>
+                  <FormControl fullWidth size="small">
+                    <InputLabel>Gender</InputLabel>
+                    <Select value={depGender} label="Gender" onChange={(e) => setDepGender(e.target.value)}>
+                      <MenuItem value="Male">Male</MenuItem>
+                      <MenuItem value="Female">Female</MenuItem>
+                      <MenuItem value="Other">Other</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Grid>
+                <Grid item xs={12} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <Button variant="contained" color="secondary" size="small" onClick={handleAddDependant} sx={{ py: 0.8, px: 3, fontWeight: 700 }}>
+                    + Add Family Member
                   </Button>
                 </Grid>
               </Grid>
 
               {dependants.length > 0 && (
-                <TableContainer component={Paper} elevation={0} sx={{ border: '1px solid #BDC3C7', maxHeight: '160px' }}>
+                <TableContainer component={Paper} variant="outlined" sx={{ border: '1px solid #E2E8F0', borderRadius: 2, maxHeight: '220px' }}>
                   <Table size="small">
-                    <TableHead sx={{ bgcolor: '#F4F6F7' }}>
+                    <TableHead sx={{ bgcolor: '#F8FAFC' }}>
                       <TableRow>
-                        <TableCell sx={{ fontWeight: 700, py: 0.5 }}>Name</TableCell>
-                        <TableCell sx={{ fontWeight: 700, py: 0.5 }}>Relation</TableCell>
-                        <TableCell sx={{ fontWeight: 700, py: 0.5 }}>Date of Birth</TableCell>
-                        <TableCell align="center" sx={{ fontWeight: 700, py: 0.5 }}>Action</TableCell>
+                        <TableCell sx={{ fontWeight: 700, py: 1, color: '#0A3D62' }}>Name</TableCell>
+                        <TableCell sx={{ fontWeight: 700, py: 1, color: '#0A3D62' }}>Relation</TableCell>
+                        <TableCell sx={{ fontWeight: 700, py: 1, color: '#0A3D62' }}>Date of Birth</TableCell>
+                        <TableCell sx={{ fontWeight: 700, py: 1, color: '#0A3D62' }}>Gender</TableCell>
+                        <TableCell align="center" sx={{ fontWeight: 700, py: 1, color: '#0A3D62' }}>Action</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
                       {dependants.map((dep, idx) => (
-                        <TableRow key={idx}>
-                          <TableCell sx={{ py: 0.5, fontWeight: 600 }}>{dep.name}</TableCell>
-                          <TableCell sx={{ py: 0.5 }}>{dep.relation}</TableCell>
-                          <TableCell sx={{ py: 0.5 }}>{dep.dob}</TableCell>
-                          <TableCell align="center" sx={{ py: 0.5 }}>
-                            <IconButton size="small" color="error" onClick={() => handleRemoveDependant(idx)}>
-                              <Cancel sx={{ fontSize: 16 }} />
-                            </IconButton>
+                        <TableRow key={idx} hover>
+                          <TableCell sx={{ py: 1, fontWeight: 600 }}>{dep.name}</TableCell>
+                          <TableCell sx={{ py: 1 }}>{dep.relation}</TableCell>
+                          <TableCell sx={{ py: 1 }}>{dep.dob}</TableCell>
+                          <TableCell sx={{ py: 1 }}>{dep.gender}</TableCell>
+                          <TableCell align="center" sx={{ py: 1 }}>
+                            <Button 
+                              variant="outlined" 
+                              color="error" 
+                              size="small" 
+                              onClick={() => handleRemoveDependant(idx)}
+                              sx={{ 
+                                textTransform: 'capitalize', 
+                                py: 0.25, 
+                                px: 1, 
+                                minWidth: 0, 
+                                fontSize: '0.72rem',
+                                fontWeight: 700,
+                                borderRadius: 1
+                              }}
+                            >
+                              Remove
+                            </Button>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -1644,58 +1849,17 @@ export const FirstLoginWizardPage = () => {
             </Box>
           )}
 
-          {/* STEP 3: Complete & review */}
-          {activeStep === 3 && (
-            <Box>
-              <Typography variant="subtitle2" color="#0a3d62" sx={{ fontWeight: 700, mb: 1.5, borderBottom: '1px solid #BDC3C7', pb: 0.5 }}>
-                Legal System Declaration
-              </Typography>
-              <Typography variant="body2" sx={{ color: '#4A5568', lineHeight: 1.5, mb: 3 }}>
-                By finalizing this setup form, you declare that all healthcare particulars, dependants lists, and security reset questions submitted are accurate and match official RITES registry logs. Tampering or registry diagnostics forgery is subject to active suspension under corporate IT Policies.
-              </Typography>
+          <Divider sx={{ my: 4.5 }} />
 
-              <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}>
-                  <TextField
-                    label="Home Address"
-                    size="small"
-                    fullWidth
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                  />
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                  <TextField
-                    label="Emergency Contact Name"
-                    size="small"
-                    fullWidth
-                    value={emergencyName}
-                    onChange={(e) => setEmergencyName(e.target.value)}
-                  />
-                </Grid>
-                <Grid item xs={12}>
-                  <TextField
-                    label="Emergency Contact Phone"
-                    size="small"
-                    fullWidth
-                    value={emergencyPhone}
-                    onChange={(e) => setEmergencyPhone(e.target.value)}
-                  />
-                </Grid>
-              </Grid>
-            </Box>
-          )}
-
-          <Divider sx={{ my: 3 }} />
-
-          {/* Actions */}
+          {/* Action Navigation Buttons */}
           <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
             <Button
               variant="outlined"
               color="primary"
               onClick={() => setActiveStep((prev) => Math.max(0, prev - 1))}
               disabled={activeStep === 0 || loading}
-              size="small"
+              size="medium"
+              sx={{ px: 3, borderRadius: 1.5, fontWeight: 700 }}
             >
               Previous Step
             </Button>
@@ -1704,18 +1868,28 @@ export const FirstLoginWizardPage = () => {
               color="secondary"
               onClick={handleNext}
               disabled={loading}
-              startIcon={loading && <CircularProgress size={14} color="inherit" />}
-              size="small"
-              sx={{ px: 3 }}
+              startIcon={loading && <CircularProgress size={16} color="inherit" />}
+              size="medium"
+              sx={{ 
+                px: 4, 
+                borderRadius: 1.5, 
+                fontWeight: 700,
+                background: 'linear-gradient(135deg, #0A3D62 0%, #17A589 100%)',
+                boxShadow: '0 4px 12px rgba(10,61,98,0.15)',
+                transition: 'all 0.25s ease',
+                '&:hover': {
+                  background: 'linear-gradient(135deg, #061E30 0%, #0E6655 100%)',
+                }
+              }}
             >
-              {activeStep === steps.length - 1 ? (loading ? 'Processing Onboard...' : 'Finalize Profile') : 'Next Step'}
+              {activeStep === steps.length - 1 ? (loading ? 'Saving Setup...' : 'Finalize Profile') : 'Next Step'}
             </Button>
           </Box>
         </CardContent>
       </Card>
 
-      <Snackbar open={toast.open} autoHideDuration={4000} onClose={() => setToast({ ...toast, open: false })}>
-        <Alert severity={toast.severity} onClose={() => setToast({ ...toast, open: false })}>
+      <Snackbar open={toast.open} autoHideDuration={5000} onClose={() => setToast({ ...toast, open: false })}>
+        <Alert severity={toast.severity} onClose={() => setToast({ ...toast, open: false })} sx={{ borderRadius: 2, boxShadow: '0 4px 15px rgba(0,0,0,0.15)' }}>
           {toast.msg}
         </Alert>
       </Snackbar>

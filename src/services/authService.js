@@ -56,7 +56,7 @@ const authService = {
         password
       });
       
-      const { token, role, name, sbu, empNo } = res.data;
+      const { token, role, name, sbu, empNo, firstLogin } = res.data;
       
       localStorage.setItem('hc_token', token);
       localStorage.setItem('hc_role', role);
@@ -64,8 +64,9 @@ const authService = {
       localStorage.setItem('hc_sbu', sbu);
       localStorage.setItem('hc_username', username.trim().toLowerCase());
       if (empNo) localStorage.setItem('hc_empNo', empNo);
+      localStorage.setItem('hc_firstLogin', firstLogin ? 'true' : 'false');
       
-      return { token, role, name, sbu };
+      return { token, role, name, sbu, empNo, firstLogin };
     } catch (err) {
       // If server is not reachable, or it's a connection error, fallback to mock data
       const isConnectionError = !err.response;

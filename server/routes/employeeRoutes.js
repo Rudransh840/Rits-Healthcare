@@ -220,7 +220,7 @@ router.get('/:employeeId/dependants', verifyToken, async (req, res) => {
     const { employeeId } = req.params;
 
     const [rows] = await db.promise().query(
-      'SELECT * FROM dependants WHERE employee_id = ?',
+      'SELECT id, name, relationship, DATE_FORMAT(dob, "%Y-%m-%d") AS dob, gender, blood_group, mobile FROM dependants WHERE employee_id = ? AND active = TRUE',
       [employeeId]
     );
 
@@ -250,13 +250,13 @@ router.post('/dependants', verifyToken, async (req, res) => {
 
     await db.promise().query(
       `INSERT INTO dependants
-      (employee_id, name, relationship, dob, gender, blood_group, mobile)
-      VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      (employee_id, name, relationship, dob, gender, blood_group, mobile, active)
+      VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)`,
       [
         employee_id,
         name,
         relationship,
-        dob,
+        dob ? new Date(dob) : null,
         gender,
         blood_group,
         mobile
@@ -271,4 +271,109 @@ router.post('/dependants', verifyToken, async (req, res) => {
     res.status(500).json({ message: 'Server error adding dependant' });
   }
 });
+
+/**
+ * @route   PUT /api/employees/dependants/:id
+ * @desc    Update a dependant
+ * @access  Private
+ */
+router.put('/dependants/:id', verifyToken, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, relationship, dob, gender, blood_group, mobile } = req.body;
+
+    await db.promise().query(
+      `UPDATE dependants SET 
+        name = ?, 
+        relationship = ?, 
+        dob = ?, 
+        gender = ?, 
+        blood_group = ?, 
+        mobile = ? 
+       WHERE id = ?`,
+      [
+        name, 
+        relationship, 
+        dob ? new Date(dob) : null, 
+        gender, 
+        blood_group, 
+        mobile, 
+        id
+      ]
+    );
+
+    res.json({ message: 'Dependant updated successfully' });
+  } catch (error) {
+    console.error('Update Dependant Error:', error);
+    res.status(500).json({ message: 'Server error updating dependant' });
+  }
+});
+
+/**
+ * @route   DELETE /api/employees/dependants/:id
+ * @desc    Soft delete a dependant
+ * @access  Private
+ */
+router.delete('/dependants/:id', verifyToken, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    await db.promise().query(
+      'UPDATE dependants SET active = FALSE WHERE id = ?',
+      [id]
+    );
+
+    res.json({ message: 'Dependant soft-deleted successfully' });
+  } catch (error) {
+    console.error('Delete Dependant Error:', error);
+    res.status(500).json({ message: 'Server error deleting dependant' });
+  }
+});
+
+/**
+ * @route   PUT /api/employees/profile
+ * @desc    Update employee profile details (Phone, Address, Blood Group, Emergency Contact)
+ * @access  Private
+ */
+router.put('/profile', verifyToken, async (req, res) => {
+  try {
+    const { phone, address, bloodGroup, emergencyContact } = req.body;
+    const userId = req.user.id;
+
+    let eName = '';
+    let ePhone = '';
+    let eRelation = '';
+    if (emergencyContact && emergencyContact.length > 0) {
+      eName = emergencyContact[0].name || '';
+      ePhone = emergencyContact[0].phoneNo || '';
+      eRelation = emergencyContact[0].relation || '';
+    }
+
+    await db.promise().query(
+      `UPDATE employees SET 
+        phone = ?, 
+        address = ?, 
+        blood_group = ?, 
+        emergency_contact_name = ?, 
+        emergency_contact_phone = ?, 
+        emergency_contact_relation = ? 
+       WHERE id = ?`,
+      [
+        phone, 
+        address, 
+        bloodGroup, 
+        eName, 
+        ePhone, 
+        eRelation, 
+        userId
+      ]
+    );
+
+    res.json({ message: 'Profile updated successfully' });
+  } catch (error) {
+    console.error('Update Profile Error:', error);
+    res.status(500).json({ message: 'Server error updating profile' });
+  }
+});
+
 module.exports = router;

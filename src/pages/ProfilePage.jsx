@@ -20,6 +20,20 @@ import {
   Alert,
   CircularProgress,
   Snackbar,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
 } from '@mui/material';
 import {
   Person,
@@ -31,165 +45,243 @@ import {
   AddCircle,
   Delete,
   Warning,
+  Security,
+  Key,
+  Close,
 } from '@mui/icons-material';
+import { useLocation } from 'react-router-dom';
 import DashboardLayout from '../layouts/DashboardLayout';
 import { apiClient } from '../services/authService';
 import authService from '../services/authService';
 
 const ProfilePage = () => {
-  const [activeTab, setActiveTab] = useState(0);
+  const location = useLocation();
+
+  const [activeTab, setActiveTab] = useState(() => {
+    if (location.state && typeof location.state.activeTab === 'number') {
+      return location.state.activeTab;
+    }
+    return 0;
+  });
+
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState(null);
-  const [isEditing, setIsEditing] = useState(false);
 
-  // New item draft states
-  const [newDep, setNewDep] = useState({ name: '', relation: '', dob: '', gender: '' });
-  const [newEmerg, setNewEmerg] = useState({ name: '', relation: '', phoneNo: '' });
-  const [newMed, setNewMed] = useState('');
-
-  const [toastMsg, setToastMsg] = useState('');
-  const [toastOpen, setToastOpen] = useState(false);
-
+  // Sync tab active state with navigation triggers
   useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        try {
-          const res = await apiClient.get('/api/auth/me');
-          setProfile(res.data.employeeDetails);
-        } catch (apiErr) {
-          console.warn('API connection offline, fetching profile data.');
-          setProfile({
-            empNo: authService.getEmpNo() || 'employee',
-            name: authService.getName() || 'Rahul Verma',
-            designation: 'Senior Systems Engineer',
-            curDiscipline: 'Information Technology',
-            oldDiscipline: 'Software Engineering',
-            dob: '1990-08-15',
-            doj: '2016-04-12',
-            payScaleDate: '2022-01-01',
-            sbu: authService.getSbu() || 'OPS',
-            vertical: 'IT & Digital Solutions',
-            verticalHead: 'Sh. Anupam Kumar',
-            director: 'Director Projects',
-            sbuHead: 'Sh. Sanjeev Bhasin',
-            placeOfPosting: 'Gurugram HQ',
-            empType: 'Permanent',
-            category: 'General',
-            qualification: 'B.Tech in Computer Science',
-            phoneNo: '',
-            email: 'rahul.verma@rites.com',
-            cluster: 'North Cluster',
-            region: 'Haryana',
-            sector: 'Infrastructure',
-            personnelArea: 'Corporate HQ',
-            businessArea: 'IT Services',
-            maleFemale: 'Male',
-            disable: 'No',
-            bloodGroup: 'O+',
-            fatherName: 'Late Sh. K.P. Verma',
-            spouseName: '',
-            payScaleType: 'IDA',
-            payScale: 'E-3 (60000 - 180000)',
-            basicPay: '75200',
-            permanentAddress: 'Flat 402, Sector 56, Gurugram, Haryana - 122011',
-            correspondenceAddress: 'Flat 402, Sector 56, Gurugram, Haryana - 122011',
-            gratuityDate: '2026-04-12',
-            exServiceMan: 'No',
-            functionalOfClassification: 'Group A',
-            payScaleGrade: 'E-3',
-            sanctionStatus: 'Sanctioned',
-            religion: 'Hinduism',
-            additionalQualification: 'MBA in Operations',
-            dateofRetirement: '2050-08-31',
-            modeofInduction: 'Direct Recruitment',
-            pan: 'ABCDE1234F',
-            profileCompleted: 100,
-            dependantDetails: [],
-            emergencyContact: [],
-            medicalHistory: [
-              'Hypertension (Mild) - Diagnosed 2024',
-              'Dust Allergy'
-            ]
-          });
-        }
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchProfile();
-  }, []);
+    if (location.state && typeof location.state.activeTab === 'number') {
+      setActiveTab(location.state.activeTab);
+    }
+  }, [location.state]);
+  
+  // Tab Edit States
+  const [isEditingInfo, setIsEditingInfo] = useState(false);
+  const [isEditingEmerg, setIsEditingEmerg] = useState(false);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setProfile(p => ({ ...p, [name]: value }));
-  };
-    const handleSave = async () => {
+  // Emergency Contact States
+  const [emergencyName, setEmergencyName] = useState('');
+  const [emergencyRelation, setEmergencyRelation] = useState('Spouse');
+  const [emergencyPhone, setEmergencyPhone] = useState('');
+
+  // Dependant States (Add/Edit Dialog)
+  const [depDialogOpen, setDepDialogOpen] = useState(false);
+  const [isEditingDep, setIsEditingDep] = useState(false);
+  const [currentDep, setCurrentDep] = useState({
+    id: null,
+    name: '',
+    relation: 'Spouse',
+    dob: '',
+    gender: 'Male',
+    blood_group: 'O+',
+    mobile: ''
+  });
+
+  // Security Tab States
+  const [oldPassword, setOldPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+
+  // Toast States
+  const [toast, setToast] = useState({ open: false, msg: '', severity: 'success' });
+
+  const fetchProfile = async () => {
     try {
-      const empNo = authService.getEmpNo() || 'employee';
-      try {
-        await apiClient.put(`/api/employees/profile/${empNo}`, profile);
-      } catch (apiErr) {
-        console.warn('API connection offline, saving modifications locally.');
+      const res = await apiClient.get('/api/auth/me');
+      const details = res.data.employeeDetails;
+      setProfile(details);
+      
+      // Populate emergency contact details
+      if (details.emergencyContact && details.emergencyContact.length > 0) {
+        setEmergencyName(details.emergencyContact[0].name || '');
+        setEmergencyRelation(details.emergencyContact[0].relation || 'Spouse');
+        setEmergencyPhone(details.emergencyContact[0].phoneNo || '');
       }
-      setIsEditing(false);
-      setToastMsg('Profile details successfully updated and logged.');
-      setToastOpen(true);
-    } catch (err) {
-      console.error(err);
+    } catch (apiErr) {
+      console.warn('API connection offline, using fallback offline profile.');
+      setProfile({
+        empNo: authService.getEmpNo() || 'employee',
+        name: authService.getName() || 'Rahul Verma',
+        designation: 'Senior Systems Engineer',
+        curDiscipline: 'Information Technology',
+        dob: '1990-08-15',
+        doj: '2016-04-12',
+        sbu: authService.getSbu() || 'OPS',
+        placeOfPosting: 'Gurugram HQ',
+        empType: 'Permanent',
+        phoneNo: '+91 98765 43210',
+        email: 'rahul.verma@rites.com',
+        maleFemale: 'Male',
+        bloodGroup: 'O+',
+        permanentAddress: 'Flat 402, Sector 56, Gurugram, Haryana - 122011',
+        correspondenceAddress: 'Flat 402, Sector 56, Gurugram, Haryana - 122011',
+        profileCompleted: 100,
+        dependantDetails: [],
+        emergencyContact: [],
+        medicalHistory: ['Completed initial enrollment health questionnaire']
+      });
+    } finally {
+      setLoading(false);
     }
   };
 
-  // Dependant Details
-  const addDependant = () => {
-    if (!newDep.name || !newDep.relation) return;
-    setProfile(p => ({
-      ...p,
-      dependantDetails: [...(p.dependantDetails || []), newDep]
-    }));
-    setNewDep({ name: '', relation: '', dob: '', gender: '' });
+  useEffect(() => {
+    fetchProfile();
+  }, []);
+
+  const handleChangeInfo = (e) => {
+    const { name, value } = e.target;
+    setProfile(p => ({ ...p, [name]: value }));
   };
 
-  const removeDependant = (idx) => {
-    setProfile(p => ({
-      ...p,
-      dependantDetails: p.dependantDetails.filter((_, i) => i !== idx)
-    }));
+  // Save Tab 0: Personal Information
+  const handleSaveInfo = async () => {
+    try {
+      const payload = {
+        phone: profile.phoneNo,
+        address: profile.correspondenceAddress || profile.permanentAddress,
+        bloodGroup: profile.bloodGroup,
+        emergencyContact: profile.emergencyContact
+      };
+      await apiClient.put('/api/employees/profile', payload);
+      setToast({ open: true, msg: 'Personal information details updated successfully.', severity: 'success' });
+      setIsEditingInfo(false);
+      fetchProfile();
+    } catch (err) {
+      console.error(err);
+      setToast({ open: true, msg: 'Failed to update profile information.', severity: 'error' });
+    }
   };
 
-  // Emergency Contact
-  const addEmergency = () => {
-    if (!newEmerg.name || !newEmerg.phoneNo) return;
-    setProfile(p => ({
-      ...p,
-      emergencyContact: [...(p.emergencyContact || []), newEmerg]
-    }));
-    setNewEmerg({ name: '', relation: '', phoneNo: '' });
+  // Save Tab 1: Emergency Contact
+  const handleSaveEmerg = async () => {
+    try {
+      const payload = {
+        phone: profile.phoneNo,
+        address: profile.correspondenceAddress || profile.permanentAddress,
+        bloodGroup: profile.bloodGroup,
+        emergencyContact: [
+          {
+            name: emergencyName,
+            relation: emergencyRelation,
+            phoneNo: emergencyPhone
+          }
+        ]
+      };
+      await apiClient.put('/api/employees/profile', payload);
+      setToast({ open: true, msg: 'Emergency contact records saved successfully.', severity: 'success' });
+      setIsEditingEmerg(false);
+      fetchProfile();
+    } catch (err) {
+      console.error(err);
+      setToast({ open: true, msg: 'Failed to update emergency contact details.', severity: 'error' });
+    }
   };
 
-  const removeEmergency = (idx) => {
-    setProfile(p => ({
-      ...p,
-      emergencyContact: p.emergencyContact.filter((_, i) => i !== idx)
-    }));
+  // Tab 2: Add/Edit Dependant Submit
+  const handleDepSubmit = async () => {
+    if (!currentDep.name.trim()) {
+      setToast({ open: true, msg: 'Please enter family member name.', severity: 'error' });
+      return;
+    }
+    if (!currentDep.dob) {
+      setToast({ open: true, msg: 'Please select Date of Birth.', severity: 'error' });
+      return;
+    }
+    try {
+      if (isEditingDep) {
+        // Edit dependant
+        await apiClient.put(`/api/employees/dependants/${currentDep.id}`, {
+          name: currentDep.name,
+          relationship: currentDep.relation,
+          dob: currentDep.dob,
+          gender: currentDep.gender,
+          blood_group: currentDep.blood_group,
+          mobile: currentDep.mobile
+        });
+        setToast({ open: true, msg: 'Family member details updated successfully.', severity: 'success' });
+      } else {
+        // Add dependant
+        await apiClient.post('/api/employees/dependants', {
+          employee_id: profile.empNo,
+          name: currentDep.name,
+          relationship: currentDep.relation,
+          dob: currentDep.dob,
+          gender: currentDep.gender,
+          blood_group: currentDep.blood_group,
+          mobile: currentDep.mobile
+        });
+        setToast({ open: true, msg: 'Family member registered successfully.', severity: 'success' });
+      }
+      setDepDialogOpen(false);
+      fetchProfile();
+    } catch (err) {
+      console.error(err);
+      setToast({ open: true, msg: 'Failed to save family member details.', severity: 'error' });
+    }
   };
 
-  // Medical History
-  const addMedical = () => {
-    if (!newMed) return;
-    setProfile(p => ({
-      ...p,
-      medicalHistory: [...(p.medicalHistory || []), newMed]
-    }));
-    setNewMed('');
+  // Tab 2: Soft Delete Dependant
+  const handleDepDelete = async (id) => {
+    if (!window.confirm('Are you sure you want to remove this family member from your empanelled dependants list? This action preserves audit history.')) return;
+    try {
+      await apiClient.delete(`/api/employees/dependants/${id}`);
+      setToast({ open: true, msg: 'Family member removed successfully.', severity: 'success' });
+      fetchProfile();
+    } catch (err) {
+      console.error(err);
+      setToast({ open: true, msg: 'Failed to remove family member.', severity: 'error' });
+    }
   };
 
-  const removeMedical = (idx) => {
-    setProfile(p => ({
-      ...p,
-      medicalHistory: p.medicalHistory.filter((_, i) => i !== idx)
-    }));
+  // Tab 3: Security Password Change
+  const handlePasswordChange = async (e) => {
+    e.preventDefault();
+    if (!oldPassword || !newPassword || !confirmPassword) {
+      setToast({ open: true, msg: 'All security credentials are required.', severity: 'error' });
+      return;
+    }
+    if (newPassword.length < 8) {
+      setToast({ open: true, msg: 'New password must be at least 8 characters.', severity: 'error' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setToast({ open: true, msg: 'Confirm password mismatch.', severity: 'error' });
+      return;
+    }
+    try {
+      await apiClient.post('/api/auth/change-password', { oldPassword, newPassword });
+      setToast({ open: true, msg: 'Password changed successfully.', severity: 'success' });
+      setOldPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      console.error(err);
+      setToast({ 
+        open: true, 
+        msg: err.response?.data?.message || 'Failed to update password. Please check your current password.', 
+        severity: 'error' 
+      });
+    }
   };
 
   if (loading) {
@@ -236,9 +328,10 @@ const ProfilePage = () => {
             </Alert>
           </Grid>
         )}
+        
         {/* Header Profile Summary Card */}
         <Grid item xs={12}>
-          <Card sx={{ background: '#fff', p: 3 }}>
+          <Card sx={{ background: '#fff', p: 3, border: '1px solid #E2E8F0', borderRadius: 2 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 3 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
                 <Avatar sx={{ bgcolor: '#0A3D62', width: 74, height: 74, fontSize: '2rem', border: '3px solid #17A589' }}>
@@ -253,191 +346,435 @@ const ProfilePage = () => {
                   </Typography>
                 </Box>
               </Box>
-
-              <Box sx={{ display: 'flex', gap: 2 }}>
-                {!isEditing ? (
-                  <Button variant="contained" startIcon={<Edit />} onClick={() => setIsEditing(true)} sx={{ bgcolor: '#0A3D62', '&:hover': { bgcolor: '#072b47' } }}>
-                    Edit Profile
-                  </Button>
-                ) : (
-                  <Button variant="contained" startIcon={<Save />} onClick={handleSave} sx={{ bgcolor: '#17A589', '&:hover': { bgcolor: '#148F77' } }}>
-                    Save Profile
-                  </Button>
-                )}
-              </Box>
             </Box>
           </Card>
         </Grid>
 
         {/* Tab Selection */}
         <Grid item xs={12}>
-          <Paper sx={{ width: '100%', bgcolor: 'background.paper' }}>
+          <Paper sx={{ width: '100%', bgcolor: 'background.paper', border: '1px solid #E2E8F0', borderRadius: 2 }}>
             <Tabs
               value={activeTab}
-              onChange={(e, newVal) => setActiveTab(newVal)}
+              onChange={(e, newVal) => {
+                setActiveTab(newVal);
+                setIsEditingInfo(false);
+                setIsEditingEmerg(false);
+              }}
               textColor="primary"
               indicatorColor="primary"
               variant="scrollable"
               scrollButtons="auto"
             >
-              <Tab label="Personal Particulars" icon={<Person />} iconPosition="start" />
-              <Tab label="Professional & Pay details" icon={<Work />} iconPosition="start" />
-              <Tab label="Dependants & Emergency" icon={<People />} iconPosition="start" />
-              <Tab label="Medical Logs" icon={<LocalHospital />} iconPosition="start" />
+              <Tab label="Personal Information" icon={<Person />} iconPosition="start" />
+              <Tab label="Emergency Contact" icon={<LocalHospital />} iconPosition="start" />
+              <Tab label="Family Members" icon={<People />} iconPosition="start" />
+              <Tab label="Security" icon={<Security />} iconPosition="start" />
             </Tabs>
           </Paper>
         </Grid>
 
         {/* Tab Workspaces */}
         <Grid item xs={12}>
-          {/* TAB 1: PERSONAL PARTICULARS */}
+          {/* TAB 0: PERSONAL INFORMATION */}
           {activeTab === 0 && (
-            <Card sx={{ background: '#fff', p: 3 }}>
-              <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 3 }}>Personal Particulars (EmpData)</Typography>
-              <Grid container spacing={3}>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Father's Name" name="fatherName" value={profile?.fatherName || ''} onChange={handleChange} disabled={!isEditing} size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Spouse's Name" name="spouseName" value={profile?.spouseName || ''} onChange={handleChange} disabled={!isEditing} size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Blood Group" name="bloodGroup" value={profile?.bloodGroup || ''} onChange={handleChange} disabled={!isEditing} size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Date of Birth" name="dob" value={profile?.dob || ''} onChange={handleChange} disabled={!isEditing} size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Gender" name="maleFemale" value={profile?.maleFemale || ''} onChange={handleChange} disabled={!isEditing} size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Religion" name="religion" value={profile?.religion || ''} onChange={handleChange} disabled={!isEditing} size="small" /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Contact Phone" name="phoneNo" value={profile?.phoneNo || ''} onChange={handleChange} disabled={!isEditing} size="small" /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Personal Email" name="email" value={profile?.email || ''} onChange={handleChange} disabled={!isEditing} size="small" /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Permanent Address" name="permanentAddress" value={profile?.permanentAddress || ''} onChange={handleChange} disabled={!isEditing} multiline rows={2} size="small" /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Correspondence Address" name="correspondenceAddress" value={profile?.correspondenceAddress || ''} onChange={handleChange} disabled={!isEditing} multiline rows={2} size="small" /></Grid>
-              </Grid>
-            </Card>
-          )}
-
-          {/* TAB 2: PROFESSIONAL & PAY DETAILS */}
-          {activeTab === 1 && (
-            <Card sx={{ background: '#fff', p: 3 }}>
-              <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 3 }}>Enterprise Professional & Pay Master (EmpData)</Typography>
-              <Grid container spacing={3}>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Designation" name="designation" value={profile?.designation || ''} onChange={handleChange} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Current Discipline" name="curDiscipline" value={profile?.curDiscipline || ''} onChange={handleChange} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="SBU Unit" name="sbu" value={profile?.sbu || ''} onChange={handleChange} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Date of Joining" name="doj" value={profile?.doj || ''} onChange={handleChange} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Place of Posting" name="placeOfPosting" value={profile?.placeOfPosting || ''} onChange={handleChange} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="PAN No" name="pan" value={profile?.pan || ''} onChange={handleChange} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Pay Scale Code" name="payScale" value={profile?.payScale || ''} onChange={handleChange} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Basic Pay (INR)" name="basicPay" value={profile?.basicPay || ''} onChange={handleChange} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Date of Retirement" name="dateofRetirement" value={profile?.dateofRetirement || ''} onChange={handleChange} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="SBU Division Head" name="sbuHead" value={profile?.sbuHead || ''} onChange={handleChange} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Vertical Division" name="vertical" value={profile?.vertical || ''} onChange={handleChange} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Disability Status" name="disable" value={profile?.disable || ''} onChange={handleChange} disabled size="small" /></Grid>
-              </Grid>
-            </Card>
-          )}
-
-          {/* TAB 3: DEPENDANTS & EMERGENCY */}
-          {activeTab === 2 && (
-            <Grid container spacing={3}>
-              {/* Dependant details list */}
-              <Grid item xs={12} md={6}>
-                <Card sx={{ background: '#fff', p: 3, height: '100%' }}>
-                  <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 2 }}>Medical Dependants Details</Typography>
-                  <List>
-                    {(profile?.dependantDetails || []).map((dep, idx) => (
-                      <ListItem key={idx} secondaryAction={
-                        isEditing && (
-                          <IconButton edge="end" onClick={() => removeDependant(idx)} sx={{ color: '#C0392B' }}>
-                            <Delete />
-                          </IconButton>
-                        )
-                      }>
-                        <ListItemText primary={dep.name} secondary={`${dep.relation} | DOB: ${dep.dob || 'N/A'}`} primaryTypographyProps={{ fontWeight: 600 }} />
-                      </ListItem>
-                    ))}
-                  </List>
-
-                  {isEditing && (
-                    <Box sx={{ mt: 3, display: 'flex', flexDirection: 'column', gap: 2, borderTop: '1px solid #E5E7EB', pt: 2.5 }}>
-                      <Typography variant="body2" fontWeight={600} color="#566573">Add Medical Dependant</Typography>
-                      <Grid container spacing={1.5}>
-                        <Grid item xs={6}><TextField fullWidth label="Full Name" size="small" value={newDep.name} onChange={(e) => setNewDep({ ...newDep, name: e.target.value })} /></Grid>
-                        <Grid item xs={6}><TextField fullWidth label="Relation" size="small" value={newDep.relation} onChange={(e) => setNewDep({ ...newDep, relation: e.target.value })} /></Grid>
-                        <Grid item xs={6}><TextField fullWidth label="DOB" size="small" placeholder="YYYY-MM-DD" value={newDep.dob} onChange={(e) => setNewDep({ ...newDep, dob: e.target.value })} /></Grid>
-                        <Grid item xs={6}><TextField fullWidth label="Gender" size="small" placeholder="Male/Female" value={newDep.gender} onChange={(e) => setNewDep({ ...newDep, gender: e.target.value })} /></Grid>
-                      </Grid>
-                      <Button variant="contained" size="small" startIcon={<AddCircle />} onClick={addDependant} sx={{ bgcolor: '#0A3D62', '&:hover': { bgcolor: '#072b47' }, alignSelf: 'flex-start' }}>
-                        Add Dependant
-                      </Button>
-                    </Box>
-                  )}
-                </Card>
-              </Grid>
-
-              {/* Emergency Contact List */}
-              <Grid item xs={12} md={6}>
-                <Card sx={{ background: '#fff', p: 3, height: '100%' }}>
-                  <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 2 }}>Emergency Contact Points</Typography>
-                  <List>
-                    {(profile?.emergencyContact || []).map((em, idx) => (
-                      <ListItem key={idx} secondaryAction={
-                        isEditing && (
-                          <IconButton edge="end" onClick={() => removeEmergency(idx)} sx={{ color: '#C0392B' }}>
-                            <Delete />
-                          </IconButton>
-                        )
-                      }>
-                        <ListItemText primary={em.name} secondary={`${em.relation} | Phone: ${em.phoneNo}`} primaryTypographyProps={{ fontWeight: 600 }} />
-                      </ListItem>
-                    ))}
-                  </List>
-
-                  {isEditing && (
-                    <Box sx={{ mt: 3, display: 'flex', flexDirection: 'column', gap: 2, borderTop: '1px solid #E5E7EB', pt: 2.5 }}>
-                      <Typography variant="body2" fontWeight={600} color="#566573">Add Emergency Contact</Typography>
-                      <Grid container spacing={1.5}>
-                        <Grid item xs={4}><TextField fullWidth label="Full Name" size="small" value={newEmerg.name} onChange={(e) => setNewEmerg({ ...newEmerg, name: e.target.value })} /></Grid>
-                        <Grid item xs={4}><TextField fullWidth label="Relation" size="small" value={newEmerg.relation} onChange={(e) => setNewEmerg({ ...newEmerg, relation: e.target.value })} /></Grid>
-                        <Grid item xs={4}><TextField fullWidth label="Phone No" size="small" value={newEmerg.phoneNo} onChange={(e) => setNewEmerg({ ...newEmerg, phoneNo: e.target.value })} /></Grid>
-                      </Grid>
-                      <Button variant="contained" size="small" startIcon={<AddCircle />} onClick={addEmergency} sx={{ bgcolor: '#0A3D62', '&:hover': { bgcolor: '#072b47' }, alignSelf: 'flex-start' }}>
-                        Add Contact
-                      </Button>
-                    </Box>
-                  )}
-                </Card>
-              </Grid>
-            </Grid>
-          )}
-
-          {/* TAB 4: MEDICAL LOGS */}
-          {activeTab === 3 && (
-            <Card sx={{ background: '#fff', p: 3 }}>
-              <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 2 }}>Medical History Log & Allergies</Typography>
-              <List>
-                {(profile?.medicalHistory || []).map((med, idx) => (
-                  <ListItem key={idx} secondaryAction={
-                    isEditing && (
-                      <IconButton edge="end" onClick={() => removeMedical(idx)} sx={{ color: '#C0392B' }}>
-                        <Delete />
-                      </IconButton>
-                    )
-                  }>
-                    <ListItemText primary={med} primaryTypographyProps={{ fontWeight: 500, fontSize: '0.9rem' }} />
-                  </ListItem>
-                ))}
-              </List>
-
-              {isEditing && (
-                <Box sx={{ mt: 3, display: 'flex', gap: 2, pt: 2, borderTop: '1px solid #E5E7EB' }}>
-                  <TextField fullWidth label="Add Health Log Detail" size="small" value={newMed} onChange={(e) => setNewMed(e.target.value)} placeholder="e.g. Asthma - Diagnosed 2025" />
-                  <Button variant="contained" startIcon={<AddCircle />} onClick={addMedical} sx={{ bgcolor: '#0A3D62', '&:hover': { bgcolor: '#072b47' }, px: 3 }}>
-                    Add
+            <Card sx={{ background: '#fff', p: 3, border: '1px solid #E2E8F0', borderRadius: 2 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+                <Typography variant="subtitle1" fontWeight={700} color="#0A3D62">
+                  Personal Information Detail Files
+                </Typography>
+                {!isEditingInfo ? (
+                  <Button variant="contained" startIcon={<Edit />} onClick={() => setIsEditingInfo(true)} sx={{ bgcolor: '#0A3D62', '&:hover': { bgcolor: '#072b47' } }}>
+                    Edit Profile
                   </Button>
-                </Box>
+                ) : (
+                  <Box sx={{ display: 'flex', gap: 1.5 }}>
+                    <Button variant="outlined" onClick={() => setIsEditingInfo(false)}>Cancel</Button>
+                    <Button variant="contained" startIcon={<Save />} onClick={handleSaveInfo} sx={{ bgcolor: '#17A589', '&:hover': { bgcolor: '#148F77' } }}>
+                      Save Profile
+                    </Button>
+                  </Box>
+                )}
+              </Box>
+              
+              <Grid container spacing={3}>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Employee ID" value={profile?.empNo?.toUpperCase()} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Full Name" value={profile?.name} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Email Address" value={profile?.email} disabled size="small" /></Grid>
+                
+                <Grid item xs={12} sm={4}>
+                  <TextField 
+                    fullWidth 
+                    label="Phone Number" 
+                    name="phoneNo" 
+                    value={profile?.phoneNo || ''} 
+                    onChange={handleChangeInfo} 
+                    disabled={!isEditingInfo} 
+                    size="small" 
+                  />
+                </Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Date of Birth" value={profile?.dob || ''} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Gender" value={profile?.maleFemale || ''} disabled size="small" /></Grid>
+                
+                <Grid item xs={12} sm={4}>
+                  <FormControl fullWidth size="small" disabled={!isEditingInfo}>
+                    <InputLabel>Blood Group</InputLabel>
+                    <Select name="bloodGroup" value={profile?.bloodGroup || 'O+'} label="Blood Group" onChange={handleChangeInfo}>
+                      <MenuItem value="A+">A+</MenuItem>
+                      <MenuItem value="A-">A-</MenuItem>
+                      <MenuItem value="B+">B+</MenuItem>
+                      <MenuItem value="B-">B-</MenuItem>
+                      <MenuItem value="AB+">AB+</MenuItem>
+                      <MenuItem value="AB-">AB-</MenuItem>
+                      <MenuItem value="O+">O+</MenuItem>
+                      <MenuItem value="O-">O-</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Grid>
+                <Grid item xs={12} sm={8}>
+                  <TextField 
+                    fullWidth 
+                    label="Residential Correspondence Address" 
+                    name="correspondenceAddress" 
+                    value={profile?.correspondenceAddress || profile?.permanentAddress || ''} 
+                    onChange={handleChangeInfo} 
+                    disabled={!isEditingInfo} 
+                    multiline 
+                    rows={2} 
+                    size="small" 
+                  />
+                </Grid>
+              </Grid>
+
+              <Divider sx={{ my: 4 }} />
+              
+              <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 3 }}>
+                Enterprise Professional Master Records (EmpData)
+              </Typography>
+              <Grid container spacing={3} sx={{ bgcolor: '#F8FAFC', p: 1.5, borderRadius: 2 }}>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Role Category" value={profile?.designation || 'EMPLOYEE'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="SBU Unit Division" value={profile?.sbu || 'IT & Software'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Employment Placement" value={profile?.placeOfPosting || 'Corporate HQ'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Joining Date" value={profile?.doj || ''} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Category" value={profile?.empType || 'Regular'} disabled size="small" /></Grid>
+              </Grid>
+            </Card>
+          )}
+
+          {/* TAB 1: EMERGENCY CONTACT */}
+          {activeTab === 1 && (
+            <Card sx={{ background: '#fff', p: 3, border: '1px solid #E2E8F0', borderRadius: 2 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+                <Typography variant="subtitle1" fontWeight={700} color="#0A3D62">
+                  Emergency Contact Details
+                </Typography>
+                {!isEditingEmerg ? (
+                  <Button variant="contained" startIcon={<Edit />} onClick={() => setIsEditingEmerg(true)} sx={{ bgcolor: '#0A3D62', '&:hover': { bgcolor: '#072b47' } }}>
+                    Edit Emergency Contact
+                  </Button>
+                ) : (
+                  <Box sx={{ display: 'flex', gap: 1.5 }}>
+                    <Button variant="outlined" onClick={() => setIsEditingEmerg(false)}>Cancel</Button>
+                    <Button variant="contained" startIcon={<Save />} onClick={handleSaveEmerg} sx={{ bgcolor: '#17A589', '&:hover': { bgcolor: '#148F77' } }}>
+                      Save Contact
+                    </Button>
+                  </Box>
+                )}
+              </Box>
+
+              <Grid container spacing={3}>
+                <Grid item xs={12} sm={4}>
+                  <TextField 
+                    fullWidth 
+                    label="Contact Name" 
+                    value={emergencyName} 
+                    onChange={(e) => setEmergencyName(e.target.value)} 
+                    disabled={!isEditingEmerg} 
+                    size="small" 
+                  />
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <FormControl fullWidth size="small" disabled={!isEditingEmerg}>
+                    <InputLabel>Relationship</InputLabel>
+                    <Select value={emergencyRelation} label="Relationship" onChange={(e) => setEmergencyRelation(e.target.value)}>
+                      <MenuItem value="Spouse">Spouse</MenuItem>
+                      <MenuItem value="Father">Father</MenuItem>
+                      <MenuItem value="Mother">Mother</MenuItem>
+                      <MenuItem value="Brother">Brother</MenuItem>
+                      <MenuItem value="Sister">Sister</MenuItem>
+                      <MenuItem value="Daughter">Daughter</MenuItem>
+                      <MenuItem value="Son">Son</MenuItem>
+                      <MenuItem value="Friend">Friend</MenuItem>
+                      <MenuItem value="Other">Other</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <TextField 
+                    fullWidth 
+                    label="Contact Phone Number" 
+                    value={emergencyPhone} 
+                    onChange={(e) => setEmergencyPhone(e.target.value)} 
+                    disabled={!isEditingEmerg} 
+                    size="small" 
+                  />
+                </Grid>
+              </Grid>
+            </Card>
+          )}
+
+          {/* TAB 2: FAMILY MEMBERS MANAGEMENT */}
+          {activeTab === 2 && (
+            <Card sx={{ background: '#fff', p: 3, border: '1px solid #E2E8F0', borderRadius: 2 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+                <Typography variant="subtitle1" fontWeight={700} color="#0A3D62">
+                  Empanelled Family Dependants
+                </Typography>
+                <Button 
+                  variant="contained" 
+                  startIcon={<AddCircle />} 
+                  onClick={() => {
+                    setIsEditingDep(false);
+                    setCurrentDep({
+                      id: null,
+                      name: '',
+                      relation: 'Spouse',
+                      dob: '',
+                      gender: 'Male',
+                      blood_group: 'O+',
+                      mobile: ''
+                    });
+                    setDepDialogOpen(true);
+                  }}
+                  sx={{ bgcolor: '#0A3D62', '&:hover': { bgcolor: '#072b47' } }}
+                >
+                  + Add Family Member
+                </Button>
+              </Box>
+
+              {(profile?.dependantDetails && profile.dependantDetails.length > 0) ? (
+                <TableContainer component={Paper} variant="outlined" sx={{ border: '1px solid #E2E8F0', borderRadius: 2 }}>
+                  <Table size="medium">
+                    <TableHead sx={{ bgcolor: '#F8FAFC' }}>
+                      <TableRow>
+                        <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Name</TableCell>
+                        <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Relationship</TableCell>
+                        <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Date of Birth</TableCell>
+                        <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Gender</TableCell>
+                        <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Blood Group</TableCell>
+                        <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Mobile Number</TableCell>
+                        <TableCell align="center" sx={{ fontWeight: 700, color: '#0A3D62' }}>Actions</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {profile.dependantDetails.map((dep) => (
+                        <TableRow key={dep.id} hover>
+                          <TableCell sx={{ fontWeight: 600 }}>{dep.name}</TableCell>
+                          <TableCell>{dep.relation || dep.relationship || 'Spouse'}</TableCell>
+                          <TableCell>{dep.dob}</TableCell>
+                          <TableCell>{dep.gender}</TableCell>
+                          <TableCell>{dep.blood_group || 'N/A'}</TableCell>
+                          <TableCell>{dep.mobile || 'N/A'}</TableCell>
+                          <TableCell align="center">
+                            <Box sx={{ display: 'flex', justifyContent: 'center', gap: 1 }}>
+                              <IconButton 
+                                size="small" 
+                                color="primary" 
+                                onClick={() => {
+                                  setIsEditingDep(true);
+                                  setCurrentDep({
+                                    id: dep.id,
+                                    name: dep.name,
+                                    relation: dep.relation || 'Spouse',
+                                    dob: dep.dob,
+                                    gender: dep.gender || 'Male',
+                                    blood_group: dep.blood_group || 'O+',
+                                    mobile: dep.mobile || ''
+                                  });
+                                  setDepDialogOpen(true);
+                                }}
+                              >
+                                <Edit sx={{ fontSize: 18 }} />
+                              </IconButton>
+                              <IconButton size="small" color="error" onClick={() => handleDepDelete(dep.id)}>
+                                <Delete sx={{ fontSize: 18 }} />
+                              </IconButton>
+                            </Box>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              ) : (
+                <Alert severity="info" sx={{ borderRadius: 2 }}>
+                  No empanelled family dependants found. Add your dependants to enable healthcare benefits.
+                </Alert>
               )}
+            </Card>
+          )}
+
+          {/* TAB 3: SECURITY CHANGE PASSWORD */}
+          {activeTab === 3 && (
+            <Card sx={{ background: '#fff', p: 3, border: '1px solid #E2E8F0', borderRadius: 2 }}>
+              <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 3 }}>
+                Security Settings & Credentials Reset
+              </Typography>
+              <Box component="form" onSubmit={handlePasswordChange} sx={{ maxWidth: '480px' }}>
+                <Grid container spacing={2.5}>
+                  <Grid item xs={12}>
+                    <TextField 
+                      fullWidth 
+                      label="Current Access Password" 
+                      type="password" 
+                      value={oldPassword} 
+                      onChange={(e) => setOldPassword(e.target.value)} 
+                      required 
+                      size="small" 
+                    />
+                  </Grid>
+                  <Grid item xs={12}>
+                    <TextField 
+                      fullWidth 
+                      label="New Access Password" 
+                      type="password" 
+                      value={newPassword} 
+                      onChange={(e) => setNewPassword(e.target.value)} 
+                      required 
+                      size="small" 
+                      helperText="Minimum length: 8 characters"
+                    />
+                  </Grid>
+                  <Grid item xs={12}>
+                    <TextField 
+                      fullWidth 
+                      label="Confirm New Password" 
+                      type="password" 
+                      value={confirmPassword} 
+                      onChange={(e) => setConfirmPassword(e.target.value)} 
+                      required 
+                      size="small" 
+                    />
+                  </Grid>
+                  <Grid item xs={12}>
+                    <Button 
+                      type="submit" 
+                      variant="contained" 
+                      startIcon={<Key />} 
+                      sx={{ bgcolor: '#0A3D62', '&:hover': { bgcolor: '#072b47' }, mt: 1 }}
+                    >
+                      Change Password
+                    </Button>
+                  </Grid>
+                </Grid>
+              </Box>
             </Card>
           )}
         </Grid>
       </Grid>
 
-      {/* Toast Alert Dialog */}
-      <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
-        <Alert severity="success" onClose={() => setToastOpen(false)} sx={{ width: '100%' }}>{toastMsg}</Alert>
+      {/* Dependant Add/Edit Dialog */}
+      <Dialog open={depDialogOpen} onClose={() => setDepDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ bgcolor: '#0A3D62', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>{isEditingDep ? 'Edit Family Dependant' : 'Add Family Dependant'}</span>
+          <IconButton onClick={() => setDepDialogOpen(false)} size="small" sx={{ color: '#fff' }}><Close /></IconButton>
+        </DialogTitle>
+        <DialogContent sx={{ p: 3, mt: 1 }}>
+          <Grid container spacing={2.5}>
+            <Grid item xs={12}>
+              <TextField 
+                fullWidth 
+                label="Full Name" 
+                value={currentDep.name} 
+                onChange={(e) => setCurrentDep({ ...currentDep, name: e.target.value })} 
+                required 
+                size="small" 
+              />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <FormControl fullWidth size="small">
+                <InputLabel>Relationship</InputLabel>
+                <Select 
+                  value={currentDep.relation} 
+                  label="Relationship" 
+                  onChange={(e) => setCurrentDep({ ...currentDep, relation: e.target.value })}
+                >
+                  <MenuItem value="Spouse">Spouse</MenuItem>
+                  <MenuItem value="Son">Son</MenuItem>
+                  <MenuItem value="Daughter">Daughter</MenuItem>
+                  <MenuItem value="Father">Father</MenuItem>
+                  <MenuItem value="Mother">Mother</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <TextField 
+                type="date" 
+                fullWidth 
+                label="Date of Birth" 
+                value={currentDep.dob} 
+                onChange={(e) => setCurrentDep({ ...currentDep, dob: e.target.value })} 
+                required 
+                size="small" 
+                InputLabelProps={{ shrink: true }} 
+              />
+            </Grid>
+            <Grid item xs={12} sm={4}>
+              <FormControl fullWidth size="small">
+                <InputLabel>Gender</InputLabel>
+                <Select 
+                  value={currentDep.gender} 
+                  label="Gender" 
+                  onChange={(e) => setCurrentDep({ ...currentDep, gender: e.target.value })}
+                >
+                  <MenuItem value="Male">Male</MenuItem>
+                  <MenuItem value="Female">Female</MenuItem>
+                  <MenuItem value="Other">Other</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid item xs={12} sm={4}>
+              <FormControl fullWidth size="small">
+                <InputLabel>Blood Group</InputLabel>
+                <Select 
+                  value={currentDep.blood_group} 
+                  label="Blood Group" 
+                  onChange={(e) => setCurrentDep({ ...currentDep, blood_group: e.target.value })}
+                >
+                  <MenuItem value="A+">A+</MenuItem>
+                  <MenuItem value="A-">A-</MenuItem>
+                  <MenuItem value="B+">B+</MenuItem>
+                  <MenuItem value="B-">B-</MenuItem>
+                  <MenuItem value="AB+">AB+</MenuItem>
+                  <MenuItem value="AB-">AB-</MenuItem>
+                  <MenuItem value="O+">O+</MenuItem>
+                  <MenuItem value="O-">O-</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid item xs={12} sm={4}>
+              <TextField 
+                fullWidth 
+                label="Mobile Number" 
+                value={currentDep.mobile} 
+                onChange={(e) => setCurrentDep({ ...currentDep, mobile: e.target.value })} 
+                size="small" 
+              />
+            </Grid>
+          </Grid>
+        </DialogContent>
+        <DialogActions sx={{ p: 3, bgcolor: '#F8FAFC' }}>
+          <Button onClick={() => setDepDialogOpen(false)} variant="outlined">Cancel</Button>
+          <Button onClick={handleDepSubmit} variant="contained" sx={{ bgcolor: '#0A3D62', '&:hover': { bgcolor: '#072b47' } }}>
+            {isEditingDep ? 'Update Dependant' : 'Register Dependant'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Snackbar alerts */}
+      <Snackbar open={toast.open} autoHideDuration={5000} onClose={() => setToast({ ...toast, open: false })}>
+        <Alert severity={toast.severity} onClose={() => setToast({ ...toast, open: false })} sx={{ borderRadius: 2 }}>
+          {toast.msg}
+        </Alert>
       </Snackbar>
     </DashboardLayout>
   );
