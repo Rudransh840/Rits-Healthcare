@@ -53,22 +53,16 @@ const ProfilePage = () => {
   useEffect(() => {
     const fetchProfile = async () => {
       try {
-        const empNo = authService.getEmpNo() || 'employee';
         try {
-          const res = await apiClient.get(`/api/employees/profile/${empNo}`);
-          setProfile(res.data);
+          const res = await apiClient.get('/api/auth/me');
+          setProfile(res.data.employeeDetails);
         } catch (apiErr) {
-          console.warn('API connection offline, fetching mock profile data.');
-          const mockEmps = JSON.parse(localStorage.getItem('hc_mock_employees')) || [];
-          const foundEmp = mockEmps.find(e => e.empNo.toLowerCase() === empNo.toLowerCase());
-          if (foundEmp) {
-            setProfile(foundEmp);
-          } else {
-            setProfile({
-              empNo: 'employee',
-              name: authService.getName() || 'Rahul Verma',
-              designation: 'Senior Systems Engineer',
-              curDiscipline: 'Information Technology',
+          console.warn('API connection offline, fetching profile data.');
+          setProfile({
+            empNo: authService.getEmpNo() || 'employee',
+            name: authService.getName() || 'Rahul Verma',
+            designation: 'Senior Systems Engineer',
+            curDiscipline: 'Information Technology',
             oldDiscipline: 'Software Engineering',
             dob: '1990-08-15',
             doj: '2016-04-12',
@@ -82,7 +76,7 @@ const ProfilePage = () => {
             empType: 'Permanent',
             category: 'General',
             qualification: 'B.Tech in Computer Science',
-            phoneNo: '+91 98765 43210',
+            phoneNo: '',
             email: 'rahul.verma@rites.com',
             cluster: 'North Cluster',
             region: 'Haryana',
@@ -93,7 +87,7 @@ const ProfilePage = () => {
             disable: 'No',
             bloodGroup: 'O+',
             fatherName: 'Late Sh. K.P. Verma',
-            spouseName: 'Meera Verma',
+            spouseName: '',
             payScaleType: 'IDA',
             payScale: 'E-3 (60000 - 180000)',
             basicPay: '75200',
@@ -109,20 +103,14 @@ const ProfilePage = () => {
             dateofRetirement: '2050-08-31',
             modeofInduction: 'Direct Recruitment',
             pan: 'ABCDE1234F',
-            profileCompleted: 85,
-            dependantDetails: [
-              { name: 'Meera Verma', relation: 'Spouse', dob: '1992-05-10', gender: 'Female' },
-              { name: 'Aarav Verma', relation: 'Son', dob: '2020-11-22', gender: 'Male' }
-            ],
-            emergencyContact: [
-              { name: 'Meera Verma', relation: 'Spouse', phoneNo: '+91 98765 43211' }
-            ],
+            profileCompleted: 100,
+            dependantDetails: [],
+            emergencyContact: [],
             medicalHistory: [
               'Hypertension (Mild) - Diagnosed 2024',
               'Dust Allergy'
             ]
           });
-          }
         }
       } catch (err) {
         console.error(err);

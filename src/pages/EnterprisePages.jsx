@@ -58,7 +58,7 @@ import {
   HelpOutlined,
 } from '@mui/icons-material';
 import DashboardLayout from '../layouts/DashboardLayout';
-import authService from '../services/authService';
+import authService, { apiClient } from '../services/authService';
 
 // Helper for formatting Currency
 const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
@@ -78,11 +78,25 @@ export const CheckupRequestPage = () => {
   const [hospital, setHospital] = useState('Fortis Hospital, Sector 44');
   const [disclaimer, setDisclaimer] = useState(false);
 
-  // Dependants list in form
-  const [dependants, setDependants] = useState([
-    { selected: true, name: 'Meera Verma', relation: 'Spouse', dob: '1992-05-10', gender: 'Female' },
-    { selected: false, name: 'Aarav Verma', relation: 'Son', dob: '2020-11-22', gender: 'Male' }
-  ]);
+  // Dependants list in form loaded from backend
+  const [dependants, setDependants] = useState([]);
+
+  useEffect(() => {
+    const fetchMe = async () => {
+      try {
+        const res = await apiClient.get('/api/auth/me');
+        if (res.data && res.data.employeeDetails && res.data.employeeDetails.dependantDetails) {
+          setDependants(res.data.employeeDetails.dependantDetails.map(d => ({ ...d, selected: false })));
+        } else {
+          setDependants([]);
+        }
+      } catch (err) {
+        console.error('Error fetching dependants:', err);
+        setDependants([]);
+      }
+    };
+    fetchMe();
+  }, []);
 
   const [toastOpen, setToastOpen] = useState(false);
 

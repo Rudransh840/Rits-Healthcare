@@ -307,12 +307,12 @@ const LoginPage = () => {
         <Box
           sx={{
             width: { xs: '100%', md: '50%' },
-            height: { xs: '380px', md: '100%' },
+            height: { xs: '260px', sm: '320px', md: '100%' },
             position: 'relative',
-            display: 'flex',
+            display: { xs: 'none', '@media (min-width: 640px)': { display: 'flex' } },
             flexDirection: 'column',
             justifyContent: 'space-between',
-            p: { xs: 3, sm: 4, md: 5 },
+            p: { xs: 2.5, sm: 3.5, md: 5 },
             color: '#FFFFFF',
             overflow: 'hidden',
             backgroundImage: 'url(/rites_healthcare_banner.png)',
@@ -364,7 +364,7 @@ const LoginPage = () => {
               zIndex: 2,
               my: 'auto',
               maxWidth: '520px',
-              p: { xs: 2.5, sm: 4 },
+              p: { xs: 2.5, sm: 3, md: 4 },
               background: 'rgba(255, 255, 255, 0.03)',
               backdropFilter: 'blur(16px)',
               border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -372,7 +372,7 @@ const LoginPage = () => {
               boxShadow: '0 20px 40px rgba(0, 0, 0, 0.2)',
               display: 'flex',
               flexDirection: 'column',
-              gap: 2,
+              gap: 1.5,
               boxSizing: 'border-box',
             }}
           >
@@ -382,7 +382,7 @@ const LoginPage = () => {
                 fontFamily: '"IBM Plex Serif", Georgia, serif',
                 fontWeight: 700,
                 lineHeight: 1.25,
-                fontSize: { xs: '1.45rem', sm: '1.9rem', md: '2.3rem' },
+                fontSize: { xs: '1.35rem', sm: '1.75rem', md: '2.3rem' },
                 letterSpacing: '-0.5px',
                 color: '#FFFFFF',
               }}
@@ -391,9 +391,9 @@ const LoginPage = () => {
             </Typography>
             <Typography
               sx={{
-                fontSize: { xs: '0.82rem', sm: '0.9rem', md: '0.96rem' },
+                fontSize: { xs: '0.78rem', sm: '0.85rem', md: '0.96rem' },
                 opacity: 0.9,
-                lineHeight: 1.6,
+                lineHeight: 1.5,
                 color: '#E2E8F0',
                 fontWeight: 400,
                 letterSpacing: '0.1px',
@@ -411,7 +411,7 @@ const LoginPage = () => {
               alignItems: 'center',
               zIndex: 2,
               borderTop: '1px solid rgba(255, 255, 255, 0.15)',
-              pt: 2,
+              pt: 1.5,
               flexWrap: 'wrap',
               gap: 1,
               boxSizing: 'border-box',
@@ -433,13 +433,13 @@ const LoginPage = () => {
         <Box
           sx={{
             width: { xs: '100%', md: '50%' },
-            height: { xs: 'auto', md: '100%' },
+            height: { xs: 'calc(100vh - 100px)', '@media (min-width: 640px)': { height: 'auto' }, md: '100%' },
             backgroundColor: '#F8FAFC',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'center',
             alignItems: 'center',
-            p: { xs: 3, sm: 4, md: 5 },
+            p: { xs: 2, sm: 4, md: 5 },
             overflowY: 'auto',
             boxSizing: 'border-box',
           }}
@@ -451,7 +451,7 @@ const LoginPage = () => {
             noValidate
             sx={{
               width: '100%',
-              maxWidth: '460px',
+              maxWidth: { xs: '100%', '@media (min-width: 640px)': { maxWidth: '460px' } },
               backgroundColor: '#FFFFFF',
               borderRadius: 3,
               border: '1px solid rgba(226, 232, 240, 0.8)',
@@ -460,13 +460,13 @@ const LoginPage = () => {
               className: 'fade-in',
             }}
           >
-            <CardContent sx={{ p: { xs: 3.5, sm: 5 } }}>
+            <CardContent sx={{ p: { xs: 2.5, sm: 5 } }}>
               {/* Header Title */}
-              <Box sx={{ mb: 3.5 }}>
+              <Box sx={{ mb: { xs: 2.5, sm: 3.5 } }}>
                 <Typography sx={{ fontSize: '0.62rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.8, color: '#17A589', mb: 0.5 }}>
                   EMPLOYEE PORTAL SIGN IN
                 </Typography>
-                <Typography variant="h5" sx={{ fontFamily: '"IBM Plex Sans", sans-serif', fontWeight: 700, color: '#0A3D62', mb: 0.5, fontSize: '1.45rem', letterSpacing: '-0.3px' }}>
+                <Typography variant="h5" sx={{ fontFamily: '"IBM Plex Sans", sans-serif', fontWeight: 700, color: '#0A3D62', mb: 0.5, fontSize: { xs: '1.25rem', sm: '1.45rem' }, letterSpacing: '-0.3px' }}>
                   RITES Active Directory
                 </Typography>
                 <Typography sx={{ color: '#5D6D7E', fontSize: '0.78rem', fontWeight: 500 }}>
@@ -476,13 +476,13 @@ const LoginPage = () => {
 
               {/* Dynamic Status/Alert Messages */}
               {infoMessage && (
-                <Alert severity="info" sx={{ mb: 2.5, borderRadius: 2, fontSize: '0.78rem' }} onClose={() => setInfoMessage('')}>
+                <Alert severity="info" sx={{ mb: 2, borderRadius: 2, fontSize: '0.78rem' }} onClose={() => setInfoMessage('')}>
                   {infoMessage}
                 </Alert>
               )}
 
               {apiError && (
-                <Alert severity="error" sx={{ mb: 2.5, borderRadius: 2, fontSize: '0.78rem' }} onClose={() => setApiError('')}>
+                <Alert severity="error" sx={{ mb: 2, borderRadius: 2, fontSize: '0.78rem' }} onClose={() => setApiError('')}>
                   {apiError}
                 </Alert>
               )}
@@ -508,7 +508,7 @@ const LoginPage = () => {
                     </InputAdornment>
                   ),
                 }}
-                sx={{ mb: 1.75 }}
+                sx={{ mb: 1.5 }}
               />
 
               <TextField
@@ -538,11 +538,11 @@ const LoginPage = () => {
                     </InputAdornment>
                   ),
                 }}
-                sx={{ mb: 2 }}
+                sx={{ mb: 1.5 }}
               />
 
               {/* Remember Me and Forgot Password Action Row */}
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3.5, flexWrap: 'wrap', gap: 1 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: { xs: 2.5, sm: 3.5 }, flexWrap: 'wrap', gap: 1 }}>
                 <FormControlLabel
                   control={
                     <Checkbox
@@ -588,7 +588,7 @@ const LoginPage = () => {
                 disabled={loading}
                 endIcon={!loading && <ArrowForward />}
                 sx={{
-                  py: 1.4,
+                  py: 1.2,
                   background: 'linear-gradient(135deg, #0A3D62 0%, #17A589 100%)',
                   borderRadius: 1.5,
                   fontSize: '0.82rem',
@@ -611,8 +611,8 @@ const LoginPage = () => {
                   background: '#FFFBEB',
                   border: '1px solid #FCD34D',
                   borderRadius: 2,
-                  p: 1.75,
-                  mt: 4,
+                  p: 1.5,
+                  mt: { xs: 2.5, sm: 4 },
                   display: 'flex',
                   gap: 1,
                   alignItems: 'flex-start',
@@ -633,7 +633,7 @@ const LoginPage = () => {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              pt: 3,
+              pt: { xs: 2, sm: 3 },
               flexWrap: 'wrap',
               gap: 1,
               width: '100%',

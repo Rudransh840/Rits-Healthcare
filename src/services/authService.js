@@ -144,6 +144,11 @@ const authService = {
 
   isAuthenticated: () => !!localStorage.getItem('hc_token'),
 
+  getCurrentUser: async () => {
+    const res = await apiClient.get('/api/auth/me');
+    return res.data;
+  },
+
   // ── Admin Onboarding Services ──
   getUsersList: async () => {
     try {

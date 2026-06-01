@@ -1,8 +1,9 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const User = require('../models/User');
-const Employee = require('../models/Employee');
+const db = require('../config/db');
+// const User = require('../models/User'); // Backup
+// const Employee = require('../models/Employee'); // Backup
 const { verifyToken } = require('../middleware/auth');
 
 const router = express.Router();
@@ -20,49 +21,52 @@ router.post('/login', async (req, res) => {
   }
 
   try {
-    const user = await User.findOne({ username: username.toLowerCase() });
-    if (!user) {
+    // Validate against MySQL employees table (employee_id is the username)
+    const [rows] = await db.promise().query(
+      'SELECT * FROM employees WHERE LOWER(employee_id) = ? OR LOWER(email) = ?',
+      [username.toLowerCase().trim(), username.toLowerCase().trim()]
+    );
+
+    if (!rows || rows.length === 0) {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
-    if (!user.active) {
-      return res.status(403).json({ message: 'User account is inactive. Please contact support.' });
+    const employee = rows[0];
+
+    console.log("LOGIN ATTEMPT:", username);
+    console.log("PASSWORD RECEIVED:", password);
+    console.log("ROWS FOUND:", rows.length);
+    console.log("ROWS:", rows);
+
+    // Hybrid plain-text/bcrypt password check
+    let isMatch = false;
+    if (employee.password.startsWith('$2a$') || employee.password.length === 60) {
+      isMatch = await bcrypt.compare(password, employee.password);
+    } else {
+      isMatch = (password === employee.password);
     }
 
-    const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
     // Sign JWT
     const token = jwt.sign(
-      { id: user._id, role: user.role, username: user.username },
+      { id: employee.id, role: employee.role, username: employee.employee_id },
       process.env.JWT_SECRET || 'rites_enterprise_secret_key_2026',
       { expiresIn: '8h' }
     );
 
-    // Save token transiently on user object (mirroring Java class transient field if needed)
-    user.token = token;
-    await user.save();
-
-    // Fetch linked employee if present (match user's username to employee's empNo or email)
-    const employee = await Employee.findOne({
-      $or: [
-        { empNo: { $regex: new RegExp('^' + username + '$', 'i') } },
-        { email: { $regex: new RegExp('^' + username + '$', 'i') } }
-      ]
-    });
-
     res.json({
       token,
-      role: user.role,
-      name: employee ? employee.name : user.username.toUpperCase(),
-      sbu: employee ? employee.sbu : 'N/A',
-      username: user.username,
-      empNo: employee ? employee.empNo : null,
+      role: employee.role,
+      name: employee.name,
+      sbu: employee.department || 'N/A',
+      username: employee.employee_id,
+      empNo: employee.employee_id,
     });
   } catch (error) {
-    console.error(error);
+    console.error('Login Error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -76,23 +80,30 @@ router.get('/me', verifyToken, async (req, res) => {
   try {
     const user = req.user;
     
-    // Find linked employee
-    const employee = await Employee.findOne({
-      $or: [
-        { empNo: { $regex: new RegExp('^' + user.username + '$', 'i') } },
-        { email: { $regex: new RegExp('^' + user.username + '$', 'i') } }
-      ]
-    });
+    // Construct schema-compatible employeeDetails object
+    const employeeDetails = {
+      empNo: user.username,
+      name: user.name,
+      email: user.email,
+      sbu: user.department || 'N/A',
+      department: user.department || 'N/A',
+      designation: user.role === 'ADMIN' ? 'Administrator' : user.role,
+      phoneNo: '',
+      profileCompleted: 100,
+      dependantDetails: [],
+      emergencyContact: [],
+      medicalHistory: []
+    };
 
     res.json({
-      id: user._id,
+      id: user.id,
       username: user.username,
       role: user.role,
-      active: user.active,
-      employeeDetails: employee || null,
+      active: true,
+      employeeDetails: employeeDetails,
     });
   } catch (error) {
-    console.error(error);
+    console.error('Me Profile Error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -110,21 +121,42 @@ router.post('/change-password', verifyToken, async (req, res) => {
   }
 
   try {
-    const user = await User.findById(req.user._id);
+    const [rows] = await db.promise().query(
+      'SELECT * FROM employees WHERE id = ?',
+      [req.user.id]
+    );
 
-    const isMatch = await bcrypt.compare(oldPassword, user.password);
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const employee = rows[0];
+
+    // Hybrid old password validation
+    let isMatch = false;
+    if (employee.password.startsWith('$2a$') || employee.password.length === 60) {
+      isMatch = await bcrypt.compare(oldPassword, employee.password);
+    } else {
+      isMatch = (oldPassword === employee.password);
+    }
+
     if (!isMatch) {
       return res.status(400).json({ message: 'Invalid current password' });
     }
 
-    // Hash new password
+    // Hash new password using bcrypt
     const salt = await bcrypt.genSalt(10);
-    user.password = await bcrypt.hash(newPassword, salt);
-    await user.save();
+    const hashedPassword = await bcrypt.hash(newPassword, salt);
+
+    // Update MySQL password
+    await db.promise().query(
+      'UPDATE employees SET password = ? WHERE id = ?',
+      [hashedPassword, req.user.id]
+    );
 
     res.json({ message: 'Password changed successfully' });
   } catch (error) {
-    console.error(error);
+    console.error('Change Password Error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });

@@ -78,34 +78,26 @@ export const EmployeeDashboard = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const empNo = authService.getEmpNo() || 'employee';
-        
-        // Try calling real API
-        let empRes, claimRes;
+        let claimRes;
         try {
-          empRes = await apiClient.get(`/api/employees/profile/${empNo}`);
+          const meRes = await apiClient.get('/api/auth/me');
           claimRes = await apiClient.get('/api/files/my-claims');
-          setProfile(empRes.data);
+          setProfile(meRes.data.employeeDetails);
           setClaims(claimRes.data);
         } catch (apiErr) {
           console.warn('API connection offline, using mock data.');
-          // Mock data fallback
-          const mockEmps = JSON.parse(localStorage.getItem('hc_mock_employees')) || [];
-          const foundEmp = mockEmps.find(e => e.empNo.toLowerCase() === empNo.toLowerCase());
-          if (foundEmp) {
-            setProfile(foundEmp);
-          } else {
-            setProfile({
-              empNo: 'employee',
-              name: authService.getName() || 'Rahul Verma',
-              designation: 'Senior Systems Engineer',
-              sbu: authService.getSbu() || 'OPS',
-              dob: '1980-05-15', // Make over 40 for testing age warning
-              profileCompleted: 85,
-              bloodGroup: 'O+',
-              medicalHistory: ['Hypertension (Mild) - Diagnosed 2024', 'Dust Allergy'],
-            });
-          }
+          setProfile({
+            empNo: authService.getEmpNo() || 'employee',
+            name: authService.getName() || 'Rahul Verma',
+            designation: 'Senior Systems Engineer',
+            sbu: authService.getSbu() || 'OPS',
+            dob: '1980-05-15', // Make over 40 for testing age warning
+            profileCompleted: 100,
+            bloodGroup: 'O+',
+            medicalHistory: ['Hypertension (Mild) - Diagnosed 2024', 'Dust Allergy'],
+            dependantDetails: [],
+            emergencyContact: []
+          });
           setClaims([
             { _id: '1', filename: 'prescription-sample.pdf', filetype: 'application/pdf', claimAmount: 4500, claimType: 'PRESCRIPTION', status: 'PENDING', uploadDate: new Date() },
             { _id: '2', filename: 'dental-bill-2026.png', filetype: 'image/png', claimAmount: 8500, claimType: 'MEDICAL_BILL', status: 'APPROVED', remarks: 'Approved after verification.', uploadDate: new Date() },

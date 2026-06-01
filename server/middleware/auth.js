@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
-const User = require('../models/User');
+const db = require('../config/db');
+// const User = require('../models/User'); // Retained as backup
 
 const verifyToken = async (req, res, next) => {
   try {
@@ -11,16 +12,28 @@ const verifyToken = async (req, res, next) => {
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'rites_enterprise_secret_key_2026');
     
-    const user = await User.findById(decoded.id).select('-password');
-    if (!user) {
-      return res.status(401).json({ message: 'Access Denied: User not found or inactive' });
+    const [rows] = await db.promise().query(
+      'SELECT id, employee_id, name, email, department, role FROM employees WHERE id = ?',
+      [decoded.id]
+    );
+
+    if (!rows || rows.length === 0) {
+      return res.status(401).json({ message: 'Access Denied: User not found' });
     }
 
-    if (!user.active) {
-      return res.status(403).json({ message: 'Access Denied: User account is inactive' });
-    }
+    const employee = rows[0];
 
-    req.user = user;
+    // Map to compatible req.user object matching MongoDB user schema
+    req.user = {
+      id: employee.id,
+      _id: employee.id,
+      username: employee.employee_id,
+      role: employee.role,
+      name: employee.name,
+      email: employee.email,
+      department: employee.department,
+      active: true,
+    };
     next();
   } catch (error) {
     console.error('JWT Verification Error:', error.message);

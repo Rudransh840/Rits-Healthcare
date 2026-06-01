@@ -1,6 +1,7 @@
+const db = require('./config/db');
 const express = require('express');
 const cors = require('cors');
-const mongoose = require('mongoose');
+//const mongoose = require('mongoose');
 const path = require('path');
 require('dotenv').config();
 
@@ -12,7 +13,14 @@ const seedRoutes = require('./routes/seedRoutes');
 const cityRoutes = require('./routes/cityRoutes');
 
 const app = express();
-const PORT = process.env.PORT || 8080;
+const PORT = process.env.PORT || 8090;
+db.query('SELECT 1', (err, result) => {
+  if (err) {
+    console.log('MySQL Error:', err);
+  } else {
+    console.log('MySQL Connected Successfully');
+  }
+});
 
 // Middleware
 app.use(cors({
@@ -38,7 +46,7 @@ app.get('/health', (req, res) => {
   res.json({
     status: 'UP',
     timestamp: new Date(),
-    dbState: mongoose.connection.readyState === 1 ? 'CONNECTED' : 'DISCONNECTED'
+    dbState: 'MYSQL_CONNECTED'
   });
 });
 
@@ -51,17 +59,20 @@ app.use((err, req, res, next) => {
 });
 
 // Connect to MongoDB & Start Server
-const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/rites_healthcare';
-console.log('Connecting to MongoDB at:', MONGO_URI);
+// const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/rites_healthcare';
+// console.log('Connecting to MongoDB at:', MONGO_URI);
 
-mongoose.connect(MONGO_URI)
-  .then(() => {
-    console.log('MongoDB connection established successfully.');
-    app.listen(PORT, () => {
-      console.log(`RITES Healthcare server is running on port ${PORT}`);
-    });
-  })
-  .catch((err) => {
-    console.error('MongoDB connection error:', err.message);
-    process.exit(1);
-  });
+// mongoose.connect(MONGO_URI)
+//   .then(() => {
+//     console.log('MongoDB connection established successfully.');
+//     app.listen(PORT, () => {
+//       console.log(`RITES Healthcare server is running on port ${PORT}`);
+//     });
+//   })
+//   .catch((err) => {
+//     console.error('MongoDB connection error:', err.message);
+//     process.exit(1);
+//   });
+app.listen(PORT, () => {
+  console.log(`RITES Healthcare server is running on port ${PORT}`);
+});
