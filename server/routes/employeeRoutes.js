@@ -210,5 +210,65 @@ router.put('/profile/:empNo', verifyToken, async (req, res) => {
     res.status(500).json({ message: 'Server error updating profile' });
   }
 });
+/**
+ * @route   GET /api/employees/dependants/:employeeId
+ * @desc    Get dependants of an employee
+ * @access  Private
+ */
+router.get('/dependants/:employeeId', verifyToken, async (req, res) => {
+  try {
+    const { employeeId } = req.params;
 
+    const [rows] = await db.promise().query(
+      'SELECT * FROM dependants WHERE employee_id = ?',
+      [employeeId]
+    );
+
+    res.json(rows);
+  } catch (error) {
+    console.error('Fetch Dependants Error:', error);
+    res.status(500).json({ message: 'Server error fetching dependants' });
+  }
+});
+
+/**
+ * @route   POST /api/employees/dependants
+ * @desc    Add dependant
+ * @access  Private
+ */
+router.post('/dependants', verifyToken, async (req, res) => {
+  try {
+    const {
+      employee_id,
+      name,
+      relationship,
+      dob,
+      gender,
+      blood_group,
+      mobile
+    } = req.body;
+
+    await db.promise().query(
+      `INSERT INTO dependants
+      (employee_id, name, relationship, dob, gender, blood_group, mobile)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        employee_id,
+        name,
+        relationship,
+        dob,
+        gender,
+        blood_group,
+        mobile
+      ]
+    );
+
+    res.status(201).json({
+      message: 'Dependant added successfully'
+    });
+  } catch (error) {
+    console.error('Add Dependant Error:', error);
+    res.status(500).json({ message: 'Server error adding dependant' });
+  }
+});
 module.exports = router;

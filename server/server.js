@@ -38,7 +38,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/employees', employeeRoutes);
 app.use('/api/files', fileRoutes);
 app.use('/api/admin', adminRoutes);
-app.use('/api/seed', seedRoutes);
+//app.use('/api/seed', seedRoutes);
 app.use('/api/cities', cityRoutes);
 
 // Health check endpoint
