@@ -3,7 +3,6 @@
  */
 export const ROLE_ROUTES = {
   EMPLOYEE: '/employee-dashboard',
-  SBU: '/sbu/dashboard',
   HR: '/approve-reject',
   FINANCE: '/finance-dashboard',
   ADMIN: '/admin-dashboard',
@@ -24,7 +23,6 @@ export const getDashboardRoute = (role) => {
  */
 export const ROLE_META = {
   EMPLOYEE: { label: 'Employee', color: '#2874A6' },
-  SBU: { label: 'SBU Manager', color: '#1E8449' },
   HR: { label: 'Human Resources', color: '#6C3483' },
   FINANCE: { label: 'Finance', color: '#B7770D' },
   ADMIN: { label: 'Administrator', color: '#C0392B' },

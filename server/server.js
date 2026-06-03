@@ -13,6 +13,8 @@ const adminRoutes = require('./routes/adminRoutes');
 const cityRoutes = require('./routes/cityRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const financeRoutes = require('./routes/financeRoutes');
+const hospitalRoutes = require('./routes/hospitalRoutes');
+const analyticsRoutes = require('./routes/analyticsRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 8090;
@@ -44,6 +46,8 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/cities', cityRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/finance', financeRoutes);
+app.use('/api/hospitals', hospitalRoutes);
+app.use('/api/analytics', analyticsRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {

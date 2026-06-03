@@ -227,7 +227,15 @@ const DashboardLayout = ({ children, title }) => {
     navigate('/login', { replace: true });
   };
 
-  const isActive = (path) => location.pathname === path;
+  const isActive = (path) => {
+    if (path === '/approve-reject?mode=sbu') {
+      return location.pathname === '/approve-reject' && location.search.includes('mode=sbu');
+    }
+    if (path === '/approve-reject') {
+      return location.pathname === '/approve-reject' && !location.search.includes('mode=sbu');
+    }
+    return location.pathname === path;
+  };
 
   // Render list button helper
   const renderItem = (text, path, icon, nested = false) => {
@@ -280,8 +288,7 @@ const DashboardLayout = ({ children, title }) => {
   const r = role.toUpperCase();
   const isHospital = r === 'HOSPITAL';
   const isAdmin = r === 'ADMIN';
-  const isEmployee = r === 'EMPLOYEE' || r === 'HR' || r === 'FINANCE' || r === 'SBU' || r === 'ADMIN';
-  const isSbu = r === 'SBU' || r === 'ADMIN';
+  const isEmployee = r === 'EMPLOYEE' || r === 'HR' || r === 'FINANCE' || r === 'ADMIN';
   const isHr = r === 'HR' || r === 'ADMIN';
   const isFinance = r === 'FINANCE' || r === 'ADMIN';
 
@@ -378,22 +385,11 @@ const DashboardLayout = ({ children, title }) => {
                   <Collapse in={openCheckup} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
                     <List disablePadding>
                       {renderItem('Health Checkup Request', '/checkup-request', null, true)}
+                      {renderItem('Upload Checkup Documents', '/employee/upload-checkup', null, true)}
                     </List>
                   </Collapse>
 
                   {renderItem('Upload Bill', '/upload-bill', <UploadFile sx={{ fontSize: 18 }} />)}
-                </>
-              )}
-
-              {/* SECTION 3: SBU */}
-              {isSbu && (
-                <>
-                  <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
-                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.45)', fontWeight: 700, letterSpacing: '0.8px', textTransform: 'uppercase', fontSize: '0.68rem' }}>
-                      SBU
-                    </Typography>
-                  </Box>
-                  {renderItem('SBU View Requests', '/approve-reject', <FactCheck sx={{ fontSize: 18 }} />)}
                 </>
               )}
 
@@ -409,6 +405,7 @@ const DashboardLayout = ({ children, title }) => {
                   <Collapse in={openHr} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
                     <List disablePadding>
                       {renderItem('Approve/Reject Request', '/approve-reject', <FactCheck sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Waiting for Documents', '/hr/waiting-documents', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
                       {renderItem('Issue Letter', '/hr/issue-letter', <Assignment sx={{ fontSize: 18 }} />, true)}
                       {renderItem('Employee Claim History', '/hr/claim-history', <History sx={{ fontSize: 18 }} />, true)}
                       {renderItem('Clarification Requests', '/hr/clarification-requests', <QuestionAnswer sx={{ fontSize: 18 }} />, true)}

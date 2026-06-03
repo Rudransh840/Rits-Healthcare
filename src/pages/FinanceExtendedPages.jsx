@@ -55,6 +55,7 @@ export const FinanceExtendedDashboard = () => {
   const [claims, setClaims] = useState([]);
   const [toastMsg, setToastMsg] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
+  const [toastSeverity, setToastSeverity] = useState('success');
   const [search, setSearch] = useState('');
   const [selectedClaim, setSelectedClaim] = useState(null);
   const [actionRemarks, setActionRemarks] = useState('');
@@ -130,12 +131,15 @@ export const FinanceExtendedDashboard = () => {
       };
       localStorage.setItem('hc_finance_audit_logs', JSON.stringify([newLog, ...auditLogs]));
 
+      setToastSeverity('success');
       setToastMsg(`Claim ${selectedClaim.id} successfully marked as ${status.toLowerCase()}.`);
       setToastOpen(true);
       fetchClaims();
     } catch (err) {
       console.error('Error processing finance claim:', err);
-      setToastMsg('Failed to update payment status on server.');
+      const errMsg = err.response?.data?.message || 'Failed to update payment status on server.';
+      setToastSeverity('error');
+      setToastMsg(errMsg);
       setToastOpen(true);
     } finally {
       setOpenDialog(false);
@@ -318,7 +322,7 @@ export const FinanceExtendedDashboard = () => {
       </Dialog>
 
       <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
-        <Alert severity="success" onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>{toastMsg}</Alert>
+        <Alert severity={toastSeverity} onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>{toastMsg}</Alert>
       </Snackbar>
     </DashboardLayout>
   );

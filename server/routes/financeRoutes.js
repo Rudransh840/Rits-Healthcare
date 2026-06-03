@@ -11,8 +11,8 @@ const router = express.Router();
  */
 router.get('/payments', verifyToken, authorizeRoles('FINANCE', 'ADMIN'), async (req, res) => {
   try {
-    const [rows] = await db.promise().query(
-      `SELECT 
+    let query = `
+      SELECT 
         c.id AS claim_id,
         e.name AS employee_name,
         e.employee_id AS employee_code,
@@ -28,8 +28,14 @@ router.get('/payments', verifyToken, authorizeRoles('FINANCE', 'ADMIN'), async (
        FROM claims c
        JOIN employees e ON c.employee_id = e.id
        LEFT JOIN payments p ON c.id = p.claim_id
-       ORDER BY c.created_at DESC`
-    );
+    `;
+    let params = [];
+    if (req.user.role === 'FINANCE') {
+      query += ` WHERE c.status IN ('HR_APPROVED', 'PAID', 'FINANCE_REJECTED')`;
+    }
+    query += ` ORDER BY c.created_at DESC`;
+
+    const [rows] = await db.promise().query(query, params);
     res.json(rows);
   } catch (error) {
     console.error('Fetch Finance Payments Error:', error);

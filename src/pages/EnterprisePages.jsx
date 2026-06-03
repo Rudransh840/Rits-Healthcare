@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import cityService from '../services/cityService';
+import hospitalService from '../services/hospitalService';
 import {
   Grid,
   Card,
@@ -107,16 +109,46 @@ export const CheckupRequestPage = () => {
   }, [empNo]);
 
   const [toastOpen, setToastOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastSeverity, setToastSeverity] = useState('success');
 
   const handleCheckboxChange = (idx) => {
     setDependants(dependants.map((dep, i) => i === idx ? { ...dep, selected: !dep.selected } : dep));
   };
 
-  const handleSubmit = (e) => {
+  const handleReset = () => {
+    setDivision('IT & Software');
+    setMobile('+91 98765 43210');
+    setState('Haryana');
+    setCity('Gurugram');
+    setHospital('Fortis Hospital, Sector 44');
+    setDisclaimer(false);
+    if (dependants && dependants.length > 0) {
+      setDependants(dependants.map(d => ({ ...d, selected: false })));
+    }
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!disclaimer) return;
-    setToastOpen(true);
+    try {
+      const selectedDependants = dependants.filter(d => d.selected).map(d => d.name);
+      const res = await apiClient.post('/api/files/ehc-request', {
+        hospital,
+        dependants: selectedDependants
+      });
+      setToastSeverity('success');
+      setToastMsg(res.data.message || 'Executive Health Checkup request successfully registered and routed to HR division!');
+      setToastOpen(true);
+      handleReset();
+    } catch (err) {
+      console.error(err);
+      setToastSeverity('error');
+      setToastMsg(err.response?.data?.message || 'Server error occurred while submitting EHC request.');
+      setToastOpen(true);
+    }
   };
+
 
   return (
     <DashboardLayout title="Executive Health Checkup Request Form">
@@ -234,7 +266,7 @@ export const CheckupRequestPage = () => {
             <Divider sx={{ mb: 2 }} />
 
             <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
-              <Button type="button" variant="outlined" color="primary" startIcon={<Clear />} size="small" sx={{ borderRadius: 1 }}>
+              <Button type="button" variant="outlined" color="primary" startIcon={<Clear />} onClick={handleReset} size="small" sx={{ borderRadius: 1 }}>
                 Reset Form
               </Button>
               <Button type="submit" variant="contained" color="secondary" startIcon={<AssignmentTurnedIn />} disabled={!disclaimer} size="small" sx={{ borderRadius: 1, px: 3 }}>
@@ -246,8 +278,8 @@ export const CheckupRequestPage = () => {
       </Card>
 
       <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
-        <Alert severity="success" onClose={() => setToastOpen(false)}>
-          Executive Health Checkup request successfully registered and routed to HR division!
+        <Alert severity={toastSeverity} onClose={() => setToastOpen(false)}>
+          {toastMsg}
         </Alert>
       </Snackbar>
     </DashboardLayout>
@@ -258,10 +290,10 @@ export const CheckupRequestPage = () => {
 // ── 2. ADD HOSPITAL PAGE ─────────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const AddHospitalPage = () => {
-  const [hospId, setHospId] = useState('H-202611');
+  const [hospId, setHospId] = useState('');
   const [hospName, setHospName] = useState('');
   const [address, setAddress] = useState('');
-  
+
   // Dynamic fields
   const [state, setState] = useState('');
   const [city, setCity] = useState('');
@@ -274,23 +306,47 @@ export const AddHospitalPage = () => {
   const [remarks, setRemarks] = useState('');
 
   const [toastOpen, setToastOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastSeverity, setToastSeverity] = useState('success');
 
   // Dynamic Cities & States Loading Catalog
   const [citiesList, setCitiesList] = useState([]);
 
+  const generateHospitalCode = async () => {
+    try {
+      const list = await hospitalService.getHospitals();
+      let maxNum = 0;
+      list.forEach(h => {
+        if (h.hospital_code && h.hospital_code.startsWith('H')) {
+          const num = parseInt(h.hospital_code.replace(/\D/g, ''), 10);
+          if (!isNaN(num) && num > maxNum) {
+            maxNum = num;
+          }
+        }
+      });
+      const nextNum = maxNum + 1;
+      setHospId('H' + String(nextNum).padStart(3, '0'));
+    } catch (err) {
+      console.error('Error generating hospital code:', err);
+      setHospId('H' + String(Math.floor(100 + Math.random() * 900)));
+    }
+  };
+
   useEffect(() => {
+    generateHospitalCode();
+
     const fetchCities = async () => {
       console.log('[DEBUG] Dynamic cities list requested by AddHospitalPage...');
       try {
         const data = await cityService.getCities();
         setCitiesList(data);
-        
+
         // Populate initial state and city dynamically
         const uniqueStatesList = [...new Set(data.map(c => c.stateName))].sort();
         if (uniqueStatesList.length > 0) {
           const initialState = uniqueStatesList.includes('Delhi') ? 'Delhi' : uniqueStatesList[0];
           setState(initialState);
-          
+
           const filteredCities = data.filter(c => c.stateName === initialState && c.status === 'ACTIVE');
           if (filteredCities.length > 0) {
             setCity(filteredCities[0].cityName);
@@ -321,10 +377,52 @@ export const AddHospitalPage = () => {
     .filter(c => c.stateName === state && c.status === 'ACTIVE')
     .sort((a, b) => a.cityName.localeCompare(b.cityName));
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!hospName || !pincode) return;
-    setToastOpen(true);
+    try {
+      await hospitalService.createHospital({
+        hospital_code: hospId,
+        hospital_name: hospName,
+        city_name: city,
+        address: address,
+        contact_person: contactName,
+        email: email,
+        phone: phone,
+        valid_till: validUpto
+      });
+
+      setToastMsg('Facility record successfully logged inside Hospital Master directory.');
+      setToastSeverity('success');
+      setToastOpen(true);
+
+      // Reset form
+      setHospName('');
+      setAddress('');
+      setPincode('');
+      setContactName('');
+      setEmail('');
+      setPhone('');
+      setRemarks('');
+
+      // Auto generate next code
+      generateHospitalCode();
+    } catch (err) {
+      console.error(err);
+      setToastMsg(err.message || 'Failed to add hospital.');
+      setToastSeverity('error');
+      setToastOpen(true);
+    }
+  };
+
+  const handleReset = () => {
+    setHospName('');
+    setAddress('');
+    setPincode('');
+    setContactName('');
+    setEmail('');
+    setPhone('');
+    setRemarks('');
   };
 
   return (
@@ -339,7 +437,7 @@ export const AddHospitalPage = () => {
           <form onSubmit={handleSubmit}>
             <Grid container spacing={2.5}>
               <Grid item xs={12} sm={3}>
-                <TextField label="Hospital ID" value={hospId} onChange={(e) => setHospId(e.target.value)} fullWidth size="small" required InputProps={{ sx: { fontWeight: 700 } }} />
+                <TextField label="Hospital ID" value={hospId} fullWidth size="small" disabled InputProps={{ sx: { fontWeight: 700 } }} />
               </Grid>
               <Grid item xs={12} sm={6}>
                 <TextField label="Hospital Name" value={hospName} onChange={(e) => setHospName(e.target.value)} fullWidth size="small" required />
@@ -411,7 +509,7 @@ export const AddHospitalPage = () => {
             <Divider sx={{ my: 3 }} />
 
             <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
-              <Button type="button" variant="outlined" color="primary" startIcon={<Clear />} size="small" sx={{ borderRadius: 1 }}>
+              <Button type="button" variant="outlined" color="primary" startIcon={<Clear />} onClick={handleReset} size="small" sx={{ borderRadius: 1 }}>
                 Reset Details
               </Button>
               <Button type="submit" variant="contained" color="secondary" startIcon={<Save />} size="small" sx={{ borderRadius: 1, px: 3.5 }}>
@@ -423,8 +521,535 @@ export const AddHospitalPage = () => {
       </Card>
 
       <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
-        <Alert severity="success" onClose={() => setToastOpen(false)}>
-          Facility record successfully logged inside Hospital Master directory.
+        <Alert severity={toastSeverity} onClose={() => setToastOpen(false)}>
+          {toastMsg}
+        </Alert>
+      </Snackbar>
+    </DashboardLayout>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ── 2B. UPDATE HOSPITAL PAGE ─────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+export const UpdateHospitalPage = () => {
+  const [hospitals, setHospitals] = useState([]);
+  const [search, setSearch] = useState('');
+  const [editingHospital, setEditingHospital] = useState(null);
+
+  // Edit form states
+  const [hospId, setHospId] = useState('');
+  const [hospName, setHospName] = useState('');
+  const [address, setAddress] = useState('');
+  const [state, setState] = useState('');
+  const [city, setCity] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [contactName, setContactName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [rateCat, setRateCat] = useState('CGHS_DELHI_2024');
+  const [validUpto, setValidUpto] = useState('2028-12-31');
+  const [remarks, setRemarks] = useState('');
+
+  const [toastOpen, setToastOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastSeverity, setToastSeverity] = useState('success');
+
+  const [citiesList, setCitiesList] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  const fetchHospitals = async () => {
+    setLoading(true);
+    try {
+      const data = await hospitalService.getHospitals();
+      setHospitals(data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchHospitals();
+
+    const fetchCities = async () => {
+      try {
+        const data = await cityService.getCities();
+        setCitiesList(data);
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    fetchCities();
+  }, []);
+
+  const handleStateChange = (selectedState) => {
+    setState(selectedState);
+    const filtered = citiesList.filter(c => c.stateName === selectedState && c.status === 'ACTIVE');
+    if (filtered.length > 0) {
+      setCity(filtered[0].cityName);
+    } else {
+      setCity('');
+    }
+  };
+
+  const uniqueStates = [...new Set(citiesList.map(c => c.stateName))].sort();
+  const activeCitiesForState = citiesList
+    .filter(c => c.stateName === state && c.status === 'ACTIVE')
+    .sort((a, b) => a.cityName.localeCompare(b.cityName));
+
+  const handleEditClick = (h) => {
+    setEditingHospital(h);
+    setHospId(h.hospital_code || '');
+    setHospName(h.hospital_name || '');
+    setAddress(h.address || '');
+    setState(h.stateName || '');
+    setCity(h.cityName || '');
+    setPincode('110001'); // default standard pincode placeholder
+    setContactName(h.contact_person || '');
+    setEmail(h.email || '');
+    setPhone(h.phone || '');
+    setValidUpto(h.valid_till || '');
+    setRemarks('');
+  };
+
+  const handleUpdateSubmit = async (e) => {
+    e.preventDefault();
+    if (!hospName) return;
+    try {
+      await hospitalService.updateHospital(editingHospital.id, {
+        hospital_code: hospId,
+        hospital_name: hospName,
+        city_name: city,
+        address: address,
+        contact_person: contactName,
+        email: email,
+        phone: phone,
+        valid_till: validUpto
+      });
+
+      setToastMsg('Facility record successfully updated.');
+      setToastSeverity('success');
+      setToastOpen(true);
+      setEditingHospital(null);
+      fetchHospitals();
+    } catch (err) {
+      console.error(err);
+      setToastMsg(err.message || 'Failed to update hospital.');
+      setToastSeverity('error');
+      setToastOpen(true);
+    }
+  };
+
+  const filteredHospitals = hospitals.filter(h => {
+    const term = search.toLowerCase();
+    return (
+      (h.hospital_code || '').toLowerCase().includes(term) ||
+      (h.hospital_name || '').toLowerCase().includes(term) ||
+      (h.cityName || '').toLowerCase().includes(term)
+    );
+  });
+
+  return (
+    <DashboardLayout title="Hospital Empanelment Directory Master">
+      {editingHospital ? (
+        <Card variant="outlined">
+          <Box sx={{ bgcolor: '#0A3D62', color: '#fff', p: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #0056B3' }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, fontSize: '0.85rem' }}>
+              Edit Empanelled Healthcare Facility: {editingHospital.hospital_name}
+            </Typography>
+            <Button variant="outlined" color="inherit" size="small" onClick={() => setEditingHospital(null)} startIcon={<ArrowBack />} sx={{ fontSize: '0.75rem', py: 0.25 }}>
+              Back to Directory
+            </Button>
+          </Box>
+          <CardContent sx={{ p: 3 }}>
+            <form onSubmit={handleUpdateSubmit}>
+              <Grid container spacing={2.5}>
+                <Grid item xs={12} sm={3}>
+                  <TextField label="Hospital ID" value={hospId} fullWidth size="small" disabled InputProps={{ sx: { fontWeight: 700 } }} />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField label="Hospital Name" value={hospName} onChange={(e) => setHospName(e.target.value)} fullWidth size="small" required />
+                </Grid>
+                <Grid item xs={12} sm={3}>
+                  <FormControl fullWidth size="small" required>
+                    <InputLabel>Empanelled Rates Category</InputLabel>
+                    <Select value={rateCat} label="Empanelled Rates Category" onChange={(e) => setRateCat(e.target.value)}>
+                      <MenuItem value="CGHS_DELHI_2024">CGHS Delhi Rates (2024)</MenuItem>
+                      <MenuItem value="RITES_STANDARD">RITES Internal Schedule</MenuItem>
+                      <MenuItem value="NON_NABH_PANEL">Non-NABH Base Rates</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Grid>
+
+                <Grid item xs={12} sm={6}>
+                  <TextField label="Complete Street Address" value={address} onChange={(e) => setAddress(e.target.value)} fullWidth size="small" multiline rows={2} required />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField label="Remarks / Empanelment Notes" value={remarks} onChange={(e) => setRemarks(e.target.value)} fullWidth size="small" multiline rows={2} />
+                </Grid>
+
+                <Grid item xs={12} sm={3}>
+                  <FormControl fullWidth size="small" required>
+                    <InputLabel>State</InputLabel>
+                    <Select value={state} label="State" onChange={(e) => handleStateChange(e.target.value)}>
+                      {uniqueStates.length > 0 ? (
+                        uniqueStates.map(st => (
+                          <MenuItem key={st} value={st}>{st}</MenuItem>
+                        ))
+                      ) : (
+                        <MenuItem value="" disabled>No States Found</MenuItem>
+                      )}
+                    </Select>
+                  </FormControl>
+                </Grid>
+                <Grid item xs={12} sm={3}>
+                  <FormControl fullWidth size="small" required>
+                    <InputLabel>City</InputLabel>
+                    <Select value={city} label="City" onChange={(e) => setCity(e.target.value)}>
+                      {activeCitiesForState.length > 0 ? (
+                        activeCitiesForState.map(c => (
+                          <MenuItem key={c._id} value={c.cityName}>{c.cityName}</MenuItem>
+                        ))
+                      ) : (
+                        <MenuItem value="" disabled>No Active Cities</MenuItem>
+                      )}
+                    </Select>
+                  </FormControl>
+                </Grid>
+                <Grid item xs={12} sm={3}>
+                  <TextField label="Pincode" value={pincode} onChange={(e) => setPincode(e.target.value)} fullWidth size="small" required />
+                </Grid>
+                <Grid item xs={12} sm={3}>
+                  <TextField label="Valid Empanelment Upto" type="date" value={validUpto} onChange={(e) => setValidUpto(e.target.value)} fullWidth size="small" required InputLabelProps={{ shrink: true }} />
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <TextField label="Contact Person Name" value={contactName} onChange={(e) => setContactName(e.target.value)} fullWidth size="small" required />
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <TextField label="Official Email Address" type="email" value={email} onChange={(e) => setEmail(e.target.value)} fullWidth size="small" required />
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <TextField label="Contact numbers (Mobile/Desk)" value={phone} onChange={(e) => setPhone(e.target.value)} fullWidth size="small" required />
+                </Grid>
+              </Grid>
+
+              <Divider sx={{ my: 3 }} />
+
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
+                <Button type="button" variant="outlined" color="primary" onClick={() => setEditingHospital(null)} size="small" sx={{ borderRadius: 1 }}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="contained" color="secondary" startIcon={<Save />} size="small" sx={{ borderRadius: 1, px: 3.5 }}>
+                  Update Hospital
+                </Button>
+              </Box>
+            </form>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card variant="outlined">
+          <Box sx={{ bgcolor: '#0A3D62', color: '#fff', p: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #0056B3' }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, fontSize: '0.85rem' }}>
+              Empanelled Hospital Directory Master Ledger
+            </Typography>
+          </Box>
+          <CardContent sx={{ p: 2.5 }}>
+            <TextField
+              placeholder="Search by Hospital ID, Name, or City..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              size="small"
+              fullWidth
+              sx={{ mb: 2.5 }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search sx={{ color: 'text.secondary', fontSize: 18 }} />
+                  </InputAdornment>
+                ),
+              }}
+            />
+            {loading ? (
+              <LinearProgress sx={{ my: 2 }} />
+            ) : (
+              <TableContainer component={Paper} elevation={0} sx={{ border: '1px solid #BDC3C7', borderRadius: 1 }}>
+                <Table size="small">
+                  <TableHead sx={{ bgcolor: '#F4F6F7' }}>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: 700 }}>Hospital ID</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }}>Hospital Name</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }}>City</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }}>Contact Person</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }}>Valid Till</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }} align="center">Action</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {filteredHospitals.map(h => (
+                      <TableRow key={h.id} hover>
+                        <TableCell sx={{ fontWeight: 700 }}>{h.hospital_code}</TableCell>
+                        <TableCell sx={{ fontWeight: 600 }}>{h.hospital_name}</TableCell>
+                        <TableCell>{h.cityName}</TableCell>
+                        <TableCell>{h.contact_person || 'N/A'}</TableCell>
+                        <TableCell>{h.valid_till || 'N/A'}</TableCell>
+                        <TableCell align="center">
+                          <Button variant="contained" color="secondary" size="small" onClick={() => handleEditClick(h)} sx={{ py: 0.5 }}>
+                            Edit
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    {filteredHospitals.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={6} align="center" sx={{ py: 3, color: 'text.secondary' }}>
+                          No records match the search parameters.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
+        <Alert severity={toastSeverity} onClose={() => setToastOpen(false)}>
+          {toastMsg}
+        </Alert>
+      </Snackbar>
+    </DashboardLayout>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ── 2C. UPDATE HOSPITAL RATES PAGE ───────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+export const UpdateHospitalRatesPage = () => {
+  const [hospitals, setHospitals] = useState([]);
+  const [search, setSearch] = useState('');
+  const [selectedHospital, setSelectedHospital] = useState(null);
+
+  // Rate editor states (verified matching the actual MySQL schema)
+  const [consultationCharges, setConsultationCharges] = useState(0);
+  const [examinationCharges, setExaminationCharges] = useState(0);
+  const [packageRates, setPackageRates] = useState(0);
+  const [otherConfiguredServices, setOtherConfiguredServices] = useState(0);
+
+  const [toastOpen, setToastOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastSeverity, setToastSeverity] = useState('success');
+  const [loading, setLoading] = useState(false);
+
+  const fetchHospitals = async () => {
+    setLoading(true);
+    try {
+      const data = await hospitalService.getHospitals();
+      setHospitals(data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchHospitals();
+  }, []);
+
+  const handleManageRatesClick = async (h) => {
+    setSelectedHospital(h);
+    try {
+      const rates = await hospitalService.getRates(h.id);
+      setConsultationCharges(rates.consultation_charges || 0);
+      setExaminationCharges(rates.examination_charges || 0);
+      setPackageRates(rates.package_rates || 0);
+      setOtherConfiguredServices(rates.other_configured_services || 0);
+    } catch (err) {
+      console.error(err);
+      setConsultationCharges(500);
+      setExaminationCharges(1500);
+      setPackageRates(5000);
+      setOtherConfiguredServices(1000);
+    }
+  };
+
+  const handleRatesSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await hospitalService.updateRates(selectedHospital.id, {
+        consultation_charges: parseFloat(consultationCharges) || 0,
+        examination_charges: parseFloat(examinationCharges) || 0,
+        package_rates: parseFloat(packageRates) || 0,
+        other_configured_services: parseFloat(otherConfiguredServices) || 0
+      });
+
+      setToastMsg(`Rates for ${selectedHospital.hospital_name} updated successfully.`);
+      setToastSeverity('success');
+      setToastOpen(true);
+      setSelectedHospital(null);
+    } catch (err) {
+      console.error(err);
+      setToastMsg(err.message || 'Failed to update rates.');
+      setToastSeverity('error');
+      setToastOpen(true);
+    }
+  };
+
+  const filteredHospitals = hospitals.filter(h => {
+    const term = search.toLowerCase();
+    return (
+      (h.hospital_code || '').toLowerCase().includes(term) ||
+      (h.hospital_name || '').toLowerCase().includes(term) ||
+      (h.cityName || '').toLowerCase().includes(term)
+    );
+  });
+
+  return (
+    <DashboardLayout title="Hospital Corporate Rates Management">
+      {selectedHospital ? (
+        <Card variant="outlined">
+          <Box sx={{ bgcolor: '#0A3D62', color: '#fff', p: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #0056B3' }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, fontSize: '0.85rem' }}>
+              Manage Corporate Rates schedule: {selectedHospital.hospital_name}
+            </Typography>
+            <Button variant="outlined" color="inherit" size="small" onClick={() => setSelectedHospital(null)} startIcon={<ArrowBack />} sx={{ fontSize: '0.75rem', py: 0.25 }}>
+              Back to Directory
+            </Button>
+          </Box>
+          <CardContent sx={{ p: 3 }}>
+            <form onSubmit={handleRatesSubmit}>
+              <Grid container spacing={3}>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Consultation Charges (INR)"
+                    type="number"
+                    value={consultationCharges}
+                    onChange={(e) => setConsultationCharges(e.target.value)}
+                    fullWidth
+                    size="small"
+                    required
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Examination Charges (INR)"
+                    type="number"
+                    value={examinationCharges}
+                    onChange={(e) => setExaminationCharges(e.target.value)}
+                    fullWidth
+                    size="small"
+                    required
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Package Rates (INR)"
+                    type="number"
+                    value={packageRates}
+                    onChange={(e) => setPackageRates(e.target.value)}
+                    fullWidth
+                    size="small"
+                    required
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Other Configured Services (INR)"
+                    type="number"
+                    value={otherConfiguredServices}
+                    onChange={(e) => setOtherConfiguredServices(e.target.value)}
+                    fullWidth
+                    size="small"
+                    required
+                  />
+                </Grid>
+              </Grid>
+
+              <Divider sx={{ my: 3 }} />
+
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
+                <Button type="button" variant="outlined" color="primary" onClick={() => setSelectedHospital(null)} size="small" sx={{ borderRadius: 1 }}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="contained" color="secondary" startIcon={<Save />} size="small" sx={{ borderRadius: 1, px: 3.5 }}>
+                  Save Rates
+                </Button>
+              </Box>
+            </form>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card variant="outlined">
+          <Box sx={{ bgcolor: '#0A3D62', color: '#fff', p: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #0056B3' }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, fontSize: '0.85rem' }}>
+              Hospital Corporate Rates Schedule Ledger
+            </Typography>
+          </Box>
+          <CardContent sx={{ p: 2.5 }}>
+            <TextField
+              placeholder="Search by Hospital ID, Name, or City..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              size="small"
+              fullWidth
+              sx={{ mb: 2.5 }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search sx={{ color: 'text.secondary', fontSize: 18 }} />
+                  </InputAdornment>
+                ),
+              }}
+            />
+            {loading ? (
+              <LinearProgress sx={{ my: 2 }} />
+            ) : (
+              <TableContainer component={Paper} elevation={0} sx={{ border: '1px solid #BDC3C7', borderRadius: 1 }}>
+                <Table size="small">
+                  <TableHead sx={{ bgcolor: '#F4F6F7' }}>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: 700 }}>Hospital ID</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }}>Hospital Name</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }}>City</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }} align="center">Action</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {filteredHospitals.map(h => (
+                      <TableRow key={h.id} hover>
+                        <TableCell sx={{ fontWeight: 700 }}>{h.hospital_code}</TableCell>
+                        <TableCell sx={{ fontWeight: 600 }}>{h.hospital_name}</TableCell>
+                        <TableCell>{h.cityName}</TableCell>
+                        <TableCell align="center">
+                          <Button variant="contained" color="secondary" size="small" onClick={() => handleManageRatesClick(h)} sx={{ py: 0.5 }}>
+                            Manage Rates
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    {filteredHospitals.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={4} align="center" sx={{ py: 3, color: 'text.secondary' }}>
+                          No records match the search parameters.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
+        <Alert severity={toastSeverity} onClose={() => setToastOpen(false)}>
+          {toastMsg}
         </Alert>
       </Snackbar>
     </DashboardLayout>
@@ -436,6 +1061,14 @@ export const AddHospitalPage = () => {
 // ─────────────────────────────────────────────────────────────────────────────
 export const ApproveRejectPage = () => {
   const [requests, setRequests] = useState([]);
+  const [dashboardStats, setDashboardStats] = useState({
+    pendingCount: 0,
+    approvedCount: 0,
+    rejectedCount: 0,
+    totalClaimsValue: 0
+  });
+
+  const isSbuMode = false;
 
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('ALL');
@@ -447,24 +1080,124 @@ export const ApproveRejectPage = () => {
 
   const [toastMsg, setToastMsg] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
+  const [toastSeverity, setToastSeverity] = useState('success');
+
+  const getDisplayStatus = (rawStatus) => {
+    switch (rawStatus) {
+      case 'PENDING':
+        return 'Awaiting HR Review';
+      case 'SBU_APPROVED':
+        return 'Awaiting HR Review';
+      case 'SBU_REJECTED':
+        return 'SBU Rejected';
+      case 'HR_APPROVED':
+        return 'HR Approved';
+      case 'HR_REJECTED':
+        return 'HR Rejected';
+      case 'CLARIFICATION_REQUIRED':
+        return 'Clarification Required';
+      case 'PAID':
+        return 'Paid';
+      case 'FINANCE_REJECTED':
+        return 'Finance Rejected';
+      default:
+        return rawStatus;
+    }
+  };
+
+  const getChipStyles = (rawStatus) => {
+    switch (rawStatus) {
+      case 'PENDING':
+        return {
+          bgcolor: '#FEF9E7',
+          color: '#B7770D',
+          borderColor: 'rgba(183,119,13,0.1)'
+        };
+      case 'SBU_APPROVED':
+        return {
+          bgcolor: '#EBF5FB',
+          color: '#2980B9',
+          borderColor: 'rgba(41,128,185,0.1)'
+        };
+      case 'HR_APPROVED':
+      case 'APPROVED':
+      case 'PAID':
+        return {
+          bgcolor: '#E8F8F5',
+          color: '#1E8449',
+          borderColor: 'rgba(30,132,73,0.1)'
+        };
+      case 'HR_REJECTED':
+      case 'SBU_REJECTED':
+      case 'REJECTED':
+      case 'FINANCE_REJECTED':
+        return {
+          bgcolor: '#FADBD8',
+          color: '#C0392B',
+          borderColor: 'rgba(192,57,43,0.1)'
+        };
+      case 'CLARIFICATION_REQUIRED':
+        return {
+          bgcolor: '#F5EEF8',
+          color: '#8E44AD',
+          borderColor: 'rgba(142,68,173,0.1)'
+        };
+      default:
+        return {
+          bgcolor: '#F4F6F7',
+          color: '#2C3E50',
+          borderColor: 'rgba(0,0,0,0.08)'
+        };
+    }
+  };
+
+  const getAvatarBg = (rawStatus) => {
+    switch (rawStatus) {
+      case 'PENDING':
+        return '#D35400';
+      case 'SBU_APPROVED':
+        return '#2980B9';
+      case 'HR_APPROVED':
+      case 'APPROVED':
+      case 'PAID':
+        return '#27AE60';
+      case 'HR_REJECTED':
+      case 'SBU_REJECTED':
+      case 'REJECTED':
+      case 'FINANCE_REJECTED':
+        return '#C0392B';
+      case 'CLARIFICATION_REQUIRED':
+        return '#8E44AD';
+      default:
+        return '#7F8C8D';
+    }
+  };
 
   const fetchRequests = async () => {
     try {
       const res = await apiClient.get('/api/files/all');
-      const mapped = res.data.map(claim => ({
-        id: String(claim.id || claim._id),
-        empId: claim.uploadedBy || 'N/A',
-        name: claim.uploadedBy || 'Employee',
-        designation: 'Enterprise Staff',
-        type: claim.claimType || 'MEDICAL_BILL',
-        hospital: claim.sbu || 'RITES HQ Dispensary',
-        amount: claim.claimAmount || 0,
-        date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
-        status: claim.status || 'PENDING',
-        priority: 'MEDIUM',
-        summary: claim.remarks || 'Medical reimbursement claim submission.',
-        attachments: claim.filename ? [{ name: claim.filename, path: claim.filepath }] : []
-      }));
+      const mapped = res.data.map(claim => {
+        const raw = claim.rawStatus || claim.status || 'PENDING';
+        return {
+          id: String(claim.id || claim._id),
+          empId: claim.uploadedBy || 'N/A',
+          name: claim.employeeName || claim.uploadedBy || 'Employee',
+          designation: 'Enterprise Staff',
+          type: claim.claimType || 'MEDICAL_BILL',
+          department: claim.sbu || 'N/A',
+          hospital: claim.hospitalName || 'N/A',
+          amount: claim.claimAmount || 0,
+          date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
+          status: raw,
+          rawStatus: raw,
+          priority: 'MEDIUM',
+          summary: claim.remarks || 'Medical reimbursement claim submission.',
+          attachments: claim.filename ? [{ name: claim.filename, path: claim.filepath }] : [],
+          approvalDate: claim.approvalDate ? new Date(claim.approvalDate).toISOString().split('T')[0] : '',
+          checkupDate: claim.checkupDate || null,
+          spouseName: claim.spouseName || 'N/A'
+        };
+      });
       setRequests(mapped);
     } catch (err) {
       console.error('Error fetching requests:', err);
@@ -472,8 +1205,26 @@ export const ApproveRejectPage = () => {
     }
   };
 
+  const fetchDashboardStats = async () => {
+    try {
+      const res = await apiClient.get('/api/files/hr-dashboard-stats');
+      setDashboardStats({
+        pendingCount: res.data.pendingCount || 0,
+        approvedCount: res.data.approvedCount || 0,
+        rejectedCount: res.data.rejectedCount || 0,
+        totalClaimsValue: res.data.totalClaimsValue || 0
+      });
+    } catch (err) {
+      console.error('Error fetching dashboard stats:', err);
+    }
+  };
+
   useEffect(() => {
     fetchRequests();
+    if (!isSbuMode) {
+      fetchDashboardStats();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleAction = async (status) => {
@@ -481,14 +1232,21 @@ export const ApproveRejectPage = () => {
     try {
       await apiClient.put(`/api/files/approve/${selectedReq.id}`, {
         status,
-        remarks
+        remarks,
+        role: isSbuMode ? 'SBU' : undefined
       });
+      setToastSeverity('success');
       setToastMsg(`Application ${selectedReq.id} has been successfully updated to ${status.toLowerCase()}.`);
       setToastOpen(true);
       fetchRequests();
+      if (!isSbuMode) {
+        fetchDashboardStats();
+      }
     } catch (err) {
       console.error('Error updating claim:', err);
-      setToastMsg('Failed to update claim on server.');
+      const errMsg = err.response?.data?.message || 'Failed to update claim on server.';
+      setToastSeverity('error');
+      setToastMsg(errMsg);
       setToastOpen(true);
     } finally {
       setSelectedReq(null);
@@ -502,27 +1260,83 @@ export const ApproveRejectPage = () => {
   };
 
   // Stats Calculations
-  const pendingRequestsCount = requests.filter(r => r.status === 'PENDING').length;
-  const approvedTodayCount = requests.filter(r => r.status === 'APPROVED').length;
-  const rejectedRequestsCount = requests.filter(r => r.status === 'REJECTED').length;
-  const totalClaimsValue = requests.reduce((acc, curr) => acc + curr.amount, 0);
+  const pendingLabel = isSbuMode ? 'Pending Verification' : 'Pending Requests';
+  const approvedLabel = isSbuMode ? 'Approved by SBU' : 'Approved Today';
+  const rejectedLabel = isSbuMode ? 'Rejected by SBU' : 'Rejected Requests';
+
+  const pendingRequestsCount = isSbuMode
+    ? requests.filter(r => r.rawStatus === 'PENDING' && r.type !== 'Health Checkup').length
+    : dashboardStats.pendingCount;
+  const approvedTodayCount = isSbuMode
+    ? requests.filter(r => r.rawStatus === 'SBU_APPROVED' && r.type !== 'Health Checkup').length
+    : dashboardStats.approvedCount;
+  const rejectedRequestsCount = isSbuMode
+    ? requests.filter(r => r.rawStatus === 'SBU_REJECTED' && r.type !== 'Health Checkup').length
+    : dashboardStats.rejectedCount;
+  const totalClaimsValue = isSbuMode
+    ? requests.filter(r => r.type !== 'Health Checkup').reduce((acc, curr) => acc + curr.amount, 0)
+    : dashboardStats.totalClaimsValue;
 
   // Categorized List filters
   const filteredRequests = requests.filter(r => {
+    // Hide 'Health Checkup' from SBU mode entirely
+    if (isSbuMode && r.type === 'Health Checkup') {
+      return false;
+    }
+
     const matchesSearch = r.name.toLowerCase().includes(search.toLowerCase()) ||
-                          r.empId.includes(search) ||
-                          r.id.toLowerCase().includes(search.toLowerCase());
+
+      r.empId.includes(search) ||
+      r.id.toLowerCase().includes(search.toLowerCase());
     const matchesCategory = filterCategory === 'ALL' || r.type === filterCategory;
-    const matchesStatus = filterStatus === 'ALL' || r.status === filterStatus;
+
+    // Completely separated status matching logic for SBU and HR modes
+    let matchesStatus = false;
+    if (isSbuMode) {
+      if (filterStatus === 'ALL') {
+        matchesStatus = true;
+      } else if (filterStatus === 'PENDING') {
+        matchesStatus = r.rawStatus === 'PENDING';
+      } else if (filterStatus === 'APPROVED') {
+        matchesStatus = r.rawStatus === 'SBU_APPROVED';
+      } else if (filterStatus === 'REJECTED') {
+        matchesStatus = r.rawStatus === 'SBU_REJECTED';
+      } else {
+        matchesStatus = r.rawStatus === filterStatus;
+      }
+    } else {
+      // HR Mode
+      if (filterStatus === 'ALL') {
+        matchesStatus = true;
+      } else if (filterStatus === 'PENDING') {
+        matchesStatus = r.rawStatus === 'PENDING';
+      } else if (filterStatus === 'APPROVED') {
+        matchesStatus = ['HR_APPROVED', 'FINANCE_APPROVED', 'PAID'].includes(r.rawStatus);
+      } else if (filterStatus === 'REJECTED') {
+        matchesStatus = ['HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED'].includes(r.rawStatus);
+      } else if (filterStatus === 'UNDER REVIEW') {
+        matchesStatus = r.rawStatus === 'CLARIFICATION_REQUIRED';
+      } else {
+        matchesStatus = r.rawStatus === filterStatus;
+      }
+    }
+
     const matchesHospital = filterHospital === 'ALL' || r.hospital === filterHospital;
     const matchesDate = !filterDate || r.date === filterDate;
     return matchesSearch && matchesCategory && matchesStatus && matchesHospital && matchesDate;
   });
 
+  const displayClaims = filteredRequests.filter(r => {
+    if (filterStatus === 'ALL') {
+      return isSbuMode ? r.rawStatus === 'PENDING' : r.rawStatus === 'PENDING';
+    }
+    return true; // Use dropdown filter matchesStatus selection
+  });
+
   return (
-    <DashboardLayout title="Reimbursement & Checkup Approval Panel">
+    <DashboardLayout title={isSbuMode ? "SBU Verification Center" : "HR Approval Center"}>
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
-        
+
         {/* 1. TOP HERO SECTION */}
         <Box
           sx={{
@@ -558,11 +1372,13 @@ export const ApproveRejectPage = () => {
             <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 1 }}>
               <ArrowBack sx={{ fontSize: 18, color: 'rgba(255,255,255,0.6)', cursor: 'pointer', '&:hover': { color: '#fff' } }} onClick={() => alert("Navigating back to master control panel...")} />
               <Typography variant="h5" sx={{ fontWeight: 800, tracking: '-0.5px' }}>
-                HR Approval Center
+                {isSbuMode ? "SBU Verification Center" : "HR Approval Center"}
               </Typography>
             </Stack>
             <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>
-              Manage employee reimbursement and health checkup approvals
+              {isSbuMode
+                ? "Verify employee departmental ownership and authorize forwarding to HR."
+                : "Review SBU-approved healthcare reimbursement claims."}
             </Typography>
           </Box>
 
@@ -627,7 +1443,7 @@ export const ApproveRejectPage = () => {
         <Grid container spacing={3}>
           {[
             {
-              title: 'Pending Requests',
+              title: pendingLabel,
               value: pendingRequestsCount,
               icon: <HourglassEmpty sx={{ fontSize: 24, color: '#D35400' }} />,
               color: '#FEF9E7',
@@ -636,7 +1452,7 @@ export const ApproveRejectPage = () => {
               trendColor: '#D35400'
             },
             {
-              title: 'Approved Today',
+              title: approvedLabel,
               value: approvedTodayCount,
               icon: <CheckCircle sx={{ fontSize: 24, color: '#27AE60' }} />,
               color: '#E8F8F5',
@@ -645,7 +1461,7 @@ export const ApproveRejectPage = () => {
               trendColor: '#27AE60'
             },
             {
-              title: 'Rejected Requests',
+              title: rejectedLabel,
               value: rejectedRequestsCount,
               icon: <Cancel sx={{ fontSize: 24, color: '#C0392B' }} />,
               color: '#FADBD8',
@@ -653,7 +1469,7 @@ export const ApproveRejectPage = () => {
               trend: 'Audited log',
               trendColor: '#C0392B'
             },
-            {
+            ...(!isSbuMode ? [{
               title: 'Total Claims Value',
               value: totalClaimsValue > 0 ? formatCurrency(totalClaimsValue) : 'N/A',
               icon: <AccountBalanceWallet sx={{ fontSize: 24, color: '#008080' }} />,
@@ -661,9 +1477,9 @@ export const ApproveRejectPage = () => {
               borderColor: 'rgba(0, 128, 128, 0.15)',
               trend: 'Cumulative Ledger',
               trendColor: '#008080'
-            }
+            }] : [])
           ].map((card, idx) => (
-            <Grid item xs={12} sm={6} xl={3} key={idx}>
+            <Grid item xs={12} sm={6} xl={isSbuMode ? 4 : 3} key={idx}>
               <Card
                 variant="outlined"
                 sx={{
@@ -697,7 +1513,7 @@ export const ApproveRejectPage = () => {
                       {card.icon}
                     </Box>
                   </Stack>
-                  
+
                   <Typography variant="h4" sx={{ fontWeight: 800, mb: 1, letterSpacing: '-1px', color: '#0A1E36' }}>
                     {card.value}
                   </Typography>
@@ -726,7 +1542,7 @@ export const ApproveRejectPage = () => {
           }}
         >
           <Grid container spacing={2} alignItems="center">
-            
+
             {/* Search field */}
             <Grid item xs={12} md={3.5}>
               <TextField
@@ -861,7 +1677,7 @@ export const ApproveRejectPage = () => {
               </Typography>
             </Stack>
             <Chip
-              label={`${filteredRequests.length} Record${filteredRequests.length !== 1 ? 's' : ''} Found`}
+              label={`${displayClaims.length} Record${displayClaims.length !== 1 ? 's' : ''} Found`}
               size="small"
               sx={{ bgcolor: '#F4F6F7', color: '#2C3E50', fontWeight: 600, fontSize: '0.72rem' }}
             />
@@ -883,8 +1699,8 @@ export const ApproveRejectPage = () => {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {filteredRequests.length > 0 ? (
-                  filteredRequests.map((req) => (
+                {displayClaims.length > 0 ? (
+                  displayClaims.map((req) => (
                     <TableRow
                       key={req.id}
                       hover
@@ -909,7 +1725,7 @@ export const ApproveRejectPage = () => {
                               height: 32,
                               fontSize: '0.78rem',
                               fontWeight: 700,
-                              bgcolor: req.status === 'APPROVED' ? '#27AE60' : req.status === 'PENDING' ? '#D35400' : req.status === 'REJECTED' ? '#C0392B' : '#008080',
+                              bgcolor: getAvatarBg(req.rawStatus),
                               color: '#fff'
                             }}
                           >
@@ -957,17 +1773,17 @@ export const ApproveRejectPage = () => {
                       {/* Status */}
                       <TableCell>
                         <Chip
-                          label={req.status}
+                          label={getDisplayStatus(req.rawStatus)}
                           size="small"
                           sx={{
                             height: 20,
                             fontSize: '0.66rem',
                             fontWeight: 800,
-                            bgcolor: req.status === 'APPROVED' ? '#E8F8F5' : req.status === 'PENDING' ? '#FEF9E7' : req.status === 'REJECTED' ? '#FADBD8' : '#EBF5FB',
-                            color: req.status === 'APPROVED' ? '#1E8449' : req.status === 'PENDING' ? '#B7770D' : req.status === 'REJECTED' ? '#C0392B' : '#2980B9',
+                            bgcolor: getChipStyles(req.rawStatus).bgcolor,
+                            color: getChipStyles(req.rawStatus).color,
                             borderRadius: 1.5,
                             border: '1px solid',
-                            borderColor: req.status === 'APPROVED' ? 'rgba(30,132,73,0.1)' : req.status === 'PENDING' ? 'rgba(183,119,13,0.1)' : req.status === 'REJECTED' ? 'rgba(192,57,43,0.1)' : 'rgba(41,128,185,0.1)'
+                            borderColor: getChipStyles(req.rawStatus).borderColor
                           }}
                         />
                       </TableCell>
@@ -1026,6 +1842,8 @@ export const ApproveRejectPage = () => {
           </TableContainer>
         </Card>
 
+
+
         {/* 5. DYNAMIC EVALUATION DRAWERS MODAL */}
         <Drawer
           anchor="right"
@@ -1041,7 +1859,7 @@ export const ApproveRejectPage = () => {
         >
           {selectedReq && (
             <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#FFFFFF' }}>
-              
+
               {/* Drawer Title Header */}
               <Box sx={{ bgcolor: '#0A1E36', color: '#FFFFFF', px: 3, py: 2.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Box>
@@ -1059,7 +1877,7 @@ export const ApproveRejectPage = () => {
 
               {/* Drawer Content Panel Body */}
               <Box sx={{ flex: 1, overflowY: 'auto', p: 3 }}>
-                
+
                 {/* 1. Applicant Specs Card */}
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, pb: 3.5, borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
                   <Avatar
@@ -1100,12 +1918,45 @@ export const ApproveRejectPage = () => {
                   </Box>
                 </Box>
 
+                {/* Checkup Details for Health Checkup */}
+                {selectedReq.type === 'Health Checkup' && (
+                  <Box sx={{ mt: 3 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      <Event sx={{ fontSize: 15, color: '#008080' }} /> Checkup Details
+                    </Typography>
+                    <Box sx={{ p: 2, bgcolor: '#F9FAFB', borderRadius: 2.5, border: '1px solid rgba(0,0,0,0.04)' }}>
+                      {selectedReq.checkupDate && (
+                        <Box sx={{ mb: 1.5 }}>
+                          <Typography variant="caption" color="text.secondary" display="block">CHECKUP DATE</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.82rem', color: '#2C3E50' }}>
+                            {new Date(selectedReq.checkupDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                          </Typography>
+                        </Box>
+                      )}
+                      {selectedReq.spouseName && selectedReq.spouseName !== 'N/A' && (
+                        <Box sx={{ mb: 1.5 }}>
+                          <Typography variant="caption" color="text.secondary" display="block">SPOUSE NAME</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.82rem', color: '#2C3E50' }}>
+                            {selectedReq.spouseName}
+                          </Typography>
+                        </Box>
+                      )}
+                      <Box>
+                        <Typography variant="caption" color="text.secondary" display="block">HOSPITAL NAME</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.82rem', color: '#2C3E50' }}>
+                          {selectedReq.hospital}
+                        </Typography>
+                      </Box>
+                    </Box>
+                  </Box>
+                )}
+
                 {/* 3. Claims Ledger Invoice Items */}
                 <Box sx={{ mt: 3.5 }}>
                   <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <Receipt sx={{ fontSize: 15, color: '#008080' }} /> Ledger Invoices & Attachments
                   </Typography>
-                  
+
                   <Box sx={{ p: 2, bgcolor: '#F9FAFB', borderRadius: 2.5, border: '1px solid rgba(0,0,0,0.04)', mb: 2 }}>
                     <Stack spacing={1}>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -1170,32 +2021,34 @@ export const ApproveRejectPage = () => {
                 </Box>
 
                 {/* 4. Review Remarks Box */}
-                <Box sx={{ mt: 3.5 }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    <ReportProblem sx={{ fontSize: 15, color: '#D35400' }} /> Audit Evaluation Remarks
-                  </Typography>
-                  <TextField
-                    fullWidth
-                    label="HR Auditor Remarks"
-                    placeholder="Provide audit notes, query flags, or approval reasons..."
-                    multiline
-                    rows={4}
-                    value={remarks}
-                    onChange={(e) => setRemarks(e.target.value)}
-                    size="small"
-                    required
-                    sx={{ bgcolor: '#FFFFFF' }}
-                  />
-                </Box>
+                {!isSbuMode && (
+                  <Box sx={{ mt: 3.5 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      <ReportProblem sx={{ fontSize: 15, color: '#D35400' }} /> Audit Evaluation Remarks
+                    </Typography>
+                    <TextField
+                      fullWidth
+                      label="HR Auditor Remarks"
+                      placeholder="Provide audit notes, query flags, or approval reasons..."
+                      multiline
+                      rows={4}
+                      value={remarks}
+                      onChange={(e) => setRemarks(e.target.value)}
+                      size="small"
+                      required
+                      sx={{ bgcolor: '#FFFFFF' }}
+                    />
+                  </Box>
+                )}
 
               </Box>
 
               {/* Drawer Action Bottom Section Bar */}
               <Box sx={{ px: 3, py: 2.5, borderTop: '1px solid rgba(0,0,0,0.06)', bgcolor: '#F9FAFB' }}>
                 <Grid container spacing={2}>
-                  
+
                   {/* Reject Request */}
-                  <Grid item xs={4}>
+                  <Grid item xs={isSbuMode ? 6 : 4}>
                     <Button
                       fullWidth
                       variant="outlined"
@@ -1216,28 +2069,30 @@ export const ApproveRejectPage = () => {
                   </Grid>
 
                   {/* Request Clarification (Under Review) */}
-                  <Grid item xs={4}>
-                    <Button
-                      fullWidth
-                      variant="outlined"
-                      onClick={() => handleAction('UNDER REVIEW')}
-                      sx={{
-                        py: 1,
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
-                        textTransform: 'none',
-                        borderRadius: 2,
-                        color: '#2980B9',
-                        borderColor: 'rgba(41,128,185,0.3)',
-                        '&:hover': { bgcolor: '#EBF5FB', borderColor: '#2980B9' }
-                      }}
-                    >
-                      Clarify
-                    </Button>
-                  </Grid>
+                  {!isSbuMode && (
+                    <Grid item xs={4}>
+                      <Button
+                        fullWidth
+                        variant="outlined"
+                        onClick={() => handleAction('CLARIFICATION_REQUIRED')}
+                        sx={{
+                          py: 1,
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          textTransform: 'none',
+                          borderRadius: 2,
+                          color: '#2980B9',
+                          borderColor: 'rgba(41,128,185,0.3)',
+                          '&:hover': { bgcolor: '#EBF5FB', borderColor: '#2980B9' }
+                        }}
+                      >
+                        Clarify
+                      </Button>
+                    </Grid>
+                  )}
 
                   {/* Approve Request */}
-                  <Grid item xs={4}>
+                  <Grid item xs={isSbuMode ? 6 : 4}>
                     <Button
                       fullWidth
                       variant="contained"
@@ -1267,7 +2122,7 @@ export const ApproveRejectPage = () => {
 
       {/* Dynamic Alerts Toast */}
       <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
-        <Alert severity="success" variant="filled" onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>
+        <Alert severity={toastSeverity} variant="filled" onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>
           {toastMsg}
         </Alert>
       </Snackbar>
@@ -1279,16 +2134,17 @@ export const ApproveRejectPage = () => {
 // ── 4. UPLOAD BILL PAGE ──────────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const UploadBillPage = () => {
+  const navigate = useNavigate();
   const [file, setFile] = useState(null);
   const [claimAmount, setClaimAmount] = useState('');
   const [claimType, setClaimType] = useState('MEDICAL_BILL');
   const [claims, setClaims] = useState([]);
-  
+
   // UI states
   const [isDragActive, setIsDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
-  
+
   const [toastMsg, setToastMsg] = useState('');
   const [toastSeverity, setToastSeverity] = useState('success');
   const [toastOpen, setToastOpen] = useState(false);
@@ -1372,7 +2228,7 @@ export const UploadBillPage = () => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragActive(false);
-    
+
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       const droppedFile = e.dataTransfer.files[0];
       setFile(droppedFile);
@@ -1411,14 +2267,14 @@ export const UploadBillPage = () => {
           setProgress(currentProgress);
         }
       });
-      
+
       setProgress(100);
       await fetchClaims();
 
       setToastMsg('Healthcare file uploaded and claim submitted successfully!');
       setToastSeverity('success');
       setToastOpen(true);
-      
+
       // Clear forms
       setFile(null);
       setClaimAmount('');
@@ -1611,39 +2467,91 @@ export const UploadBillPage = () => {
                           {claim.claimAmount > 0 ? formatCurrency(claim.claimAmount) : 'N/A'}
                         </TableCell>
                         <TableCell>
-                          <Chip
-                            label={claim.status}
-                            size="small"
-                            sx={{
-                              height: 20,
-                              fontSize: '0.65rem',
-                              fontWeight: 700,
-                              background: claim.status === 'APPROVED' ? '#E8F8F5' : claim.status === 'PENDING' ? '#FEF9E7' : '#FADBD8',
-                              color: claim.status === 'APPROVED' ? '#1E8449' : claim.status === 'PENDING' ? '#B7770D' : '#C0392B',
-                            }}
-                          />
+                          {claim.claimType === 'Health Checkup' ? (
+                            <Chip
+                              label={
+                                claim.status === 'PENDING'
+                                  ? 'Awaiting HR Approval'
+                                  : claim.status === 'WAITING_DOCUMENT_UPLOAD'
+                                  ? 'Upload Checkup Documents'
+                                  : claim.status === 'DOCUMENTS_SUBMITTED'
+                                  ? 'Documents Submitted – Awaiting HR Verification'
+                                  : claim.status
+                              }
+                              size="small"
+                              sx={{
+                                height: 20,
+                                fontSize: '0.65rem',
+                                fontWeight: 700,
+                                background:
+                                  claim.status === 'DOCUMENTS_SUBMITTED'
+                                    ? '#E8F8F5'
+                                    : claim.status === 'PENDING'
+                                    ? '#FEF9E7'
+                                    : '#EBF5FB',
+                                color:
+                                  claim.status === 'DOCUMENTS_SUBMITTED'
+                                    ? '#1E8449'
+                                    : claim.status === 'PENDING'
+                                    ? '#B7770D'
+                                    : '#2980B9',
+                              }}
+                            />
+                          ) : (
+                            <Chip
+                              label={claim.status}
+                              size="small"
+                              sx={{
+                                height: 20,
+                                fontSize: '0.65rem',
+                                fontWeight: 700,
+                                background: claim.status === 'APPROVED' ? '#E8F8F5' : claim.status === 'PENDING' ? '#FEF9E7' : '#FADBD8',
+                                color: claim.status === 'APPROVED' ? '#1E8449' : claim.status === 'PENDING' ? '#B7770D' : '#C0392B',
+                              }}
+                            />
+                          )}
                         </TableCell>
                         <TableCell>
-                          <Button
-                            variant="outlined"
-                            size="small"
-                            startIcon={<Visibility sx={{ fontSize: '14px !important' }} />}
-                            onClick={() => handleViewFile(claim)}
-                            sx={{
-                              fontSize: '0.7rem',
-                              py: 0.25,
-                              px: 1,
-                              borderColor: '#0A3D62',
-                              color: '#0A3D62',
-                              textTransform: 'none',
-                              '&:hover': {
-                                borderColor: '#072b47',
-                                bgcolor: 'rgba(10, 61, 98, 0.04)',
-                              }
-                            }}
-                          >
-                            View
-                          </Button>
+                          {claim.claimType === 'Health Checkup' && claim.status === 'WAITING_DOCUMENT_UPLOAD' ? (
+                            <Button
+                              variant="contained"
+                              size="small"
+                              onClick={() => navigate('/employee/upload-checkup')}
+                              sx={{
+                                fontSize: '0.7rem',
+                                py: 0.25,
+                                px: 1,
+                                bgcolor: '#0A3D62',
+                                color: '#fff',
+                                textTransform: 'none',
+                                fontWeight: 700,
+                                '&:hover': { bgcolor: '#0056B3' }
+                              }}
+                            >
+                              Upload Documents
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="outlined"
+                              size="small"
+                              startIcon={<Visibility sx={{ fontSize: '14px !important' }} />}
+                              onClick={() => handleViewFile(claim)}
+                              sx={{
+                                fontSize: '0.7rem',
+                                py: 0.25,
+                                px: 1,
+                                borderColor: '#0A3D62',
+                                color: '#0A3D62',
+                                textTransform: 'none',
+                                '&:hover': {
+                                  borderColor: '#072b47',
+                                  bgcolor: 'rgba(10, 61, 98, 0.04)',
+                                }
+                              }}
+                            >
+                              View
+                            </Button>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))
@@ -1798,6 +2706,489 @@ export const PrepareBillPage = () => {
       <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
         <Alert severity="success" onClose={() => setToastOpen(false)}>
           Reimbursement voucher finalized successfully and issued to treasury division.
+        </Alert>
+      </Snackbar>
+    </DashboardLayout>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ── 6. DEDICATED HEALTH CHECKUP DOCUMENT UPLOAD PAGE ─────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+export const UploadCheckupDocsPage = () => {
+  const navigate = useNavigate();
+  
+  // Data States
+  const [waitingClaims, setWaitingClaims] = useState([]);
+  const [selectedClaim, setSelectedClaim] = useState(null);
+  
+  // Form States
+  const [checkupDate, setCheckupDate] = useState('');
+  const [billFile, setBillFile] = useState(null);
+  const [summaryFile, setSummaryFile] = useState(null);
+  const [spouseName, setSpouseName] = useState('');
+  const [isSpouseEditable, setIsSpouseEditable] = useState(false);
+  const [hospitalNameInput, setHospitalNameInput] = useState('');
+  const [isHospitalEditable, setIsHospitalEditable] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [loadingClaims, setLoadingClaims] = useState(true);
+
+  // Toast / Notification States
+  const [toastOpen, setToastOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastSeverity, setToastSeverity] = useState('success');
+
+  const showToast = (msg, severity = 'success') => {
+    setToastMsg(msg);
+    setToastSeverity(severity);
+    setToastOpen(true);
+  };
+
+  const fetchWaitingClaims = async () => {
+    setLoadingClaims(true);
+    try {
+      const res = await apiClient.get('/api/files/my-claims');
+      const filtered = (res.data || []).filter(
+        c => c.claimType === 'Health Checkup' && c.status === 'WAITING_DOCUMENT_UPLOAD'
+      );
+      setWaitingClaims(filtered);
+      
+      // Auto-select first if none selected or if selected is no longer in the list
+      if (filtered.length > 0) {
+        // If we already have a selected claim, find it in the new list to keep it selected
+        const stillExists = selectedClaim ? filtered.find(c => c.id === selectedClaim.id) : null;
+        if (stillExists) {
+          setSelectedClaim(stillExists);
+        } else {
+          setSelectedClaim(filtered[0]);
+        }
+      } else {
+        setSelectedClaim(null);
+      }
+    } catch (err) {
+      console.error('Error fetching waiting checkup claims:', err);
+      showToast('Failed to load pending checkup requests.', 'error');
+    } finally {
+      setLoadingClaims(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchWaitingClaims();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Fetch spouse name and check hospital when selected claim changes
+  useEffect(() => {
+    const fetchSpouse = async () => {
+      if (!selectedClaim || !selectedClaim.employeeDbId) {
+        setSpouseName('');
+        setIsSpouseEditable(true);
+        return;
+      }
+      try {
+        const res = await apiClient.get(`/api/employees/${selectedClaim.employeeDbId}/dependants`);
+        const spouse = (res.data || []).find(d => d.relationship === 'Spouse');
+        if (spouse && spouse.name) {
+          setSpouseName(spouse.name);
+          setIsSpouseEditable(false);
+        } else {
+          setSpouseName('');
+          setIsSpouseEditable(true);
+        }
+      } catch (err) {
+        console.error('Error fetching spouse name:', err);
+        setSpouseName('');
+        setIsSpouseEditable(true);
+      }
+    };
+    
+    // Check hospital availability from the claim
+    if (selectedClaim) {
+      const hasHospital = selectedClaim.hospitalName && selectedClaim.hospitalName !== 'N/A';
+      if (hasHospital) {
+        setHospitalNameInput(selectedClaim.hospitalName);
+        setIsHospitalEditable(false);
+      } else {
+        setHospitalNameInput('');
+        setIsHospitalEditable(true);
+      }
+    } else {
+      setHospitalNameInput('');
+      setIsHospitalEditable(false);
+    }
+    
+    // Reset inputs when switching selected claim
+    setBillFile(null);
+    setSummaryFile(null);
+    setCheckupDate('');
+    
+    fetchSpouse();
+  }, [selectedClaim]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedClaim) return;
+    
+    if (!checkupDate) {
+      showToast('Checkup Completion Date is required!', 'error');
+      return;
+    }
+    if (isSpouseEditable && !spouseName.trim()) {
+      showToast('Spouse Name is required!', 'error');
+      return;
+    }
+    if (isHospitalEditable && !hospitalNameInput.trim()) {
+      showToast('Hospital Name is required!', 'error');
+      return;
+    }
+    if (!billFile || !summaryFile) {
+      showToast('Both Medical Bill and Summary Report are required!', 'error');
+      return;
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    if (checkupDate > today) {
+      showToast('Checkup completion date cannot be in the future!', 'error');
+      return;
+    }
+
+    setUploading(true);
+    const formData = new FormData();
+    formData.append('bill', billFile);
+    formData.append('summaryReport', summaryFile);
+    formData.append('checkupDate', checkupDate);
+    formData.append('spouseName', spouseName);
+    formData.append('hospitalName', hospitalNameInput);
+
+    try {
+      await apiClient.post(`/api/files/upload-checkup-docs/${selectedClaim.id}`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      showToast('Checkup documents uploaded and claim submitted successfully!', 'success');
+      
+      // Clear forms
+      setBillFile(null);
+      setSummaryFile(null);
+      setCheckupDate('');
+      
+      // Refresh the list
+      await fetchWaitingClaims();
+    } catch (err) {
+      console.error('Error submitting checkup docs:', err);
+      showToast(err.response?.data?.message || 'Error submitting documents.', 'error');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <DashboardLayout title="Upload Health Checkup Documents">
+      {loadingClaims ? (
+        <Card sx={{ p: 4, textAlign: 'center' }}>
+          <LinearProgress sx={{ my: 2 }} />
+          <Typography variant="body2" color="text.secondary">
+            Loading your pending checkup requests...
+          </Typography>
+        </Card>
+      ) : waitingClaims.length === 0 ? (
+        <Card sx={{ p: 5, textAlign: 'center', border: '1px solid #E5E7EB', borderRadius: 4, maxWidth: 650, mx: 'auto', mt: 4 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'center', mb: 3.5 }}>
+            <CheckCircle sx={{ fontSize: 60, color: '#17A589' }} />
+          </Box>
+          <Typography variant="h6" fontWeight={700} color="#0A3D62" sx={{ mb: 1 }}>
+            All Caught Up!
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 4, px: 2 }}>
+            You do not have any approved Executive Health Checkup requests waiting for document uploads. 
+            Reimbursement files can only be uploaded once HR approves your initial application.
+          </Typography>
+          <Button
+            variant="contained"
+            onClick={() => navigate('/checkup-request')}
+            sx={{
+              bgcolor: '#0A3D62',
+              fontWeight: 600,
+              px: 3.5,
+              py: 1,
+              borderRadius: 2,
+              '&:hover': { bgcolor: '#072b47' }
+            }}
+          >
+            Apply for Health Checkup
+          </Button>
+        </Card>
+      ) : (
+        <Grid container spacing={3}>
+          {/* Left Column: List of Approved requests */}
+          <Grid item xs={12} md={4}>
+            <Card sx={{ background: '#fff', p: 3, border: '1px solid #E5E7EB', borderRadius: 3, height: '100%' }}>
+              <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 2 }}>
+                Approved Checkup Requests
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 3 }}>
+                Select a request below to fill completion details and upload required bills/reports.
+              </Typography>
+              
+              <Stack spacing={2}>
+                {waitingClaims.map((claim) => {
+                  const isSelected = selectedClaim && selectedClaim.id === claim.id;
+                  return (
+                    <Card
+                      key={claim.id}
+                      variant="outlined"
+                      onClick={() => setSelectedClaim(claim)}
+                      sx={{
+                        p: 2,
+                        cursor: 'pointer',
+                        borderColor: isSelected ? '#0056B3' : '#E5E7EB',
+                        bgcolor: isSelected ? 'rgba(0,86,179,0.03)' : 'inherit',
+                        borderWidth: isSelected ? '2px' : '1px',
+                        '&:hover': {
+                          borderColor: '#0056B3',
+                          bgcolor: 'rgba(0,86,179,0.01)'
+                        },
+                        transition: 'all 0.2s ease'
+                      }}
+                    >
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                        <Typography variant="body2" fontWeight={700} color="#1A252F">
+                          {claim.hospitalName}
+                        </Typography>
+                        <Chip
+                          label="Approved"
+                          size="small"
+                          sx={{
+                            height: 18,
+                            fontSize: '0.58rem',
+                            fontWeight: 700,
+                            bgcolor: '#E8F8F5',
+                            color: '#1E8449'
+                          }}
+                        />
+                      </Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                        Requested on: {new Date(claim.createdAt).toLocaleDateString()}
+                      </Typography>
+                    </Card>
+                  );
+                })}
+              </Stack>
+            </Card>
+          </Grid>
+
+          {/* Right Column: Upload Documents Form */}
+          <Grid item xs={12} md={8}>
+            <Card sx={{ background: '#fff', p: 3.5, border: '1px solid #E5E7EB', borderRadius: 3 }}>
+              <Box sx={{ borderBottom: '1px solid #E5E7EB', pb: 2, mb: 3 }}>
+                <Typography variant="h6" fontWeight={700} color="#0A3D62">
+                  Document Submission Form
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                  Provide completion date, invoice/receipts, and diagnostic reports for the selected health checkup.
+                </Typography>
+              </Box>
+
+              <form onSubmit={handleSubmit}>
+                <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 2, fontWeight: 700 }}>
+                  1. Request Metadata (Read-Only)
+                </Typography>
+
+                <Grid container spacing={2.5} sx={{ mb: 4 }}>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      fullWidth
+                      size="small"
+                      label="Employee Name"
+                      value={selectedClaim ? selectedClaim.employeeName : ''}
+                      disabled
+                      InputProps={{ sx: { bgcolor: '#F8F9FA' } }}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      fullWidth
+                      size="small"
+                      label="Employee ID"
+                      value={selectedClaim ? `#${selectedClaim.uploadedBy}` : ''}
+                      disabled
+                      InputProps={{ sx: { bgcolor: '#F8F9FA' } }}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      fullWidth
+                      size="small"
+                      label={isSpouseEditable ? "Enter Spouse Name *" : "Spouse Name"}
+                      value={spouseName}
+                      onChange={isSpouseEditable ? (e) => setSpouseName(e.target.value) : undefined}
+                      disabled={!isSpouseEditable}
+                      required={isSpouseEditable}
+                      InputProps={{ sx: { bgcolor: !isSpouseEditable ? '#F8F9FA' : '#fff' } }}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      fullWidth
+                      size="small"
+                      label={isHospitalEditable ? "Enter Hospital Name *" : "Hospital Name"}
+                      value={hospitalNameInput}
+                      onChange={isHospitalEditable ? (e) => setHospitalNameInput(e.target.value) : undefined}
+                      disabled={!isHospitalEditable}
+                      required={isHospitalEditable}
+                      InputProps={{ sx: { bgcolor: !isHospitalEditable ? '#F8F9FA' : '#fff' } }}
+                    />
+                  </Grid>
+                </Grid>
+
+                <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 2.5, fontWeight: 700 }}>
+                  2. Visit Details & Document Uploads
+                </Typography>
+
+                <Stack spacing={3.5}>
+                  <Box>
+                    <Typography variant="body2" sx={{ fontWeight: 600, mb: 1, color: '#2C3E50' }}>
+                      Checkup Completion Date *
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+                      Select the actual date on which you visited the hospital and completed the checkup.
+                    </Typography>
+                    <TextField
+                      type="date"
+                      size="small"
+                      value={checkupDate}
+                      onChange={(e) => setCheckupDate(e.target.value)}
+                      required
+                      inputProps={{ max: new Date().toISOString().split('T')[0] }}
+                      sx={{ maxWidth: 300 }}
+                    />
+                  </Box>
+
+                  <Grid container spacing={3}>
+                    {/* Bill upload file area */}
+                    <Grid item xs={12} sm={6}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, mb: 1, color: '#2C3E50' }}>
+                        Medical Bill / Invoice *
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+                        Attach the official receipt/invoice issued by the hospital (PDF or Images).
+                      </Typography>
+                      
+                      <Button
+                        variant="outlined"
+                        component="label"
+                        startIcon={<CloudUpload />}
+                        sx={{
+                          borderColor: billFile ? '#17A589' : '#0A3D62',
+                          color: billFile ? '#17A589' : '#0A3D62',
+                          '&:hover': {
+                            borderColor: billFile ? '#138D75' : '#072b47',
+                            bgcolor: 'rgba(10, 61, 98, 0.04)'
+                          },
+                          textTransform: 'none',
+                          fontWeight: 600
+                        }}
+                      >
+                        Choose Medical Bill
+                        <input
+                          type="file"
+                          hidden
+                          accept=".pdf,.png,.jpg,.jpeg"
+                          onChange={(e) => setBillFile(e.target.files[0])}
+                          required
+                        />
+                      </Button>
+                      
+                      {billFile && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
+                          <FilePresent sx={{ fontSize: 18, color: '#17A589' }} />
+                          <Typography variant="caption" color="success.main" fontWeight={600} sx={{ wordBreak: 'break-all' }}>
+                            {billFile.name}
+                          </Typography>
+                        </Box>
+                      )}
+                    </Grid>
+
+                    {/* Summary report file area */}
+                    <Grid item xs={12} sm={6}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, mb: 1, color: '#2C3E50' }}>
+                        Health Summary Report *
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+                        Attach the executive diagnostic summary/report from the checkup (PDF or Images).
+                      </Typography>
+                      
+                      <Button
+                        variant="outlined"
+                        component="label"
+                        startIcon={<CloudUpload />}
+                        sx={{
+                          borderColor: summaryFile ? '#17A589' : '#0A3D62',
+                          color: summaryFile ? '#17A589' : '#0A3D62',
+                          '&:hover': {
+                            borderColor: summaryFile ? '#138D75' : '#072b47',
+                            bgcolor: 'rgba(10, 61, 98, 0.04)'
+                          },
+                          textTransform: 'none',
+                          fontWeight: 600
+                        }}
+                      >
+                        Choose Summary Report
+                        <input
+                          type="file"
+                          hidden
+                          accept=".pdf,.png,.jpg,.jpeg"
+                          onChange={(e) => setSummaryFile(e.target.files[0])}
+                          required
+                        />
+                      </Button>
+                      
+                      {summaryFile && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
+                          <FilePresent sx={{ fontSize: 18, color: '#17A589' }} />
+                          <Typography variant="caption" color="success.main" fontWeight={600} sx={{ wordBreak: 'break-all' }}>
+                            {summaryFile.name}
+                          </Typography>
+                        </Box>
+                      )}
+                    </Grid>
+                  </Grid>
+                </Stack>
+
+                <Box sx={{ mt: 5, borderTop: '1px solid #E5E7EB', pt: 3.5, display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
+                  <Button
+                    variant="outlined"
+                    onClick={() => navigate('/dashboard')}
+                    disabled={uploading}
+                    sx={{ textTransform: 'none', fontWeight: 600 }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="contained"
+                    disabled={uploading || !checkupDate || !billFile || !summaryFile}
+                    sx={{
+                      bgcolor: '#0A3D62',
+                      '&:hover': { bgcolor: '#072b47' },
+                      textTransform: 'none',
+                      fontWeight: 600,
+                      px: 4
+                    }}
+                  >
+                    {uploading ? 'Uploading Documents...' : 'Submit to HR Verification'}
+                  </Button>
+                </Box>
+              </form>
+            </Card>
+          </Grid>
+        </Grid>
+      )}
+
+      {/* Snackbar Alert popup */}
+      <Snackbar open={toastOpen} autoHideDuration={5000} onClose={() => setToastOpen(false)}>
+        <Alert severity={toastSeverity} onClose={() => setToastOpen(false)} sx={{ width: '100%', fontWeight: 600 }}>
+          {toastMsg}
         </Alert>
       </Snackbar>
     </DashboardLayout>

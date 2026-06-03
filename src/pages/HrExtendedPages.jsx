@@ -29,6 +29,7 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
+  CircularProgress,
 } from '@mui/material';
 import {
   Close,
@@ -40,6 +41,12 @@ import {
   Email,
   PictureAsPdf,
   Timeline,
+  HourglassEmpty,
+  FilterList,
+  HelpOutlined,
+  Event,
+  People,
+  LocalHospital,
 } from '@mui/icons-material';
 import DashboardLayout from '../layouts/DashboardLayout';
 import { apiClient } from '../services/authService';
@@ -176,12 +183,9 @@ export const HrIssueLetterPage = () => {
 // ── 2. EMPLOYEE CLAIM HISTORY PAGE ───────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const HrClaimHistoryPage = () => {
-  const [history] = useState([
-    { id: 'REQ-0994', empId: '100112', name: 'Vikram Singh', type: 'Lab Report Review', hospital: 'Medanta Medicity', amount: 3500, date: '2026-05-20', status: 'APPROVED', priority: 'MEDIUM' },
-    { id: 'REQ-0991', empId: '100854', name: 'Priyanka Sen', type: 'Medical Bill Reimburse', hospital: 'Apollo Indraprastha', amount: 12400, date: '2026-05-18', status: 'REJECTED', priority: 'LOW' },
-    { id: 'REQ-0970', empId: '100512', name: 'Megha Rao', type: 'Health Checkup', hospital: 'Sir Ganga Ram Hospital', amount: 5500, date: '2026-05-10', status: 'APPROVED', priority: 'HIGH' },
-    { id: 'REQ-0965', empId: '100344', name: 'Kabir Dev', type: 'Medical Bill Reimburse', hospital: 'Max Saket', amount: 22000, date: '2026-05-05', status: 'REJECTED', priority: 'HIGH' }
-  ]);
+  const [history, setHistory] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('ALL');
@@ -190,12 +194,60 @@ export const HrClaimHistoryPage = () => {
   const [selectedClaim, setSelectedClaim] = useState(null);
   const [toastOpen, setToastOpen] = useState(false);
 
+  const fetchHistory = async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const res = await apiClient.get('/api/files/all');
+      const mapped = (res.data || [])
+        .map(claim => {
+          const raw = claim.rawStatus || claim.status || 'PENDING';
+          return {
+            id: String(claim.id || claim._id),
+            empId: claim.uploadedBy || 'N/A',
+            name: claim.employeeName || claim.uploadedBy || 'Employee',
+            type: claim.claimType || 'MEDICAL_BILL',
+            hospital: claim.hospitalName || 'N/A',
+            amount: claim.claimAmount || 0,
+            date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
+            status: raw,
+            rawStatus: raw,
+            priority: 'MEDIUM',
+            checkupDate: claim.checkupDate || null,
+            spouseName: claim.spouseName || 'N/A'
+          };
+        });
+      setHistory(mapped);
+    } catch (err) {
+      console.error('Error fetching history:', err);
+      setError('Failed to load claim history from server.');
+      setHistory([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchHistory();
+  }, []);
+
   const filteredHistory = history.filter(r => {
     const matchesSearch = r.name.toLowerCase().includes(search.toLowerCase()) ||
                           r.empId.includes(search) ||
                           r.id.toLowerCase().includes(search.toLowerCase());
     const matchesCategory = filterCategory === 'ALL' || r.type === filterCategory;
-    const matchesStatus = filterStatus === 'ALL' || r.status === filterStatus;
+    
+    let matchesStatus = false;
+    if (filterStatus === 'ALL') {
+      matchesStatus = true;
+    } else if (filterStatus === 'APPROVED') {
+      matchesStatus = ['HR_APPROVED', 'PAID', 'APPROVED'].includes(r.rawStatus);
+    } else if (filterStatus === 'REJECTED') {
+      matchesStatus = ['HR_REJECTED', 'REJECTED', 'FINANCE_REJECTED'].includes(r.rawStatus);
+    } else {
+      matchesStatus = r.rawStatus === filterStatus;
+    }
+
     return matchesSearch && matchesCategory && matchesStatus;
   });
 
@@ -263,43 +315,67 @@ export const HrClaimHistoryPage = () => {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {filteredHistory.map((row) => (
-                  <TableRow key={row.id} hover>
-                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>{row.name} (Code: #{row.empId})</TableCell>
-                    <TableCell>{row.type}</TableCell>
-                    <TableCell>{row.hospital}</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>{row.amount > 0 ? formatCurrency(row.amount) : 'N/A'}</TableCell>
-                    <TableCell>{row.date}</TableCell>
-                    <TableCell>
-                      <Chip
-                        label={row.status}
-                        size="small"
-                        sx={{
-                          height: 20,
-                          fontSize: '0.66rem',
-                          fontWeight: 800,
-                          bgcolor: row.status === 'APPROVED' ? '#E8F8F5' : '#FADBD8',
-                          color: row.status === 'APPROVED' ? '#1E8449' : '#C0392B',
-                        }}
-                      />
-                    </TableCell>
-                    <TableCell align="center">
-                      <Stack direction="row" spacing={1} justifyContent="center">
-                        <Tooltip title="View Claim Details">
-                          <Button size="small" variant="outlined" startIcon={<Visibility sx={{ fontSize: 13 }} />} onClick={() => setSelectedClaim(row)} sx={{ fontSize: '0.72rem', textTransform: 'none', py: 0.25 }}>
-                            Details
-                          </Button>
-                        </Tooltip>
-                        <Tooltip title="Download Receipt Archive">
-                          <IconButton size="small" onClick={() => setToastOpen(true)} sx={{ color: '#0A3D62', bgcolor: 'rgba(10,61,98,0.04)' }}>
-                            <FilePresent sx={{ fontSize: 16 }} />
-                          </IconButton>
-                        </Tooltip>
-                      </Stack>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
+                      <CircularProgress size={30} sx={{ color: '#0A3D62', mb: 1 }} />
+                      <Typography variant="body2" color="text.secondary">Loading claim archive...</Typography>
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : error ? (
+                  <TableRow>
+                    <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
+                      <Alert severity="error" variant="outlined" sx={{ width: 'fit-content', mx: 'auto' }}>{error}</Alert>
+                    </TableCell>
+                  </TableRow>
+                ) : filteredHistory.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
+                      <HelpOutlined sx={{ fontSize: 36, color: '#BDC3C7', mb: 1 }} />
+                      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
+                        No records match the active criteria.
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredHistory.map((row) => (
+                    <TableRow key={row.id} hover>
+                      <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{row.name} (Code: #{row.empId})</TableCell>
+                      <TableCell>{row.type}</TableCell>
+                      <TableCell>{row.hospital}</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }}>{row.amount > 0 ? formatCurrency(row.amount) : 'N/A'}</TableCell>
+                      <TableCell>{row.date ? new Date(row.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A'}</TableCell>
+                      <TableCell>
+                        <Chip
+                          label={row.status === 'HR_APPROVED' || row.status === 'PAID' ? 'APPROVED' : row.status}
+                          size="small"
+                          sx={{
+                            height: 20,
+                            fontSize: '0.66rem',
+                            fontWeight: 800,
+                            bgcolor: ['HR_APPROVED', 'PAID', 'APPROVED'].includes(row.status) ? '#E8F8F5' : row.status === 'PENDING' ? '#FEF9E7' : '#FADBD8',
+                            color: ['HR_APPROVED', 'PAID', 'APPROVED'].includes(row.status) ? '#1E8449' : row.status === 'PENDING' ? '#B7770D' : '#C0392B',
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell align="center">
+                        <Stack direction="row" spacing={1} justifyContent="center">
+                          <Tooltip title="View Claim Details">
+                            <Button size="small" variant="outlined" startIcon={<Visibility sx={{ fontSize: 13 }} />} onClick={() => setSelectedClaim(row)} sx={{ fontSize: '0.72rem', textTransform: 'none', py: 0.25 }}>
+                              Details
+                            </Button>
+                          </Tooltip>
+                          <Tooltip title="Download Receipt Archive">
+                            <IconButton size="small" onClick={() => setToastOpen(true)} sx={{ color: '#0A3D62', bgcolor: 'rgba(10,61,98,0.04)' }}>
+                              <FilePresent sx={{ fontSize: 16 }} />
+                            </IconButton>
+                          </Tooltip>
+                        </Stack>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </TableContainer>
@@ -324,6 +400,24 @@ export const HrClaimHistoryPage = () => {
                   <Typography variant="caption" color="text.secondary" display="block">CLAIM DETAILS</Typography>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>{selectedClaim.type} - {selectedClaim.hospital}</Typography>
                 </Box>
+                {selectedClaim.type === 'Health Checkup' && (
+                  <>
+                    {selectedClaim.checkupDate && (
+                      <Box>
+                        <Typography variant="caption" color="text.secondary" display="block">CHECKUP DATE</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                          {new Date(selectedClaim.checkupDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        </Typography>
+                      </Box>
+                    )}
+                    {selectedClaim.spouseName && selectedClaim.spouseName !== 'N/A' && (
+                      <Box>
+                        <Typography variant="caption" color="text.secondary" display="block">SPOUSE NAME</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700 }}>{selectedClaim.spouseName}</Typography>
+                      </Box>
+                    )}
+                  </>
+                )}
                 <Box sx={{ p: 2, bgcolor: '#F8FAFC', borderRadius: 2 }}>
                   <Typography variant="caption" color="text.secondary" display="block">SANCTIONED AMOUNT</Typography>
                   <Typography variant="h6" sx={{ fontWeight: 800, color: '#C0392B' }}>{selectedClaim.amount > 0 ? formatCurrency(selectedClaim.amount) : 'INR 0'}</Typography>
@@ -332,7 +426,7 @@ export const HrClaimHistoryPage = () => {
                   <Typography variant="caption" color="text.secondary" display="block">PRIORITY FLAG & DATE</Typography>
                   <Stack direction="row" spacing={1} sx={{ mt: 0.5 }}>
                     <Chip label={selectedClaim.priority} size="small" sx={{ ...getPriorityStyles(selectedClaim.priority), fontSize: '0.62rem', fontWeight: 700 }} />
-                    <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.secondary' }}>{selectedClaim.date}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.secondary' }}>{selectedClaim.date ? new Date(selectedClaim.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A'}</Typography>
                   </Stack>
                 </Box>
               </Stack>
@@ -732,6 +826,48 @@ export const HrAuditLogsPage = () => {
 // ── 6. REPORTS & ANALYTICS PAGE ──────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const HrAnalyticsPage = () => {
+  const [stats, setStats] = useState({
+    totalApproved: 0,
+    pendingRequests: 0,
+    approvalRate: 100,
+    rejectionRate: 0,
+    departmentDistribution: [],
+    hospitalUtilization: []
+  });
+  const [completedCheckups, setCompletedCheckups] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchAnalyticsData = async () => {
+      try {
+        setLoading(true);
+        // Fetch HR metrics
+        const resStats = await apiClient.get('/api/analytics/hr');
+        setStats(resStats.data || {});
+
+        // Fetch completed checkups from files
+        const resFiles = await apiClient.get('/api/files/all');
+        const checkups = (resFiles.data || [])
+          .filter(claim => (claim.claimType === 'Health Checkup' || claim.claim_type === 'Health Checkup') && claim.checkupDate)
+          .map(claim => ({
+            employeeName: claim.employeeName || `Employee (${claim.uploadedBy || 'N/A'})`,
+            hospitalName: claim.hospitalName || 'N/A',
+            checkupDate: claim.checkupDate,
+            status: claim.rawStatus || claim.status
+          }))
+          .sort((a, b) => new Date(b.checkupDate) - new Date(a.checkupDate))
+          .slice(0, 5); // display top 5 recent checkups
+
+        setCompletedCheckups(checkups);
+      } catch (err) {
+        console.error('Error fetching analytics:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchAnalyticsData();
+  }, []);
+
   return (
     <DashboardLayout title="Strategic HR Healthcare Dashboard">
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
@@ -740,89 +876,420 @@ export const HrAnalyticsPage = () => {
           <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>Strategic analytics regarding employee medical bill categories, approval distributions, and hospital empanelment expenditures.</Typography>
         </Box>
 
-        {/* Stats Grid */}
-        <Grid container spacing={3}>
-          {[
-            { title: 'Total Claims This Month', value: '45 Approved', ratio: '+12% vs last month', color: '#EBF5FB', text: '#2980B9' },
-            { title: 'Pending Review Queue', value: '8 Requests', ratio: 'Awaiting HR audit', color: '#FEF9E7', text: '#B7770D' },
-            { title: 'HR Approval Ratio', value: '94.2%', ratio: '2.5% rejection rate', color: '#E8F8F5', text: '#1E8449' }
-          ].map((item, idx) => (
-            <Grid item xs={12} md={4} key={idx}>
-              <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)' }}>
-                <CardContent sx={{ p: 2.5 }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 1.5 }}>{item.title}</Typography>
-                  <Typography variant="h4" sx={{ fontWeight: 800, mb: 1, color: '#0A1E36', tracking: '-0.5px' }}>{item.value}</Typography>
-                  <Chip label={item.ratio} size="small" sx={{ bgcolor: item.color, color: item.text, fontSize: '0.64rem', fontWeight: 700 }} />
-                </CardContent>
-              </Card>
+        {loading ? (
+          <Box sx={{ py: 8, display: 'flex', justifyContent: 'center' }}>
+            <CircularProgress sx={{ color: '#0A3D62' }} />
+          </Box>
+        ) : (
+          <>
+            {/* Stats Grid */}
+            <Grid container spacing={3}>
+              {[
+                { title: 'Total Approved Claims', value: `${stats.totalApproved} Claims`, ratio: 'All completed approvals', color: '#E8F8F5', text: '#1E8449' },
+                { title: 'Pending Review Queue', value: `${stats.pendingRequests} Requests`, ratio: 'Awaiting HR audit', color: '#FEF9E7', text: '#B7770D' },
+                { title: 'HR Approval Ratio', value: `${stats.approvalRate}%`, ratio: `${stats.rejectionRate}% rejection rate`, color: '#EBF5FB', text: '#2980B9' }
+              ].map((item, idx) => (
+                <Grid item xs={12} md={4} key={idx}>
+                  <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)' }}>
+                    <CardContent sx={{ p: 2.5 }}>
+                      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 1.5 }}>{item.title}</Typography>
+                      <Typography variant="h4" sx={{ fontWeight: 800, mb: 1, color: '#0A1E36', tracking: '-0.5px' }}>{item.value}</Typography>
+                      <Chip label={item.ratio} size="small" sx={{ bgcolor: item.color, color: item.text, fontSize: '0.64rem', fontWeight: 700 }} />
+                    </CardContent>
+                  </Card>
+                </Grid>
+              ))}
             </Grid>
-          ))}
-        </Grid>
 
-        {/* Charts & Metrics inside modern card boxes */}
-        <Grid container spacing={3.5}>
-          {/* Chart 1: Bar chart & pie chart representation */}
-          <Grid item xs={12} lg={7}>
-            <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)' }}>
-              <Box sx={{ p: 2.5, borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Department-wise Reimbursement Claims Distribution</Typography>
-                <TrendingUp sx={{ color: '#008080' }} />
-              </Box>
-              <CardContent sx={{ p: 3 }}>
-                {/* SVG Bar Chart */}
-                <Box sx={{ width: '100%', height: 200, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-                  {[
-                    { name: 'Engineering', value: 85, color: '#0A3D62' },
-                    { name: 'Operations', value: 64, color: '#008080' },
-                    { name: 'Human Resources', value: 38, color: '#2980B9' },
-                    { name: 'Finance & Accounts', value: 50, color: '#1E8449' }
-                  ].map((dept, i) => (
-                    <Box key={i}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                        <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>{dept.name}</Typography>
-                        <Typography variant="caption" sx={{ fontWeight: 800, color: dept.color }}>{dept.value}%</Typography>
-                      </Box>
-                      <Box sx={{ width: '100%', height: 10, bgcolor: '#F2F4F4', borderRadius: 5, overflow: 'hidden' }}>
-                        <Box sx={{ width: `${dept.value}%`, height: '100%', bgcolor: dept.color, borderRadius: 5 }} />
-                      </Box>
+            {/* Charts & Metrics inside modern card boxes */}
+            <Grid container spacing={3.5}>
+              {/* Chart 1: Bar chart & pie chart representation */}
+              <Grid item xs={12} lg={7}>
+                <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)' }}>
+                  <Box sx={{ p: 2.5, borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Department-wise Reimbursement Claims Distribution</Typography>
+                    <TrendingUp sx={{ color: '#008080' }} />
+                  </Box>
+                  <CardContent sx={{ p: 3 }}>
+                    {/* SVG Bar Chart */}
+                    <Box sx={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+                      {(stats.departmentDistribution || []).length === 0 ? (
+                        <Typography variant="body2" color="text.secondary" align="center">No department statistics available.</Typography>
+                      ) : (
+                        stats.departmentDistribution.map((dept, i) => (
+                          <Box key={i}>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
+                              <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>{dept.name}</Typography>
+                              <Typography variant="caption" sx={{ fontWeight: 800, color: dept.color }}>{dept.count} claims ({dept.value}%)</Typography>
+                            </Box>
+                            <Box sx={{ width: '100%', height: 10, bgcolor: '#F2F4F4', borderRadius: 5, overflow: 'hidden' }}>
+                              <Box sx={{ width: `${dept.value}%`, height: '100%', bgcolor: dept.color, borderRadius: 5 }} />
+                            </Box>
+                          </Box>
+                        ))
+                      )}
                     </Box>
-                  ))}
-                </Box>
-              </CardContent>
-            </Card>
-          </Grid>
+                  </CardContent>
+                </Card>
+              </Grid>
 
-          {/* Chart 2: Most used hospitals list and Pie chart representation */}
-          <Grid item xs={12} lg={5}>
-            <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)' }}>
-              <Box sx={{ p: 2.5, borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Most Empanelled Hospitals Utilization</Typography>
-              </Box>
-              <CardContent sx={{ p: 3 }}>
-                <Stack spacing={2.5}>
-                  {[
-                    { name: 'Max Hospital Saket', claims: '24 claims', pct: 40, color: '#0A3D62' },
-                    { name: 'Fortis Gurugram', claims: '15 claims', pct: 28, color: '#008080' },
-                    { name: 'Medanta Medicity', claims: '12 claims', pct: 20, color: '#2980B9' },
-                    { name: 'Sir Ganga Ram Delhi', claims: '7 claims', pct: 12, color: '#1E8449' }
-                  ].map((hosp, i) => (
-                    <Box key={i} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Stack direction="row" spacing={1.5} alignItems="center">
-                        <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: hosp.color }} />
-                        <Box>
-                          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.8rem', color: '#2C3E50' }}>{hosp.name}</Typography>
-                          <Typography variant="caption" color="text.secondary">{hosp.claims}</Typography>
-                        </Box>
-                      </Stack>
-                      <Chip label={`${hosp.pct}% Share`} size="small" sx={{ bgcolor: '#F2F4F4', fontSize: '0.64rem', fontWeight: 700 }} />
-                    </Box>
-                  ))}
-                </Stack>
-              </CardContent>
-            </Card>
-          </Grid>
-        </Grid>
+              {/* Chart 2: Most used hospitals list and Pie chart representation */}
+              <Grid item xs={12} lg={5}>
+                <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)' }}>
+                  <Box sx={{ p: 2.5, borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Most Empanelled Hospitals Utilization</Typography>
+                  </Box>
+                  <CardContent sx={{ p: 3 }}>
+                    <Stack spacing={2.5}>
+                      {(stats.hospitalUtilization || []).length === 0 ? (
+                        <Typography variant="body2" color="text.secondary" align="center">No hospital statistics available.</Typography>
+                      ) : (
+                        stats.hospitalUtilization.map((hosp, i) => (
+                          <Box key={i} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <Stack direction="row" spacing={1.5} alignItems="center">
+                              <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: hosp.color }} />
+                              <Box>
+                                <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.8rem', color: '#2C3E50' }}>{hosp.name}</Typography>
+                                <Typography variant="caption" color="text.secondary">{hosp.claims}</Typography>
+                              </Box>
+                            </Stack>
+                            <Chip label={`${hosp.pct}% Share`} size="small" sx={{ bgcolor: '#F2F4F4', fontSize: '0.64rem', fontWeight: 700 }} />
+                          </Box>
+                        ))
+                      )}
+                    </Stack>
+                  </CardContent>
+                </Card>
+              </Grid>
+
+              {/* Recently Completed Health Checkups with Checkup Dates */}
+              <Grid item xs={12}>
+                <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)' }}>
+                  <Box sx={{ p: 2.5, borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Recently Completed Executive Health Checkups</Typography>
+                  </Box>
+                  <CardContent sx={{ p: 3 }}>
+                    <TableContainer>
+                      <Table size="small">
+                        <TableHead sx={{ bgcolor: '#0A1E36' }}>
+                          <TableRow>
+                            <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Employee Name</TableCell>
+                            <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Hospital</TableCell>
+                            <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Checkup Completion Date</TableCell>
+                            <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Current Status</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {completedCheckups.length === 0 ? (
+                            <TableRow>
+                              <TableCell colSpan={4} align="center" sx={{ py: 3, color: 'text.secondary' }}>
+                                No completed checkups found.
+                              </TableCell>
+                            </TableRow>
+                          ) : (
+                            completedCheckups.map((c, i) => (
+                              <TableRow key={i} hover>
+                                <TableCell sx={{ fontWeight: 600, color: '#2C3E50', fontSize: '0.82rem' }}>{c.employeeName}</TableCell>
+                                <TableCell sx={{ fontSize: '0.8rem', color: '#34495E' }}>{c.hospitalName}</TableCell>
+                                <TableCell sx={{ fontSize: '0.8rem', color: '#2C3E50', fontWeight: 700 }}>
+                                  {new Date(c.checkupDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                </TableCell>
+                                <TableCell>
+                                  <Chip
+                                    label={c.status === 'DOCUMENTS_SUBMITTED' ? 'Documents Submitted' : c.status}
+                                    size="small"
+                                    sx={{
+                                      height: 20,
+                                      fontSize: '0.64rem',
+                                      fontWeight: 700,
+                                      bgcolor: '#E8F8F5',
+                                      color: '#1E8449',
+                                      borderRadius: 1
+                                    }}
+                                  />
+                                </TableCell>
+                              </TableRow>
+                            ))
+                          )}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                  </CardContent>
+                </Card>
+              </Grid>
+            </Grid>
+          </>
+        )}
       </Box>
     </DashboardLayout>
   );
 };
+
+export const HrWaitingDocsPage = () => {
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  
+  // Search & Filter State
+  const [search, setSearch] = useState('');
+  const [filterSbu, setFilterSbu] = useState('ALL');
+  const [filterHospital, setFilterHospital] = useState('ALL');
+
+  const fetchWaitingRequests = async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const res = await apiClient.get('/api/files/all');
+      
+      const mapped = (res.data || [])
+        .filter(claim => {
+          const typeMatch = (claim.claimType === 'Health Checkup' || claim.claim_type === 'Health Checkup');
+          const statusMatch = (claim.status === 'WAITING_DOCUMENT_UPLOAD' || claim.rawStatus === 'WAITING_DOCUMENT_UPLOAD');
+          return typeMatch && statusMatch;
+        })
+        .map(claim => ({
+          id: String(claim.id),
+          empId: claim.uploadedBy || 'N/A',
+          name: claim.employeeName || `Employee (${claim.uploadedBy || 'N/A'})`,
+          department: claim.sbu || 'N/A',
+          hospital: claim.hospitalName || 'N/A',
+          approvalDate: claim.approvalDate || null,
+          checkupDate: claim.checkupDate || null,
+          status: 'Waiting for Upload',
+          rawStatus: claim.rawStatus || claim.status
+        }));
+      
+      setRequests(mapped);
+    } catch (err) {
+      console.error('Error fetching waiting requests:', err);
+      setError('Failed to load waiting requests from server.');
+      setRequests([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchWaitingRequests();
+  }, []);
+
+  // Filter logic
+  const filteredRequests = requests.filter(req => {
+    const matchesSearch = 
+      req.name.toLowerCase().includes(search.toLowerCase()) ||
+      req.empId.toLowerCase().includes(search.toLowerCase()) ||
+      req.id.toLowerCase().includes(search.toLowerCase());
+      
+    const matchesSbu = filterSbu === 'ALL' || req.department === filterSbu;
+    const matchesHospital = filterHospital === 'ALL' || req.hospital === filterHospital;
+    
+    return matchesSearch && matchesSbu && matchesHospital;
+  });
+
+  // Extract unique departments and hospitals for filters
+  const departments = ['ALL', ...new Set(requests.map(r => r.department).filter(Boolean))];
+  const hospitals = ['ALL', ...new Set(requests.map(r => r.hospital).filter(Boolean))];
+
+  return (
+    <DashboardLayout title="Waiting for Employee Documents">
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
+        {/* Banner */}
+        <Box sx={{ background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', borderRadius: 3, p: 3, color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.08)' }}>
+          <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>Waiting for Employee Documents</Typography>
+          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>
+            Track approved Executive Health Checkup requests and monitor employees who have not uploaded documents yet.
+          </Typography>
+        </Box>
+
+        {/* Stats Cards */}
+        <Grid container spacing={3}>
+          <Grid item xs={12} sm={6} md={4}>
+            <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', bgcolor: '#FFFFFF', boxShadow: '0 2px 12px rgba(0,0,0,0.02)' }}>
+              <CardContent sx={{ p: 2.5 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 2 }}>
+                  <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600 }}>Total Waiting Requests</Typography>
+                  <Box sx={{ width: 42, height: 42, borderRadius: 2.5, bgcolor: '#FEF9E7', border: '1px solid rgba(183,119,13,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#B7770D' }}>
+                    <HourglassEmpty sx={{ fontSize: 24 }} />
+                  </Box>
+                </Stack>
+                <Typography variant="h4" sx={{ fontWeight: 800, mb: 1, color: '#0A1E36' }}>
+                  {requests.length}
+                </Typography>
+                <Typography variant="caption" sx={{ color: '#B7770D', fontWeight: 700 }}>
+                  Awaiting employee document upload
+                </Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+        </Grid>
+
+        {/* Search & Filter Card */}
+        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', p: 2.5, bgcolor: '#FFFFFF' }}>
+          <Grid container spacing={2} alignItems="center">
+            <Grid item xs={12} md={5}>
+              <TextField
+                fullWidth
+                placeholder="Search by Employee Name, ID, or Request ID..."
+                size="small"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                InputProps={{
+                  startAdornment: (
+                    <IconButton size="small" disableRipple sx={{ p: 0, mr: 1, color: 'text.secondary' }}>
+                      <Search sx={{ fontSize: 18 }} />
+                    </IconButton>
+                  )
+                }}
+              />
+            </Grid>
+            <Grid item xs={6} md={3.5}>
+              <FormControl fullWidth size="small">
+                <InputLabel>Department</InputLabel>
+                <Select
+                  value={filterSbu}
+                  label="Department"
+                  onChange={(e) => setFilterSbu(e.target.value)}
+                >
+                  {departments.map(dept => (
+                    <MenuItem key={dept} value={dept}>{dept === 'ALL' ? 'All Departments' : dept}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid item xs={6} md={3.5}>
+              <FormControl fullWidth size="small">
+                <InputLabel>Hospital</InputLabel>
+                <Select
+                  value={filterHospital}
+                  label="Hospital"
+                  onChange={(e) => setFilterHospital(e.target.value)}
+                >
+                  {hospitals.map(hosp => (
+                    <MenuItem key={hosp} value={hosp}>{hosp === 'ALL' ? 'All Hospitals' : hosp}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+          </Grid>
+        </Card>
+
+        {/* Table Card */}
+        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', overflow: 'hidden', bgcolor: '#FFFFFF' }}>
+          <Box sx={{ p: 2.5, borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <FilterList sx={{ color: '#0A3D62', fontSize: 18 }} />
+              <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>
+                Pending Uploads List
+              </Typography>
+            </Stack>
+            <Chip
+              label={`${filteredRequests.length} Record${filteredRequests.length !== 1 ? 's' : ''} Found`}
+              size="small"
+              sx={{ bgcolor: '#F4F6F7', color: '#2C3E50', fontWeight: 600, fontSize: '0.72rem' }}
+            />
+          </Box>
+
+          <TableContainer>
+            <Table size="medium">
+              <TableHead sx={{ bgcolor: '#0A1E36' }}>
+                <TableRow>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Employee Name</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Employee ID</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Department</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Hospital</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Approval Date</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Checkup Date</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Current Status</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                      <CircularProgress size={30} sx={{ color: '#0A3D62', mb: 1 }} />
+                      <Typography variant="body2" color="text.secondary">Loading waiting requests...</Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : error ? (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
+                      <Alert severity="error" variant="outlined" sx={{ width: 'fit-content', mx: 'auto' }}>{error}</Alert>
+                    </TableCell>
+                  </TableRow>
+                ) : filteredRequests.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                      <HelpOutlined sx={{ fontSize: 36, color: '#BDC3C7', mb: 1 }} />
+                      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
+                        No records match the active criteria.
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredRequests.map((req) => (
+                    <TableRow key={req.id} hover>
+                      <TableCell sx={{ fontWeight: 600, color: '#2C3E50', fontSize: '0.82rem' }}>
+                        <Stack direction="row" spacing={1.5} alignItems="center">
+                          <Avatar sx={{ width: 28, height: 28, fontSize: '0.72rem', fontWeight: 700, bgcolor: '#D35400', color: '#fff' }}>
+                            {req.name.split(' ').map(n => n[0]).join('')}
+                          </Avatar>
+                          <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '0.82rem' }}>{req.name}</Typography>
+                        </Stack>
+                      </TableCell>
+                      <TableCell sx={{ fontSize: '0.8rem', color: '#7F8C8D' }}>#{req.empId}</TableCell>
+                      <TableCell sx={{ fontSize: '0.8rem', color: '#34495E', fontWeight: 500 }}>
+                        <Stack direction="row" spacing={0.5} alignItems="center">
+                          <People sx={{ fontSize: 13, color: '#7F8C8D' }} />
+                          <Typography variant="body2" sx={{ fontSize: '0.8rem' }}>{req.department}</Typography>
+                        </Stack>
+                      </TableCell>
+                      <TableCell sx={{ fontSize: '0.8rem', color: '#34495E' }}>
+                        <Stack direction="row" spacing={0.5} alignItems="center">
+                          <LocalHospital sx={{ fontSize: 13, color: '#E74C3C' }} />
+                          <Typography variant="body2" sx={{ fontSize: '0.8rem' }}>{req.hospital}</Typography>
+                        </Stack>
+                      </TableCell>
+                      <TableCell sx={{ fontSize: '0.8rem', color: '#7F8C8D' }}>
+                        <Stack direction="row" spacing={0.5} alignItems="center">
+                          <Event sx={{ fontSize: 13, color: '#7F8C8D' }} />
+                          <Typography variant="body2" sx={{ fontSize: '0.8rem' }}>
+                            {req.approvalDate ? new Date(req.approvalDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A'}
+                          </Typography>
+                        </Stack>
+                      </TableCell>
+                      <TableCell sx={{ fontSize: '0.8rem', color: '#7F8C8D' }}>
+                        <Stack direction="row" spacing={0.5} alignItems="center">
+                          <Event sx={{ fontSize: 13, color: '#7F8C8D' }} />
+                          <Typography variant="body2" sx={{ fontSize: '0.8rem' }}>
+                            {req.checkupDate ? new Date(req.checkupDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A'}
+                          </Typography>
+                        </Stack>
+                      </TableCell>
+                      <TableCell>
+                        <Chip
+                          label="Waiting for Upload"
+                          size="small"
+                          sx={{
+                            height: 20,
+                            fontSize: '0.66rem',
+                            fontWeight: 800,
+                            bgcolor: '#FEF9E7',
+                            color: '#B7770D',
+                            borderRadius: 1.5,
+                            border: '1px solid rgba(183,119,13,0.1)'
+                          }}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Card>
+      </Box>
+      
+    </DashboardLayout>
+  );
+};
+
