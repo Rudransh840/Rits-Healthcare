@@ -2134,7 +2134,6 @@ export const ApproveRejectPage = () => {
 // ── 4. UPLOAD BILL PAGE ──────────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const UploadBillPage = () => {
-  const navigate = useNavigate();
   const [file, setFile] = useState(null);
   const [claimAmount, setClaimAmount] = useState('');
   const [claimType, setClaimType] = useState('MEDICAL_BILL');
@@ -2160,7 +2159,7 @@ export const UploadBillPage = () => {
       console.log('Enterprise CLAIMS RESPONSE STATUS:', res.status);
       console.log('Enterprise CLAIMS RESPONSE DATA:', res.data);
 
-      setClaims(res.data || []);
+      setClaims((res.data || []).filter(c => c.claimType !== 'Health Checkup'));
 
       console.log(
         'Enterprise CLAIMS LOADED:',
@@ -2512,46 +2511,26 @@ export const UploadBillPage = () => {
                           )}
                         </TableCell>
                         <TableCell>
-                          {claim.claimType === 'Health Checkup' && claim.status === 'WAITING_DOCUMENT_UPLOAD' ? (
-                            <Button
-                              variant="contained"
-                              size="small"
-                              onClick={() => navigate('/employee/upload-checkup')}
-                              sx={{
-                                fontSize: '0.7rem',
-                                py: 0.25,
-                                px: 1,
-                                bgcolor: '#0A3D62',
-                                color: '#fff',
-                                textTransform: 'none',
-                                fontWeight: 700,
-                                '&:hover': { bgcolor: '#0056B3' }
-                              }}
-                            >
-                              Upload Documents
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="outlined"
-                              size="small"
-                              startIcon={<Visibility sx={{ fontSize: '14px !important' }} />}
-                              onClick={() => handleViewFile(claim)}
-                              sx={{
-                                fontSize: '0.7rem',
-                                py: 0.25,
-                                px: 1,
-                                borderColor: '#0A3D62',
-                                color: '#0A3D62',
-                                textTransform: 'none',
-                                '&:hover': {
-                                  borderColor: '#072b47',
-                                  bgcolor: 'rgba(10, 61, 98, 0.04)',
-                                }
-                              }}
-                            >
-                              View
-                            </Button>
-                          )}
+                          <Button
+                            variant="outlined"
+                            size="small"
+                            startIcon={<Visibility sx={{ fontSize: '14px !important' }} />}
+                            onClick={() => handleViewFile(claim)}
+                            sx={{
+                              fontSize: '0.7rem',
+                              py: 0.25,
+                              px: 1,
+                              borderColor: '#0A3D62',
+                              color: '#0A3D62',
+                              textTransform: 'none',
+                              '&:hover': {
+                                borderColor: '#072b47',
+                                bgcolor: 'rgba(10, 61, 98, 0.04)',
+                              }
+                            }}
+                          >
+                            View
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))
@@ -2721,6 +2700,7 @@ export const UploadCheckupDocsPage = () => {
   // Data States
   const [waitingClaims, setWaitingClaims] = useState([]);
   const [selectedClaim, setSelectedClaim] = useState(null);
+  const [ehcHistory, setEhcHistory] = useState([]);
   
   // Form States
   const [checkupDate, setCheckupDate] = useState('');
@@ -2744,12 +2724,41 @@ export const UploadCheckupDocsPage = () => {
     setToastOpen(true);
   };
 
+  const handleViewAttachedFile = async (filepath) => {
+    if (!filepath) {
+      showToast('No file attached', 'warning');
+      return;
+    }
+    const filename = filepath.split('/').pop();
+    try {
+      showToast('Opening file securely...', 'info');
+
+      const res = await apiClient.get(`/api/files/view/${filename}`, {
+        responseType: 'blob',
+      });
+
+      const fileBlob = new Blob([res.data], {
+        type: res.headers['content-type'] || 'application/pdf',
+      });
+      const fileUrl = URL.createObjectURL(fileBlob);
+      window.open(fileUrl, '_blank');
+    } catch (err) {
+      console.error('Error viewing file:', err);
+      showToast('Could not securely open file. Access denied or file missing.', 'error');
+    }
+  };
+
   const fetchWaitingClaims = async () => {
     setLoadingClaims(true);
     try {
       const res = await apiClient.get('/api/files/my-claims');
-      const filtered = (res.data || []).filter(
-        c => c.claimType === 'Health Checkup' && c.status === 'WAITING_DOCUMENT_UPLOAD'
+      const allCheckupClaims = (res.data || []).filter(
+        c => c.claimType === 'Health Checkup'
+      );
+      setEhcHistory(allCheckupClaims);
+
+      const filtered = allCheckupClaims.filter(
+        c => c.status === 'WAITING_DOCUMENT_UPLOAD'
       );
       setWaitingClaims(filtered);
       
@@ -2884,306 +2893,456 @@ export const UploadCheckupDocsPage = () => {
 
   return (
     <DashboardLayout title="Upload Health Checkup Documents">
-      {loadingClaims ? (
-        <Card sx={{ p: 4, textAlign: 'center' }}>
-          <LinearProgress sx={{ my: 2 }} />
-          <Typography variant="body2" color="text.secondary">
-            Loading your pending checkup requests...
-          </Typography>
-        </Card>
-      ) : waitingClaims.length === 0 ? (
-        <Card sx={{ p: 5, textAlign: 'center', border: '1px solid #E5E7EB', borderRadius: 4, maxWidth: 650, mx: 'auto', mt: 4 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'center', mb: 3.5 }}>
-            <CheckCircle sx={{ fontSize: 60, color: '#17A589' }} />
-          </Box>
-          <Typography variant="h6" fontWeight={700} color="#0A3D62" sx={{ mb: 1 }}>
-            All Caught Up!
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 4, px: 2 }}>
-            You do not have any approved Executive Health Checkup requests waiting for document uploads. 
-            Reimbursement files can only be uploaded once HR approves your initial application.
-          </Typography>
-          <Button
-            variant="contained"
-            onClick={() => navigate('/checkup-request')}
-            sx={{
-              bgcolor: '#0A3D62',
-              fontWeight: 600,
-              px: 3.5,
-              py: 1,
-              borderRadius: 2,
-              '&:hover': { bgcolor: '#072b47' }
-            }}
-          >
-            Apply for Health Checkup
-          </Button>
-        </Card>
-      ) : (
-        <Grid container spacing={3}>
-          {/* Left Column: List of Approved requests */}
-          <Grid item xs={12} md={4}>
-            <Card sx={{ background: '#fff', p: 3, border: '1px solid #E5E7EB', borderRadius: 3, height: '100%' }}>
-              <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 2 }}>
-                Approved Checkup Requests
+      <Grid container spacing={3}>
+        {loadingClaims ? (
+          <Grid item xs={12}>
+            <Card sx={{ p: 4, textAlign: 'center' }}>
+              <LinearProgress sx={{ my: 2 }} />
+              <Typography variant="body2" color="text.secondary">
+                Loading your pending checkup requests...
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 3 }}>
-                Select a request below to fill completion details and upload required bills/reports.
-              </Typography>
-              
-              <Stack spacing={2}>
-                {waitingClaims.map((claim) => {
-                  const isSelected = selectedClaim && selectedClaim.id === claim.id;
-                  return (
-                    <Card
-                      key={claim.id}
-                      variant="outlined"
-                      onClick={() => setSelectedClaim(claim)}
-                      sx={{
-                        p: 2,
-                        cursor: 'pointer',
-                        borderColor: isSelected ? '#0056B3' : '#E5E7EB',
-                        bgcolor: isSelected ? 'rgba(0,86,179,0.03)' : 'inherit',
-                        borderWidth: isSelected ? '2px' : '1px',
-                        '&:hover': {
-                          borderColor: '#0056B3',
-                          bgcolor: 'rgba(0,86,179,0.01)'
-                        },
-                        transition: 'all 0.2s ease'
-                      }}
-                    >
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                        <Typography variant="body2" fontWeight={700} color="#1A252F">
-                          {claim.hospitalName}
-                        </Typography>
-                        <Chip
-                          label="Approved"
-                          size="small"
-                          sx={{
-                            height: 18,
-                            fontSize: '0.58rem',
-                            fontWeight: 700,
-                            bgcolor: '#E8F8F5',
-                            color: '#1E8449'
-                          }}
-                        />
-                      </Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                        Requested on: {new Date(claim.createdAt).toLocaleDateString()}
-                      </Typography>
-                    </Card>
-                  );
-                })}
-              </Stack>
             </Card>
           </Grid>
-
-          {/* Right Column: Upload Documents Form */}
-          <Grid item xs={12} md={8}>
-            <Card sx={{ background: '#fff', p: 3.5, border: '1px solid #E5E7EB', borderRadius: 3 }}>
-              <Box sx={{ borderBottom: '1px solid #E5E7EB', pb: 2, mb: 3 }}>
-                <Typography variant="h6" fontWeight={700} color="#0A3D62">
-                  Document Submission Form
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  Provide completion date, invoice/receipts, and diagnostic reports for the selected health checkup.
-                </Typography>
-              </Box>
-
-              <form onSubmit={handleSubmit}>
-                <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 2, fontWeight: 700 }}>
-                  1. Request Metadata (Read-Only)
-                </Typography>
-
-                <Grid container spacing={2.5} sx={{ mb: 4 }}>
-                  <Grid item xs={12} sm={6}>
-                    <TextField
-                      fullWidth
-                      size="small"
-                      label="Employee Name"
-                      value={selectedClaim ? selectedClaim.employeeName : ''}
-                      disabled
-                      InputProps={{ sx: { bgcolor: '#F8F9FA' } }}
-                    />
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <TextField
-                      fullWidth
-                      size="small"
-                      label="Employee ID"
-                      value={selectedClaim ? `#${selectedClaim.uploadedBy}` : ''}
-                      disabled
-                      InputProps={{ sx: { bgcolor: '#F8F9FA' } }}
-                    />
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <TextField
-                      fullWidth
-                      size="small"
-                      label={isSpouseEditable ? "Enter Spouse Name *" : "Spouse Name"}
-                      value={spouseName}
-                      onChange={isSpouseEditable ? (e) => setSpouseName(e.target.value) : undefined}
-                      disabled={!isSpouseEditable}
-                      required={isSpouseEditable}
-                      InputProps={{ sx: { bgcolor: !isSpouseEditable ? '#F8F9FA' : '#fff' } }}
-                    />
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <TextField
-                      fullWidth
-                      size="small"
-                      label={isHospitalEditable ? "Enter Hospital Name *" : "Hospital Name"}
-                      value={hospitalNameInput}
-                      onChange={isHospitalEditable ? (e) => setHospitalNameInput(e.target.value) : undefined}
-                      disabled={!isHospitalEditable}
-                      required={isHospitalEditable}
-                      InputProps={{ sx: { bgcolor: !isHospitalEditable ? '#F8F9FA' : '#fff' } }}
-                    />
-                  </Grid>
-                </Grid>
-
-                <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 2.5, fontWeight: 700 }}>
-                  2. Visit Details & Document Uploads
-                </Typography>
-
-                <Stack spacing={3.5}>
-                  <Box>
-                    <Typography variant="body2" sx={{ fontWeight: 600, mb: 1, color: '#2C3E50' }}>
-                      Checkup Completion Date *
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
-                      Select the actual date on which you visited the hospital and completed the checkup.
-                    </Typography>
-                    <TextField
-                      type="date"
-                      size="small"
-                      value={checkupDate}
-                      onChange={(e) => setCheckupDate(e.target.value)}
-                      required
-                      inputProps={{ max: new Date().toISOString().split('T')[0] }}
-                      sx={{ maxWidth: 300 }}
-                    />
+        ) : (
+          <>
+            {waitingClaims.length === 0 ? (
+              <Grid item xs={12}>
+                <Card sx={{ p: 5, textAlign: 'center', border: '1px solid #E5E7EB', borderRadius: 4, maxWidth: 650, mx: 'auto', mt: 4, mb: 4 }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'center', mb: 3.5 }}>
+                    <CheckCircle sx={{ fontSize: 60, color: '#17A589' }} />
                   </Box>
-
-                  <Grid container spacing={3}>
-                    {/* Bill upload file area */}
-                    <Grid item xs={12} sm={6}>
-                      <Typography variant="body2" sx={{ fontWeight: 600, mb: 1, color: '#2C3E50' }}>
-                        Medical Bill / Invoice *
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-                        Attach the official receipt/invoice issued by the hospital (PDF or Images).
-                      </Typography>
-                      
-                      <Button
-                        variant="outlined"
-                        component="label"
-                        startIcon={<CloudUpload />}
-                        sx={{
-                          borderColor: billFile ? '#17A589' : '#0A3D62',
-                          color: billFile ? '#17A589' : '#0A3D62',
-                          '&:hover': {
-                            borderColor: billFile ? '#138D75' : '#072b47',
-                            bgcolor: 'rgba(10, 61, 98, 0.04)'
-                          },
-                          textTransform: 'none',
-                          fontWeight: 600
-                        }}
-                      >
-                        Choose Medical Bill
-                        <input
-                          type="file"
-                          hidden
-                          accept=".pdf,.png,.jpg,.jpeg"
-                          onChange={(e) => setBillFile(e.target.files[0])}
-                          required
-                        />
-                      </Button>
-                      
-                      {billFile && (
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
-                          <FilePresent sx={{ fontSize: 18, color: '#17A589' }} />
-                          <Typography variant="caption" color="success.main" fontWeight={600} sx={{ wordBreak: 'break-all' }}>
-                            {billFile.name}
-                          </Typography>
-                        </Box>
-                      )}
-                    </Grid>
-
-                    {/* Summary report file area */}
-                    <Grid item xs={12} sm={6}>
-                      <Typography variant="body2" sx={{ fontWeight: 600, mb: 1, color: '#2C3E50' }}>
-                        Health Summary Report *
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-                        Attach the executive diagnostic summary/report from the checkup (PDF or Images).
-                      </Typography>
-                      
-                      <Button
-                        variant="outlined"
-                        component="label"
-                        startIcon={<CloudUpload />}
-                        sx={{
-                          borderColor: summaryFile ? '#17A589' : '#0A3D62',
-                          color: summaryFile ? '#17A589' : '#0A3D62',
-                          '&:hover': {
-                            borderColor: summaryFile ? '#138D75' : '#072b47',
-                            bgcolor: 'rgba(10, 61, 98, 0.04)'
-                          },
-                          textTransform: 'none',
-                          fontWeight: 600
-                        }}
-                      >
-                        Choose Summary Report
-                        <input
-                          type="file"
-                          hidden
-                          accept=".pdf,.png,.jpg,.jpeg"
-                          onChange={(e) => setSummaryFile(e.target.files[0])}
-                          required
-                        />
-                      </Button>
-                      
-                      {summaryFile && (
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
-                          <FilePresent sx={{ fontSize: 18, color: '#17A589' }} />
-                          <Typography variant="caption" color="success.main" fontWeight={600} sx={{ wordBreak: 'break-all' }}>
-                            {summaryFile.name}
-                          </Typography>
-                        </Box>
-                      )}
-                    </Grid>
-                  </Grid>
-                </Stack>
-
-                <Box sx={{ mt: 5, borderTop: '1px solid #E5E7EB', pt: 3.5, display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
+                  <Typography variant="h6" fontWeight={700} color="#0A3D62" sx={{ mb: 1 }}>
+                    All Caught Up!
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 4, px: 2 }}>
+                    You do not have any approved Executive Health Checkup requests waiting for document uploads. 
+                    Reimbursement files can only be uploaded once HR approves your initial application.
+                  </Typography>
                   <Button
-                    variant="outlined"
-                    onClick={() => navigate('/dashboard')}
-                    disabled={uploading}
-                    sx={{ textTransform: 'none', fontWeight: 600 }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
                     variant="contained"
-                    disabled={uploading || !checkupDate || !billFile || !summaryFile}
+                    onClick={() => navigate('/checkup-request')}
                     sx={{
                       bgcolor: '#0A3D62',
-                      '&:hover': { bgcolor: '#072b47' },
-                      textTransform: 'none',
                       fontWeight: 600,
-                      px: 4
+                      px: 3.5,
+                      py: 1,
+                      borderRadius: 2,
+                      '&:hover': { bgcolor: '#072b47' }
                     }}
                   >
-                    {uploading ? 'Uploading Documents...' : 'Submit to HR Verification'}
+                    Apply for Health Checkup
                   </Button>
-                </Box>
-              </form>
-            </Card>
-          </Grid>
-        </Grid>
-      )}
+                </Card>
+              </Grid>
+            ) : (
+              <>
+                {/* Left Column: List of Approved requests */}
+                <Grid item xs={12} md={4}>
+                  <Card sx={{ background: '#fff', p: 3, border: '1px solid #E5E7EB', borderRadius: 3, height: '100%' }}>
+                    <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 2 }}>
+                      Approved Checkup Requests
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 3 }}>
+                      Select a request below to fill completion details and upload required bills/reports.
+                    </Typography>
+                    
+                    <Stack spacing={2}>
+                      {waitingClaims.map((claim) => {
+                        const isSelected = selectedClaim && selectedClaim.id === claim.id;
+                        return (
+                          <Card
+                            key={claim.id}
+                            variant="outlined"
+                            onClick={() => setSelectedClaim(claim)}
+                            sx={{
+                              p: 2,
+                              cursor: 'pointer',
+                              borderColor: isSelected ? '#0056B3' : '#E5E7EB',
+                              bgcolor: isSelected ? 'rgba(0,86,179,0.03)' : 'inherit',
+                              borderWidth: isSelected ? '2px' : '1px',
+                              '&:hover': {
+                                borderColor: '#0056B3',
+                                bgcolor: 'rgba(0,86,179,0.01)'
+                              },
+                              transition: 'all 0.2s ease'
+                            }}
+                          >
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                              <Typography variant="body2" fontWeight={700} color="#1A252F">
+                                {claim.hospitalName}
+                              </Typography>
+                              <Chip
+                                label="Approved"
+                                size="small"
+                                sx={{
+                                  height: 18,
+                                  fontSize: '0.58rem',
+                                  fontWeight: 700,
+                                  bgcolor: '#E8F8F5',
+                                  color: '#1E8449'
+                                }}
+                              />
+                            </Box>
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                              Requested on: {new Date(claim.createdAt).toLocaleDateString()}
+                            </Typography>
+                          </Card>
+                        );
+                      })}
+                    </Stack>
+                  </Card>
+                </Grid>
+
+                {/* Right Column: Upload Documents Form */}
+                <Grid item xs={12} md={8}>
+                  <Card sx={{ background: '#fff', p: 3.5, border: '1px solid #E5E7EB', borderRadius: 3 }}>
+                    <Box sx={{ borderBottom: '1px solid #E5E7EB', pb: 2, mb: 3 }}>
+                      <Typography variant="h6" fontWeight={700} color="#0A3D62">
+                        Document Submission Form
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                        Provide completion date, invoice/receipts, and diagnostic reports for the selected health checkup.
+                      </Typography>
+                    </Box>
+
+                    <form onSubmit={handleSubmit}>
+                      <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 2, fontWeight: 700 }}>
+                        1. Request Metadata (Read-Only)
+                      </Typography>
+
+                      <Grid container spacing={2.5} sx={{ mb: 4 }}>
+                        <Grid item xs={12} sm={6}>
+                          <TextField
+                            fullWidth
+                            size="small"
+                            label="Employee Name"
+                            value={selectedClaim ? selectedClaim.employeeName : ''}
+                            disabled
+                            InputProps={{ sx: { bgcolor: '#F8F9FA' } }}
+                          />
+                        </Grid>
+                        <Grid item xs={12} sm={6}>
+                          <TextField
+                            fullWidth
+                            size="small"
+                            label="Employee ID"
+                            value={selectedClaim ? `#${selectedClaim.uploadedBy}` : ''}
+                            disabled
+                            InputProps={{ sx: { bgcolor: '#F8F9FA' } }}
+                          />
+                        </Grid>
+                        <Grid item xs={12} sm={6}>
+                          <TextField
+                            fullWidth
+                            size="small"
+                            label={isSpouseEditable ? "Enter Spouse Name *" : "Spouse Name"}
+                            value={spouseName}
+                            onChange={isSpouseEditable ? (e) => setSpouseName(e.target.value) : undefined}
+                            disabled={!isSpouseEditable}
+                            required={isSpouseEditable}
+                            InputProps={{ sx: { bgcolor: !isSpouseEditable ? '#F8F9FA' : '#fff' } }}
+                          />
+                        </Grid>
+                        <Grid item xs={12} sm={6}>
+                          <TextField
+                            fullWidth
+                            size="small"
+                            label={isHospitalEditable ? "Enter Hospital Name *" : "Hospital Name"}
+                            value={hospitalNameInput}
+                            onChange={isHospitalEditable ? (e) => setHospitalNameInput(e.target.value) : undefined}
+                            disabled={!isHospitalEditable}
+                            required={isHospitalEditable}
+                            InputProps={{ sx: { bgcolor: !isHospitalEditable ? '#F8F9FA' : '#fff' } }}
+                          />
+                        </Grid>
+                      </Grid>
+
+                      <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 2.5, fontWeight: 700 }}>
+                        2. Visit Details & Document Uploads
+                      </Typography>
+
+                      <Stack spacing={3.5}>
+                        <Box>
+                          <Typography variant="body2" sx={{ fontWeight: 600, mb: 1, color: '#2C3E50' }}>
+                            Checkup Completion Date *
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+                            Select the actual date on which you visited the hospital and completed the checkup.
+                          </Typography>
+                          <TextField
+                            type="date"
+                            size="small"
+                            value={checkupDate}
+                            onChange={(e) => setCheckupDate(e.target.value)}
+                            required
+                            inputProps={{ max: new Date().toISOString().split('T')[0] }}
+                            sx={{ maxWidth: 300 }}
+                          />
+                        </Box>
+
+                        <Grid container spacing={3}>
+                          {/* Bill upload file area */}
+                          <Grid item xs={12} sm={6}>
+                            <Typography variant="body2" sx={{ fontWeight: 600, mb: 1, color: '#2C3E50' }}>
+                              Medical Bill / Invoice *
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+                              Attach the official receipt/invoice issued by the hospital (PDF or Images).
+                            </Typography>
+                            
+                            <Button
+                              variant="outlined"
+                              component="label"
+                              startIcon={<CloudUpload />}
+                              sx={{
+                                borderColor: billFile ? '#17A589' : '#0A3D62',
+                                color: billFile ? '#17A589' : '#0A3D62',
+                                '&:hover': {
+                                  borderColor: billFile ? '#138D75' : '#072b47',
+                                  bgcolor: 'rgba(10, 61, 98, 0.04)'
+                                },
+                                textTransform: 'none',
+                                fontWeight: 600
+                              }}
+                            >
+                              Choose Medical Bill
+                              <input
+                                type="file"
+                                hidden
+                                accept=".pdf,.png,.jpg,.jpeg"
+                                onChange={(e) => setBillFile(e.target.files[0])}
+                                required
+                              />
+                            </Button>
+                            
+                            {billFile && (
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
+                                <FilePresent sx={{ fontSize: 18, color: '#17A589' }} />
+                                <Typography variant="caption" color="success.main" fontWeight={600} sx={{ wordBreak: 'break-all' }}>
+                                  {billFile.name}
+                                </Typography>
+                              </Box>
+                            )}
+                          </Grid>
+
+                          {/* Summary report file area */}
+                          <Grid item xs={12} sm={6}>
+                            <Typography variant="body2" sx={{ fontWeight: 600, mb: 1, color: '#2C3E50' }}>
+                              Health Summary Report *
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+                              Attach the executive diagnostic summary/report from the checkup (PDF or Images).
+                            </Typography>
+                            
+                            <Button
+                              variant="outlined"
+                              component="label"
+                              startIcon={<CloudUpload />}
+                              sx={{
+                                borderColor: summaryFile ? '#17A589' : '#0A3D62',
+                                color: summaryFile ? '#17A589' : '#0A3D62',
+                                '&:hover': {
+                                  borderColor: summaryFile ? '#138D75' : '#072b47',
+                                  bgcolor: 'rgba(10, 61, 98, 0.04)'
+                                },
+                                textTransform: 'none',
+                                fontWeight: 600
+                              }}
+                            >
+                              Choose Summary Report
+                              <input
+                                type="file"
+                                hidden
+                                accept=".pdf,.png,.jpg,.jpeg"
+                                onChange={(e) => setSummaryFile(e.target.files[0])}
+                                required
+                              />
+                            </Button>
+                            
+                            {summaryFile && (
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
+                                <FilePresent sx={{ fontSize: 18, color: '#17A589' }} />
+                                <Typography variant="caption" color="success.main" fontWeight={600} sx={{ wordBreak: 'break-all' }}>
+                                  {summaryFile.name}
+                                </Typography>
+                              </Box>
+                            )}
+                          </Grid>
+                        </Grid>
+                      </Stack>
+
+                      <Box sx={{ mt: 5, borderTop: '1px solid #E5E7EB', pt: 3.5, display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
+                        <Button
+                          variant="outlined"
+                          onClick={() => navigate('/dashboard')}
+                          disabled={uploading}
+                          sx={{ textTransform: 'none', fontWeight: 600 }}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="submit"
+                          disabled={uploading || !checkupDate || !billFile || !summaryFile}
+                          variant="contained"
+                          sx={{
+                            bgcolor: '#0A3D62',
+                            '&:hover': { bgcolor: '#072b47' },
+                            textTransform: 'none',
+                            fontWeight: 600,
+                            px: 4
+                          }}
+                        >
+                          {uploading ? 'Uploading Documents...' : 'Submit to HR Verification'}
+                        </Button>
+                      </Box>
+                    </form>
+                  </Card>
+                </Grid>
+              </>
+            )}
+
+            {/* Health Checkup Submission History Table */}
+            <Grid item xs={12}>
+              <Card sx={{ background: '#fff', p: 3, border: '1px solid #E5E7EB', borderRadius: 3 }}>
+                <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 2.5 }}>
+                  Health Checkup Submission History
+                </Typography>
+
+                <TableContainer component={Paper} elevation={0} sx={{ border: '1px solid #E5E7EB', borderRadius: 3 }}>
+                  <Table size="small">
+                    <TableHead sx={{ bgcolor: '#F9FAFB' }}>
+                      <TableRow>
+                        <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Request Date</TableCell>
+                        <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Hospital Name</TableCell>
+                        <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Checkup Date</TableCell>
+                        <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Category</TableCell>
+                        <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Amount</TableCell>
+                        <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Status</TableCell>
+                        <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Action</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {ehcHistory.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                            <Typography color="text.secondary">No health checkup claims submitted yet.</Typography>
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        ehcHistory.map((claim) => (
+                          <TableRow key={claim.id} hover>
+                            <TableCell sx={{ fontSize: '0.82rem' }}>
+                              {new Date(claim.createdAt).toLocaleDateString()}
+                            </TableCell>
+                            <TableCell sx={{ fontSize: '0.82rem', fontWeight: 500 }}>
+                              {claim.hospitalName}
+                            </TableCell>
+                            <TableCell sx={{ fontSize: '0.82rem' }}>
+                              {claim.checkupDate ? new Date(claim.checkupDate).toLocaleDateString() : 'N/A'}
+                            </TableCell>
+                            <TableCell>
+                              <Chip label={claim.claimType} size="small" sx={{ fontSize: '0.62rem', fontWeight: 600, height: 20 }} />
+                            </TableCell>
+                            <TableCell sx={{ fontWeight: 700 }}>
+                              {claim.claimAmount > 0 ? formatCurrency(claim.claimAmount) : 'N/A'}
+                            </TableCell>
+                            <TableCell>
+                              <Chip
+                                label={
+                                  claim.status === 'PENDING'
+                                    ? 'Awaiting HR Approval'
+                                    : claim.status === 'WAITING_DOCUMENT_UPLOAD'
+                                    ? 'Pending Upload'
+                                    : claim.status === 'DOCUMENTS_SUBMITTED'
+                                    ? 'Submitted – Awaiting HR Verification'
+                                    : claim.status
+                                }
+                                size="small"
+                                sx={{
+                                  height: 20,
+                                  fontSize: '0.65rem',
+                                  fontWeight: 700,
+                                  background:
+                                    claim.status === 'APPROVED' || claim.status === 'DOCUMENTS_SUBMITTED'
+                                      ? '#E8F8F5'
+                                      : claim.status === 'PENDING'
+                                      ? '#FEF9E7'
+                                      : claim.status === 'WAITING_DOCUMENT_UPLOAD'
+                                      ? '#EBF5FB'
+                                      : '#FADBD8',
+                                  color:
+                                    claim.status === 'APPROVED' || claim.status === 'DOCUMENTS_SUBMITTED'
+                                      ? '#1E8449'
+                                      : claim.status === 'PENDING'
+                                      ? '#B7770D'
+                                      : claim.status === 'WAITING_DOCUMENT_UPLOAD'
+                                      ? '#2980B9'
+                                      : '#C0392B',
+                                }}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Stack direction="row" spacing={1}>
+                                {claim.filepath ? (
+                                  <Button
+                                    variant="outlined"
+                                    size="small"
+                                    startIcon={<Visibility sx={{ fontSize: '12px !important' }} />}
+                                    onClick={() => handleViewAttachedFile(claim.filepath)}
+                                    sx={{
+                                      fontSize: '0.68rem',
+                                      py: 0.2,
+                                      px: 0.8,
+                                      borderColor: '#0A3D62',
+                                      color: '#0A3D62',
+                                      textTransform: 'none',
+                                      '&:hover': {
+                                        borderColor: '#072b47',
+                                        bgcolor: 'rgba(10, 61, 98, 0.04)',
+                                      }
+                                    }}
+                                  >
+                                    View Bill
+                                  </Button>
+                                ) : null}
+                                {claim.summaryReportPath ? (
+                                  <Button
+                                    variant="outlined"
+                                    size="small"
+                                    startIcon={<Visibility sx={{ fontSize: '12px !important' }} />}
+                                    onClick={() => handleViewAttachedFile(claim.summaryReportPath)}
+                                    sx={{
+                                      fontSize: '0.68rem',
+                                      py: 0.2,
+                                      px: 0.8,
+                                      borderColor: '#17A589',
+                                      color: '#17A589',
+                                      textTransform: 'none',
+                                      '&:hover': {
+                                        borderColor: '#138D75',
+                                        bgcolor: 'rgba(23, 165, 137, 0.04)',
+                                      }
+                                    }}
+                                  >
+                                    View Report
+                                  </Button>
+                                ) : null}
+                                {!claim.filepath && !claim.summaryReportPath ? (
+                                  <Typography variant="caption" color="text.secondary">N/A</Typography>
+                                ) : null}
+                              </Stack>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              </Card>
+            </Grid>
+          </>
+        )}
+      </Grid>
 
       {/* Snackbar Alert popup */}
       <Snackbar open={toastOpen} autoHideDuration={5000} onClose={() => setToastOpen(false)}>
