@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ClaimDetailsDialog } from '../components/ClaimTimeline';
 import {
   Grid,
   Card,
@@ -57,6 +58,7 @@ import {
   Close,
   History,
   FactCheck,
+  HourglassEmpty,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../layouts/DashboardLayout';
@@ -74,6 +76,8 @@ export const EmployeeDashboard = () => {
   const [profile, setProfile] = useState(null);
   const [claims, setClaims] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [trackClaim, setTrackClaim] = useState(null);
+  const [trackOpen, setTrackOpen] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -300,6 +304,7 @@ export const EmployeeDashboard = () => {
                       <TableCell sx={{ fontWeight: 700, color: '#566573' }}>File / Claim</TableCell>
                       <TableCell sx={{ fontWeight: 700, color: '#566573' }}>Amount</TableCell>
                       <TableCell sx={{ fontWeight: 700, color: '#566573' }}>Status</TableCell>
+                      <TableCell align="center" sx={{ fontWeight: 700, color: '#566573' }}>Action</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -325,6 +330,23 @@ export const EmployeeDashboard = () => {
                             }}
                           />
                         </TableCell>
+                        <TableCell align="center">
+                          <Button
+                            variant="outlined"
+                            size="small"
+                            onClick={() => { setTrackClaim(claim); setTrackOpen(true); }}
+                            sx={{
+                              fontSize: '0.68rem',
+                              py: 0.2,
+                              px: 0.8,
+                              borderColor: '#0A3D62',
+                              color: '#0A3D62',
+                              textTransform: 'none',
+                            }}
+                          >
+                            Track
+                          </Button>
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -334,6 +356,11 @@ export const EmployeeDashboard = () => {
           </Card>
         </Grid>
       </Grid>
+      <ClaimDetailsDialog
+        open={trackOpen}
+        onClose={() => setTrackOpen(false)}
+        claim={trackClaim}
+      />
     </DashboardLayout>
   );
 };
@@ -344,6 +371,11 @@ export const EmployeeDashboard = () => {
 export const HrDashboard = () => {
   const [employees, setEmployees] = useState([]);
   const [stats, setStats] = useState(null);
+  const [ehcStats, setEhcStats] = useState({
+    waitingUpload: 0,
+    docsSubmitted: 0,
+    forwardedFinance: 0
+  });
   const [search, setSearch] = useState('');
   const [selectedSbu, setSelectedSbu] = useState('');
   const [loading, setLoading] = useState(true);
@@ -355,7 +387,7 @@ export const HrDashboard = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        let empRes, statsRes;
+        let empRes, statsRes, claimsRes;
         try {
           empRes = await apiClient.get('/api/employees');
           statsRes = await apiClient.get('/api/employees/stats');
@@ -374,6 +406,20 @@ export const HrDashboard = () => {
             disabledCount: 0,
           });
         }
+
+        try {
+          claimsRes = await apiClient.get('/api/files/all');
+          const ehcClaims = (claimsRes.data || []).filter(claim => claim.claimType === 'Health Checkup' || claim.claim_type === 'Health Checkup');
+          const waitingUpload = ehcClaims.filter(claim => claim.rawStatus === 'WAITING_DOCUMENT_UPLOAD' || claim.status === 'WAITING_DOCUMENT_UPLOAD').length;
+          const docsSubmitted = ehcClaims.filter(claim => claim.rawStatus === 'DOCUMENTS_SUBMITTED' || claim.status === 'DOCUMENTS_SUBMITTED').length;
+          const forwardedFinance = ehcClaims.filter(claim => 
+            ['FINANCE_REVIEW_PENDING', 'FINANCE_APPROVED', 'REIMBURSED', 'FINANCE_REJECTED'].includes(claim.rawStatus || claim.status) || 
+            claim.hrRecommendation === 1
+          ).length;
+          setEhcStats({ waitingUpload, docsSubmitted, forwardedFinance });
+        } catch (claimsErr) {
+          console.error('Error loading claims stats:', claimsErr);
+        }
       } catch (err) {
         console.error(err);
       } finally {
@@ -389,11 +435,9 @@ export const HrDashboard = () => {
   };
 
   const handleApproveProfile = () => {
-    // Approve profile changes logic
     setReviewOpen(false);
   };
 
-  // Filter employees
   const filteredEmployees = employees.filter(e => {
     const matchSearch = e.name.toLowerCase().includes(search.toLowerCase()) ||
                         e.empNo.includes(search) ||
@@ -415,34 +459,34 @@ export const HrDashboard = () => {
       <Grid container spacing={3}>
         {/* Statistics Panels */}
         <Grid item xs={12} sm={4}>
-          <Card sx={{ background: '#fff', borderLeft: '5px solid #0A3D62' }}>
+          <Card sx={{ background: '#fff', borderLeft: '5px solid #B7770D' }}>
             <CardContent sx={{ p: 3, display: 'flex', alignItems: 'center', gap: 2 }}>
-              <Avatar sx={{ bgcolor: '#EAF2F8', color: '#0A3D62', width: 50, height: 50 }}><People /></Avatar>
+              <Avatar sx={{ bgcolor: '#FEF9E7', color: '#B7770D', width: 50, height: 50 }}><HourglassEmpty /></Avatar>
               <Box>
-                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase' }}>Total Registered Employees</Typography>
-                <Typography variant="h5" sx={{ fontWeight: 800, color: '#0A3D62', mt: 0.5 }}>{stats?.totalEmployees || 0}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase' }}>Waiting for Upload</Typography>
+                <Typography variant="h5" sx={{ fontWeight: 800, color: '#B7770D', mt: 0.5 }}>{ehcStats.waitingUpload}</Typography>
               </Box>
             </CardContent>
           </Card>
         </Grid>
         <Grid item xs={12} sm={4}>
-          <Card sx={{ background: '#fff', borderLeft: '5px solid #17A589' }}>
+          <Card sx={{ background: '#fff', borderLeft: '5px solid #2980B9' }}>
             <CardContent sx={{ p: 3, display: 'flex', alignItems: 'center', gap: 2 }}>
-              <Avatar sx={{ bgcolor: '#E8F8F5', color: '#17A589', width: 50, height: 50 }}><TrendingUp /></Avatar>
+              <Avatar sx={{ bgcolor: '#EBF5FB', color: '#2980B9', width: 50, height: 50 }}><FilePresent /></Avatar>
               <Box>
-                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase' }}>Avg. Profile Score</Typography>
-                <Typography variant="h5" sx={{ fontWeight: 800, color: '#17A589', mt: 0.5 }}>82%</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase' }}>Documents Submitted</Typography>
+                <Typography variant="h5" sx={{ fontWeight: 800, color: '#2980B9', mt: 0.5 }}>{ehcStats.docsSubmitted}</Typography>
               </Box>
             </CardContent>
           </Card>
         </Grid>
         <Grid item xs={12} sm={4}>
-          <Card sx={{ background: '#fff', borderLeft: '5px solid #C0392B' }}>
+          <Card sx={{ background: '#fff', borderLeft: '5px solid #1E8449' }}>
             <CardContent sx={{ p: 3, display: 'flex', alignItems: 'center', gap: 2 }}>
-              <Avatar sx={{ bgcolor: '#FDEDEC', color: '#C0392B', width: 50, height: 50 }}><Warning /></Avatar>
+              <Avatar sx={{ bgcolor: '#E8F8F5', color: '#1E8449', width: 50, height: 50 }}><TrendingUp /></Avatar>
               <Box>
-                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase' }}>Disability Cases</Typography>
-                <Typography variant="h5" sx={{ fontWeight: 800, color: '#C0392B', mt: 0.5 }}>{stats?.disabledCount || 0}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase' }}>Forwarded to Finance</Typography>
+                <Typography variant="h5" sx={{ fontWeight: 800, color: '#1E8449', mt: 0.5 }}>{ehcStats.forwardedFinance}</Typography>
               </Box>
             </CardContent>
           </Card>

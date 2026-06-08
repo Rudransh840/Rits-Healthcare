@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import cityService from '../services/cityService';
 import hospitalService from '../services/hospitalService';
+import { ClaimDetailsDialog } from '../components/ClaimTimeline';
 import {
   Grid,
   Card,
@@ -71,15 +72,24 @@ const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currenc
 // ── 1. EXECUTIVE HEALTH CHECKUP REQUEST PAGE ─────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const CheckupRequestPage = () => {
-  const name = authService.getName() || 'Rahul Verma';
-  const empNo = authService.getEmpNo() || '100234';
-  const sbu = authService.getSbu() || 'OPS';
+  const [empDetails, setEmpDetails] = useState({
+    name: authService.getName() || 'Rahul Verma',
+    empNo: authService.getEmpNo() || '100234',
+    designation: 'Senior Systems Engineer',
+    sbu: authService.getSbu() || 'OPS',
+    phoneNo: '',
+  });
 
-  const [division, setDivision] = useState('IT & Software');
-  const [mobile, setMobile] = useState('+91 98765 43210');
-  const [state, setState] = useState('Haryana');
-  const [city, setCity] = useState('Gurugram');
-  const [hospital, setHospital] = useState('Fortis Hospital, Sector 44');
+  const empNo = empDetails.empNo;
+  const name = empDetails.name;
+  const sbu = empDetails.sbu;
+
+  const [mobile, setMobile] = useState('');
+  const [state, setState] = useState('');
+  const [city, setCity] = useState('');
+  const [hospitalName, setHospitalName] = useState('');
+  const [selectedHospitalId, setSelectedHospitalId] = useState('');
+  const [hospitalsList, setHospitalsList] = useState([]);
   const [disclaimer, setDisclaimer] = useState(false);
 
   // Dependants list in form loaded from backend
@@ -105,8 +115,48 @@ export const CheckupRequestPage = () => {
         setDependants([]);
       }
     };
-    fetchMe();
+    if (empNo) {
+      fetchMe();
+    }
   }, [empNo]);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        // 1. Fetch Profile Details
+        const meRes = await apiClient.get('/api/auth/me');
+        let currentMobile = '';
+        if (meRes.data && meRes.data.employeeDetails) {
+          const det = meRes.data.employeeDetails;
+          setEmpDetails({
+            name: det.name || '',
+            empNo: det.empNo || '',
+            designation: det.designation || '',
+            sbu: det.sbu || det.department || '',
+            phoneNo: det.phoneNo || '',
+          });
+          currentMobile = det.phoneNo || '';
+          setMobile(currentMobile);
+        }
+
+        // 2. Fetch Hospitals List
+        const hospRes = await apiClient.get('/api/hospitals');
+        if (hospRes.data && Array.isArray(hospRes.data)) {
+          setHospitalsList(hospRes.data);
+          if (hospRes.data.length > 0) {
+            const firstHosp = hospRes.data[0];
+            setSelectedHospitalId(firstHosp.id);
+            setHospitalName(firstHosp.hospital_name);
+            setState(firstHosp.stateName || '');
+            setCity(firstHosp.cityName || '');
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching data for EHC Form:', err);
+      }
+    };
+    fetchData();
+  }, []);
 
   const [toastOpen, setToastOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -116,13 +166,34 @@ export const CheckupRequestPage = () => {
     setDependants(dependants.map((dep, i) => i === idx ? { ...dep, selected: !dep.selected } : dep));
   };
 
+  const handleHospitalChange = (e) => {
+    const id = e.target.value;
+    setSelectedHospitalId(id);
+    const selectedHosp = hospitalsList.find(h => h.id === id);
+    if (selectedHosp) {
+      setHospitalName(selectedHosp.hospital_name);
+      setState(selectedHosp.stateName || '');
+      setCity(selectedHosp.cityName || '');
+    }
+  };
+
   const handleReset = () => {
-    setDivision('IT & Software');
-    setMobile('+91 98765 43210');
-    setState('Haryana');
-    setCity('Gurugram');
-    setHospital('Fortis Hospital, Sector 44');
+    setMobile(empDetails.phoneNo || '');
     setDisclaimer(false);
+    
+    if (hospitalsList.length > 0) {
+      const defaultHosp = hospitalsList[0];
+      setSelectedHospitalId(defaultHosp.id);
+      setHospitalName(defaultHosp.hospital_name);
+      setState(defaultHosp.stateName || '');
+      setCity(defaultHosp.cityName || '');
+    } else {
+      setSelectedHospitalId('');
+      setHospitalName('');
+      setState('');
+      setCity('');
+    }
+
     if (dependants && dependants.length > 0) {
       setDependants(dependants.map(d => ({ ...d, selected: false })));
     }
@@ -134,7 +205,8 @@ export const CheckupRequestPage = () => {
     try {
       const selectedDependants = dependants.filter(d => d.selected).map(d => d.name);
       const res = await apiClient.post('/api/files/ehc-request', {
-        hospital,
+        hospital: hospitalName,
+        hospitalId: selectedHospitalId,
         dependants: selectedDependants
       });
       setToastSeverity('success');
@@ -172,51 +244,40 @@ export const CheckupRequestPage = () => {
                 <TextField label="Employee Name" value={name} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
               </Grid>
               <Grid item xs={12} sm={3}>
-                <TextField label="Designation" value="Senior Systems Engineer" fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
+                <TextField label="Designation" value={empDetails.designation} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
               </Grid>
               <Grid item xs={12} sm={3}>
-                <TextField label="SBU Unit" value={sbu} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
-              </Grid>
-            </Grid>
-
-            <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 1.5, fontWeight: 700, borderBottom: '1px solid #BDC3C7', pb: 0.5 }}>
-              Application Metadata Details
-            </Typography>
-
-            <Grid container spacing={2} sx={{ mb: 3 }}>
-              <Grid item xs={12} sm={6}>
-                <TextField label="Current Division/Project Location" value={division} onChange={(e) => setDivision(e.target.value)} fullWidth size="small" required />
+                <TextField label="Current Division" value={sbu} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
               </Grid>
               <Grid item xs={12} sm={6}>
                 <TextField label="Contact Mobile Number" value={mobile} onChange={(e) => setMobile(e.target.value)} fullWidth size="small" required />
               </Grid>
+            </Grid>
+
+            <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 1.5, fontWeight: 700, borderBottom: '1px solid #BDC3C7', pb: 0.5 }}>
+              Hospital Information
+            </Typography>
+
+            <Grid container spacing={2} sx={{ mb: 3 }}>
               <Grid item xs={12} sm={4}>
-                <FormControl fullWidth size="small" required>
-                  <InputLabel>State</InputLabel>
-                  <Select value={state} label="State" onChange={(e) => setState(e.target.value)}>
-                    <MenuItem value="Haryana">Haryana</MenuItem>
-                    <MenuItem value="Delhi">Delhi</MenuItem>
-                    <MenuItem value="Maharashtra">Maharashtra</MenuItem>
-                  </Select>
-                </FormControl>
+                <TextField label="State" value={state} onChange={(e) => setState(e.target.value)} fullWidth size="small" required />
               </Grid>
               <Grid item xs={12} sm={4}>
-                <FormControl fullWidth size="small" required>
-                  <InputLabel>City</InputLabel>
-                  <Select value={city} label="City" onChange={(e) => setCity(e.target.value)}>
-                    <MenuItem value="Gurugram">Gurugram</MenuItem>
-                    <MenuItem value="New Delhi">New Delhi</MenuItem>
-                    <MenuItem value="Mumbai">Mumbai</MenuItem>
-                  </Select>
-                </FormControl>
+                <TextField label="City" value={city} onChange={(e) => setCity(e.target.value)} fullWidth size="small" required />
               </Grid>
               <Grid item xs={12} sm={4}>
                 <FormControl fullWidth size="small" required>
                   <InputLabel>Empanelled Hospital Selector</InputLabel>
-                  <Select value={hospital} label="Empanelled Hospital Selector" onChange={(e) => setHospital(e.target.value)}>
-                    <MenuItem value="Fortis Hospital, Sector 44">Fortis Hospital, Sector 44</MenuItem>
-                    <MenuItem value="Max Healthcare, Gurugram">Max Healthcare, Gurugram</MenuItem>
-                    <MenuItem value="Medanta Medicity, Sector 38">Medanta Medicity, Sector 38</MenuItem>
+                  <Select 
+                    value={selectedHospitalId} 
+                    label="Empanelled Hospital Selector" 
+                    onChange={handleHospitalChange}
+                  >
+                    {hospitalsList.map((h) => (
+                      <MenuItem key={h.id} value={h.id}>
+                        {h.hospital_name}
+                      </MenuItem>
+                    ))}
                   </Select>
                 </FormControl>
               </Grid>
@@ -2701,6 +2762,8 @@ export const UploadCheckupDocsPage = () => {
   const [waitingClaims, setWaitingClaims] = useState([]);
   const [selectedClaim, setSelectedClaim] = useState(null);
   const [ehcHistory, setEhcHistory] = useState([]);
+  const [trackClaim, setTrackClaim] = useState(null);
+  const [trackOpen, setTrackOpen] = useState(false);
   
   // Form States
   const [checkupDate, setCheckupDate] = useState('');
@@ -3327,9 +3390,25 @@ export const UploadCheckupDocsPage = () => {
                                     View Report
                                   </Button>
                                 ) : null}
-                                {!claim.filepath && !claim.summaryReportPath ? (
-                                  <Typography variant="caption" color="text.secondary">N/A</Typography>
-                                ) : null}
+                                <Button
+                                  variant="outlined"
+                                  size="small"
+                                  onClick={() => { setTrackClaim(claim); setTrackOpen(true); }}
+                                  sx={{
+                                    fontSize: '0.68rem',
+                                    py: 0.2,
+                                    px: 0.8,
+                                    borderColor: '#0A3D62',
+                                    color: '#0A3D62',
+                                    textTransform: 'none',
+                                    '&:hover': {
+                                      borderColor: '#072b47',
+                                      bgcolor: 'rgba(10, 61, 98, 0.04)',
+                                    }
+                                  }}
+                                >
+                                  Track
+                                </Button>
                               </Stack>
                             </TableCell>
                           </TableRow>
@@ -3350,6 +3429,12 @@ export const UploadCheckupDocsPage = () => {
           {toastMsg}
         </Alert>
       </Snackbar>
+
+      <ClaimDetailsDialog
+        open={trackOpen}
+        onClose={() => setTrackOpen(false)}
+        claim={trackClaim}
+      />
     </DashboardLayout>
   );
 };

@@ -6,12 +6,11 @@ const router = express.Router();
 
 // Apply admin protection globally to all hospital routes
 router.use(verifyToken);
-router.use(authorizeRoles('ADMIN'));
 
 /**
  * @route   GET /api/hospitals
  * @desc    Fetch all hospitals with mapped city names
- * @access  Private (ADMIN)
+ * @access  Private (ALL ROLES)
  */
 router.get('/', async (req, res) => {
   try {
@@ -42,6 +41,9 @@ router.get('/', async (req, res) => {
     res.status(500).json({ message: 'Server error retrieving hospitals list' });
   }
 });
+
+// Protect all remaining routes with ADMIN role check
+router.use(authorizeRoles('ADMIN'));
 
 /**
  * @route   POST /api/hospitals

@@ -1,3 +1,4 @@
+const { sendEmail } = require('../utils/emailService');
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
@@ -61,7 +62,12 @@ const mapClaim = (row, userRole) => {
     remarks: row.remarks || '',
     sbu: row.sbu || 'N/A',
     createdAt: row.createdAt,
-    uploadDate: row.uploadDate || row.createdAt
+    uploadDate: row.uploadDate || row.createdAt,
+    employeeAcknowledgement: row.employeeAcknowledgement || 0,
+    hrRecommendation: row.hrRecommendation || 0,
+    hrRecommendationLetter: row.hrRecommendationLetter || '',
+    hrRecommendedAmount: row.hrRecommendedAmount ? parseFloat(row.hrRecommendedAmount) : null,
+    hrRemarks: row.hrRemarks || ''
   };
 };
 
@@ -140,7 +146,7 @@ router.post('/upload', verifyToken, upload.single('file'), async (req, res) => {
  */
 router.post('/ehc-request', verifyToken, async (req, res) => {
   try {
-    const { hospital } = req.body;
+    const { hospital, hospitalId } = req.body;
 
     // Fetch uploader's MySQL employee record
     const [employees] = await db.promise().query(
@@ -154,15 +160,26 @@ router.post('/ehc-request', verifyToken, async (req, res) => {
 
     const employee = employees[0];
 
-    // Find hospital_id from hospital name if possible
-    let hospitalId = null;
-    if (hospital) {
+    // Determine hospital_id and hospital_name dynamically
+    let finalHospitalId = hospitalId || null;
+    let finalHospitalName = hospital || '';
+
+    if (finalHospitalId) {
       const [hospRows] = await db.promise().query(
-        'SELECT id FROM hospitals WHERE hospital_name LIKE ?',
-        [`%${hospital}%`]
+        'SELECT hospital_name FROM hospitals WHERE id = ?',
+        [finalHospitalId]
       );
       if (hospRows && hospRows.length > 0) {
-        hospitalId = hospRows[0].id;
+        finalHospitalName = hospRows[0].hospital_name;
+      }
+    } else if (finalHospitalName) {
+      const [hospRows] = await db.promise().query(
+        'SELECT id, hospital_name FROM hospitals WHERE hospital_name LIKE ?',
+        [`%${finalHospitalName}%`]
+      );
+      if (hospRows && hospRows.length > 0) {
+        finalHospitalId = hospRows[0].id;
+        finalHospitalName = hospRows[0].hospital_name;
       }
     }
 
@@ -170,7 +187,7 @@ router.post('/ehc-request', verifyToken, async (req, res) => {
     // Set status to 'PENDING' directly so it goes straight to HR.
     // Set fixed EHC amount to 8000.00.
     const [claimResult] = await db.promise().query(
-      'INSERT INTO claims (employee_id, claim_type, amount, status, document_url, created_by, hospital_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO claims (employee_id, claim_type, amount, status, document_url, created_by, hospital_id, hospital_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       [
         employee.id,
         'Health Checkup',
@@ -178,7 +195,8 @@ router.post('/ehc-request', verifyToken, async (req, res) => {
         'PENDING',
         '', // Initial submit has no uploaded files
         employee.id,
-        hospitalId
+        finalHospitalId,
+        finalHospitalName
       ]
     );
 
@@ -219,6 +237,11 @@ router.get('/my-claims', verifyToken, async (req, res) => {
         app.approved_at AS approvalDate,
         COALESCE(c.hospital_name, h.hospital_name, 'N/A') AS hospitalName,
         c.checkup_date AS checkup_date,
+        c.employee_acknowledgement AS employeeAcknowledgement,
+        c.hr_recommendation AS hrRecommendation,
+        c.hr_recommendation_letter AS hrRecommendationLetter,
+        c.hr_recommended_amount AS hrRecommendedAmount,
+        c.hr_remarks AS hrRemarks,
         SUBSTRING_INDEX(c.document_url, '/', -1) AS filename,
         CASE 
           WHEN c.document_url LIKE '%.pdf' THEN 'application/pdf'
@@ -424,6 +447,79 @@ router.post('/upload-checkup-docs/:id', verifyToken, upload.fields([
 });
 
 /**
+ * @route   POST /api/files/forward-to-finance/:id
+ * @desc    Verify and forward EHC documents to Finance
+ * @access  Private (HR, ADMIN)
+ */
+router.post('/forward-to-finance/:id', verifyToken, authorizeRoles('HR', 'ADMIN'), upload.single('recommendationLetter'), async (req, res) => {
+  const { id } = req.params;
+  const { employeeAcknowledgement, hrRecommendation, recommendationAmount, remarks } = req.body;
+
+  try {
+    const [claims] = await db.promise().query('SELECT * FROM claims WHERE id = ?', [id]);
+    if (!claims || claims.length === 0) {
+      return res.status(404).json({ message: 'Claim request not found' });
+    }
+
+    const claim = claims[0];
+    if (claim.status !== 'DOCUMENTS_SUBMITTED') {
+      return res.status(400).json({ message: 'Only claims with status DOCUMENTS_SUBMITTED can be forwarded.' });
+    }
+
+    if (employeeAcknowledgement !== 'true' || hrRecommendation !== 'true') {
+      return res.status(400).json({ message: 'Both checkboxes must be checked!' });
+    }
+
+    if (!recommendationAmount || isNaN(parseFloat(recommendationAmount))) {
+      return res.status(400).json({ message: 'Recommendation amount is required and must be numeric!' });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ message: 'HR Recommendation Letter (PDF) is required!' });
+    }
+
+    const recommendationLetterPath = `/uploads/${req.file.filename}`;
+
+    // Update claim record in MySQL
+    await db.promise().query(
+      `UPDATE claims 
+       SET status = 'FINANCE_REVIEW_PENDING', 
+           employee_acknowledgement = 1,
+           hr_recommendation = 1,
+           hr_recommendation_letter = ?,
+           hr_recommended_amount = ?,
+           hr_remarks = ?,
+           hr_verified_by = ?
+       WHERE id = ?`,
+      [
+        recommendationLetterPath,
+        parseFloat(recommendationAmount),
+        remarks || '',
+        req.user.id,
+        id
+      ]
+    );
+
+    // Insert approval record in MySQL
+    await db.promise().query(
+      'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
+      [
+        id,
+        req.user.id,
+        req.user.role,
+        'FORWARDED_TO_FINANCE',
+        remarks || 'Forwarded to Finance with recommendation letter.'
+      ]
+    );
+
+    res.json({ message: 'Claim successfully verified and forwarded to Finance!' });
+  } catch (error) {
+    console.error('Forward to Finance Error:', error);
+    res.status(500).json({ message: error.message || 'Server error forwarding claim to Finance' });
+  }
+});
+
+/**
  * @route   GET /api/files/all
  * @desc    Get all claims (approved, rejected, pending)
  * @access  Private (HR, FINANCE, ADMIN, SBU)
@@ -450,6 +546,11 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN', 'SBU'),
         app.approved_at AS approvalDate,
         COALESCE(c.hospital_name, h.hospital_name, 'N/A') AS hospitalName,
         c.checkup_date AS checkup_date,
+        c.employee_acknowledgement AS employeeAcknowledgement,
+        c.hr_recommendation AS hrRecommendation,
+        c.hr_recommendation_letter AS hrRecommendationLetter,
+        c.hr_recommended_amount AS hrRecommendedAmount,
+        c.hr_remarks AS hrRemarks,
         SUBSTRING_INDEX(c.document_url, '/', -1) AS filename,
         CASE 
           WHEN c.document_url LIKE '%.pdf' THEN 'application/pdf'
@@ -474,11 +575,10 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN', 'SBU'),
       query += ' WHERE c.status = ? AND e.department = ?';
       params.push('PENDING', userDept);
     } else if (req.user.role === 'HR') {
-      // HR sees PENDING, CLARIFICATION_REQUIRED, WAITING_DOCUMENT_UPLOAD, DOCUMENTS_SUBMITTED, and approved/rejected statuses
-      query += " WHERE c.status IN ('PENDING', 'CLARIFICATION_REQUIRED', 'WAITING_DOCUMENT_UPLOAD', 'DOCUMENTS_SUBMITTED', 'HR_APPROVED', 'PAID', 'HR_REJECTED', 'REJECTED')";
+      // HR sees PENDING, CLARIFICATION_REQUIRED, WAITING_DOCUMENT_UPLOAD, DOCUMENTS_SUBMITTED, FINANCE_REVIEW_PENDING, and approved/rejected statuses
+      query += " WHERE c.status IN ('PENDING', 'CLARIFICATION_REQUIRED', 'WAITING_DOCUMENT_UPLOAD', 'DOCUMENTS_SUBMITTED', 'FINANCE_REVIEW_PENDING', 'HR_APPROVED', 'FINANCE_APPROVED', 'PAID', 'HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED')";
     } else if (req.user.role === 'FINANCE') {
-      query += ' WHERE c.status = ?';
-      params.push('HR_APPROVED');
+      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED')";
     }
 
     console.log("SQL:", query);
@@ -550,7 +650,13 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN',
         }
       }
       else if (effectiveRole === 'SBU') newDbStatus = 'SBU_APPROVED';
-      else if (effectiveRole === 'FINANCE') newDbStatus = 'PAID';
+      else if (effectiveRole === 'FINANCE') {
+        if (claim.claim_type === 'Health Checkup') {
+          newDbStatus = 'FINANCE_APPROVED';
+        } else {
+          newDbStatus = 'PAID';
+        }
+      }
     }
 
     let updateQuery = 'UPDATE claims SET status = ?';
@@ -572,6 +678,73 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN',
 
     // Update claim status and approver identity in MySQL
     await db.promise().query(updateQuery, updateParams);
+    // Send EHC approval emails
+if (
+  (effectiveRole === 'HR' || effectiveRole === 'ADMIN') &&
+  claim.claim_type === 'Health Checkup' &&
+  newDbStatus === 'WAITING_DOCUMENT_UPLOAD'
+) {
+
+  const [employeeRows] = await db.promise().query(
+    `SELECT name, email
+     FROM employees
+     WHERE id = ?`,
+    [claim.employee_id]
+  );
+
+  const [hospitalRows] = await db.promise().query(
+    `SELECT hospital_name, email, contact_person
+     FROM hospitals
+     WHERE id = ?`,
+    [claim.hospital_id]
+  );
+
+  if (employeeRows.length > 0) {
+    const employee = employeeRows[0];
+
+    await sendEmail(
+      employee.email,
+      'Executive Health Checkup Approved',
+      `
+      <h2>Executive Health Checkup Approved</h2>
+      <p>Dear ${employee.name},</p>
+
+      <p>Your Executive Health Checkup request has been approved by HR.</p>
+
+      <p>Please visit the selected hospital and complete your health checkup.</p>
+
+      <p>After completion, upload:</p>
+
+      <ul>
+        <li>Medical Bill</li>
+        <li>Summary Report</li>
+      </ul>
+
+      <p>Regards,<br/>RITES Healthcare</p>
+      `
+    );
+  }
+
+  if (hospitalRows.length > 0 && hospitalRows[0].email) {
+    const hospital = hospitalRows[0];
+
+    await sendEmail(
+      hospital.email,
+      'Executive Health Checkup Authorization',
+      `
+      <h2>Executive Health Checkup Authorization</h2>
+
+      <p>Dear ${hospital.contact_person || 'Hospital Team'},</p>
+
+      <p>A RITES employee has been authorized for Executive Health Checkup.</p>
+
+      <p>Please conduct the checkup and provide the necessary reports and billing documents.</p>
+
+      <p>Regards,<br/>RITES Healthcare</p>
+      `
+    );
+  }
+}
 
     // Insert approval record in MySQL
     await db.promise().query(
@@ -588,11 +761,12 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN',
     // Payments Integration: If Finance approved, record the payment transaction details
     if (req.user.role === 'FINANCE' && status.toUpperCase() === 'APPROVED') {
       const transactionRef = 'TXN' + Math.floor(100000 + Math.random() * 900000);
+      const paidAmount = claim.claim_type === 'Health Checkup' ? (claim.hr_recommended_amount || claim.amount) : claim.amount;
       await db.promise().query(
         'INSERT INTO payments (claim_id, paid_amount, payment_status, transaction_ref) VALUES (?, ?, ?, ?)',
         [
           id,
-          claim.amount,
+          paidAmount,
           'PAID',
           transactionRef
         ]
@@ -633,8 +807,11 @@ router.get('/view/:filename', verifyToken, async (req, res) => {
       `SELECT c.*, e.employee_id AS uploadedBy 
        FROM claims c
        JOIN employees e ON c.employee_id = e.id
-       WHERE c.document_url LIKE ?`,
-      [`%/${filename}`]
+       WHERE c.document_url LIKE ? 
+          OR c.acknowledgement_url LIKE ? 
+          OR c.summary_report_url LIKE ? 
+          OR c.hr_recommendation_letter LIKE ?`,
+      [`%/${filename}`, `%/${filename}`, `%/${filename}`, `%/${filename}`]
     );
 
     if (!rows || rows.length === 0) {

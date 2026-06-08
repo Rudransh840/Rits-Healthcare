@@ -15,6 +15,7 @@ const notificationRoutes = require('./routes/notificationRoutes');
 const financeRoutes = require('./routes/financeRoutes');
 const hospitalRoutes = require('./routes/hospitalRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
+//const testEmailRoute = require('./routes/testEmailRoute'); //for testing email
 
 const app = express();
 const PORT = process.env.PORT || 8090;
@@ -48,6 +49,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/finance', financeRoutes);
 app.use('/api/hospitals', hospitalRoutes);
 app.use('/api/analytics', analyticsRoutes);
+//app.use('/api', testEmailRoute); // for testing email
 
 // Health check endpoint
 app.get('/health', (req, res) => {

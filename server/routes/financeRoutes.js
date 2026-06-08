@@ -31,7 +31,7 @@ router.get('/payments', verifyToken, authorizeRoles('FINANCE', 'ADMIN'), async (
     `;
     let params = [];
     if (req.user.role === 'FINANCE') {
-      query += ` WHERE c.status IN ('HR_APPROVED', 'PAID', 'FINANCE_REJECTED')`;
+      query += ` WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_APPROVED', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'REJECTED')`;
     }
     query += ` ORDER BY c.created_at DESC`;
 

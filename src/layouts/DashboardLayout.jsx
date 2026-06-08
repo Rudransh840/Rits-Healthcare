@@ -429,6 +429,7 @@ const DashboardLayout = ({ children, title }) => {
                   <Collapse in={openFinance} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
                     <List disablePadding>
                       {renderItem('Finance Dashboard', '/finance-dashboard', <Dashboard sx={{ fontSize: 18 }} />, true)}
+                      {renderItem('Reimbursement Review', '/finance/reimbursement-review', <FactCheck sx={{ fontSize: 18 }} />, true)}
                       {renderItem('Prepare Bill', '/prepare-bill', <Receipt sx={{ fontSize: 18 }} />, true)}
                       {renderItem('Pending Reimbursements', '/finance/pending', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
                       {renderItem('Process Payments', '/finance/process', <AccountBalanceWallet sx={{ fontSize: 18 }} />, true)}

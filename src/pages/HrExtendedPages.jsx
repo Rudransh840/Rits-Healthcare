@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import Paper from '@mui/material/Paper';
+import { ClaimTimeline } from '../components/ClaimTimeline';
 import {
   Grid,
   Card,
@@ -30,6 +32,9 @@ import {
   DialogContent,
   DialogActions,
   CircularProgress,
+  Drawer,
+  Checkbox,
+  FormControlLabel,
 } from '@mui/material';
 import {
   Close,
@@ -47,6 +52,7 @@ import {
   Event,
   People,
   LocalHospital,
+  CloudUpload,
 } from '@mui/icons-material';
 import DashboardLayout from '../layouts/DashboardLayout';
 import { apiClient } from '../services/authService';
@@ -69,14 +75,49 @@ const getPriorityStyles = (priority) => {
 // ── 1. ISSUE LETTER PAGE ─────────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const HrIssueLetterPage = () => {
-  const [letters, setLetters] = useState([
-    { id: 'REQ-0994', empId: '100112', name: 'Vikram Singh', hospital: 'Medanta Medicity', amount: 15000, date: '2026-05-20', status: 'Generated' },
-    { id: 'REQ-0985', empId: '100452', name: 'Ananya Sharma', hospital: 'Max Saket', amount: 9200, date: '2026-05-18', status: 'Sent' },
-    { id: 'REQ-0972', empId: '100223', name: 'Rohan Deshmukh', hospital: 'Fortis Gurugram', amount: 5000, date: '2026-05-15', status: 'Draft' }
-  ]);
-
+  const [letters, setLetters] = useState([]);
+  const [loading, setLoading] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
+
+  const fetchLetters = async () => {
+    try {
+      setLoading(true);
+      const res = await apiClient.get('/api/files/all');
+      const approvedClaims = (res.data || [])
+        .filter(claim => {
+          const s = String(claim.status || '').toUpperCase();
+          return ['FINANCE_APPROVED', 'PAID', 'REIMBURSED', 'COMPLETED', 'APPROVED'].includes(s);
+        })
+        .map(claim => {
+          const s = String(claim.status || '').toUpperCase();
+          let letterStatus = 'Draft';
+          if (['PAID', 'REIMBURSED', 'COMPLETED'].includes(s)) {
+            letterStatus = 'Sent';
+          } else if (['FINANCE_APPROVED', 'APPROVED'].includes(s)) {
+            letterStatus = 'Generated';
+          }
+          return {
+            id: `REQ-${claim.id}`,
+            empId: claim.uploadedBy || 'N/A',
+            name: claim.employeeName || 'Employee',
+            hospital: claim.hospitalName || 'N/A',
+            amount: claim.hrRecommendedAmount || claim.claimAmount || 0,
+            date: claim.approvalDate ? new Date(claim.approvalDate).toISOString().split('T')[0] : (claim.createdAt ? new Date(claim.createdAt).toISOString().split('T')[0] : 'N/A'),
+            status: letterStatus
+          };
+        });
+      setLetters(approvedClaims);
+    } catch (err) {
+      console.error('Error fetching approved claims for letters:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLetters();
+  }, []);
 
   const handleAction = (id, actionType) => {
     let nextStatus = '';
@@ -125,47 +166,64 @@ export const HrIssueLetterPage = () => {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {letters.map((row) => (
-                  <TableRow key={row.id} hover>
-                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>{row.name} (Code: #{row.empId})</TableCell>
-                    <TableCell>{row.hospital}</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>{formatCurrency(row.amount)}</TableCell>
-                    <TableCell>{row.date}</TableCell>
-                    <TableCell>
-                      <Chip
-                        label={row.status}
-                        size="small"
-                        sx={{
-                          height: 20,
-                          fontSize: '0.66rem',
-                          fontWeight: 800,
-                          bgcolor: row.status === 'Sent' ? '#E8F8F5' : row.status === 'Generated' ? '#EBF5FB' : '#FEF9E7',
-                          color: row.status === 'Sent' ? '#1E8449' : row.status === 'Generated' ? '#2980B9' : '#B7770D',
-                        }}
-                      />
-                    </TableCell>
-                    <TableCell align="center">
-                      <Stack direction="row" spacing={1} justifyContent="center">
-                        <Tooltip title="Generate Letter PDF">
-                          <IconButton size="small" onClick={() => handleAction(row.id, 'GENERATE')} sx={{ color: '#0A3D62', bgcolor: 'rgba(10,61,98,0.05)' }}>
-                            <PictureAsPdf sx={{ fontSize: 16 }} />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Download Signed Sanction PDF">
-                          <IconButton size="small" onClick={() => handleAction(row.id, 'DOWNLOAD')} sx={{ color: '#27AE60', bgcolor: 'rgba(39,174,96,0.05)' }}>
-                            <FileDownload sx={{ fontSize: 16 }} />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Email Dispatch Sanction Notification">
-                          <IconButton size="small" onClick={() => handleAction(row.id, 'EMAIL')} sx={{ color: '#2980B9', bgcolor: 'rgba(41,128,185,0.05)' }}>
-                            <Email sx={{ fontSize: 16 }} />
-                          </IconButton>
-                        </Tooltip>
-                      </Stack>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                      <CircularProgress size={32} />
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+                        Loading approved requests from database...
+                      </Typography>
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : letters.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                      <Typography color="text.secondary">No approved requests found in database.</Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  letters.map((row) => (
+                    <TableRow key={row.id} hover>
+                      <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{row.name} (Code: #{row.empId})</TableCell>
+                      <TableCell>{row.hospital}</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }}>{formatCurrency(row.amount)}</TableCell>
+                      <TableCell>{row.date}</TableCell>
+                      <TableCell>
+                        <Chip
+                          label={row.status}
+                          size="small"
+                          sx={{
+                            height: 20,
+                            fontSize: '0.66rem',
+                            fontWeight: 800,
+                            bgcolor: row.status === 'Sent' ? '#E8F8F5' : row.status === 'Generated' ? '#EBF5FB' : '#FEF9E7',
+                            color: row.status === 'Sent' ? '#1E8449' : row.status === 'Generated' ? '#2980B9' : '#B7770D',
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell align="center">
+                        <Stack direction="row" spacing={1} justifyContent="center">
+                          <Tooltip title="Generate Letter PDF">
+                            <IconButton size="small" onClick={() => handleAction(row.id, 'GENERATE')} sx={{ color: '#0A3D62', bgcolor: 'rgba(10,61,98,0.05)' }}>
+                              <PictureAsPdf sx={{ fontSize: 16 }} />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Download Signed Sanction PDF">
+                            <IconButton size="small" onClick={() => handleAction(row.id, 'DOWNLOAD')} sx={{ color: '#27AE60', bgcolor: 'rgba(39,174,96,0.05)' }}>
+                              <FileDownload sx={{ fontSize: 16 }} />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Email Dispatch Sanction Notification">
+                            <IconButton size="small" onClick={() => handleAction(row.id, 'EMAIL')} sx={{ color: '#2980B9', bgcolor: 'rgba(41,128,185,0.05)' }}>
+                              <Email sx={{ fontSize: 16 }} />
+                            </IconButton>
+                          </Tooltip>
+                        </Stack>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </TableContainer>
@@ -449,31 +507,71 @@ export const HrClaimHistoryPage = () => {
 // ── 3. CLARIFICATION REQUESTS PAGE ───────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const HrClarificationRequestsPage = () => {
-  const [clarifications, setClarifications] = useState([
-    { id: 'REQ-0988', empId: '100902', name: 'Arjun Mehta', type: 'Health Checkup', hrRemarks: 'Pending verification of original diagnostic invoices.', empRemarks: '', status: 'Awaiting Employee' },
-    { id: 'REQ-0962', empId: '100344', name: 'Kabir Dev', type: 'Medical Bill Reimburse', hrRemarks: 'Please submit copy of discharge summary.', empRemarks: 'Uploaded copy of hospital discharge summary.', status: 'Resubmitted' },
-    { id: 'REQ-0955', empId: '100112', name: 'Vikram Singh', type: 'Lab Report Review', hrRemarks: 'Provide doctor prescription referencing lab diagnostics.', empRemarks: 'Prescription attached from Dr. A.K. Roy.', status: 'Clarified' }
-  ]);
-
+  const [clarifications, setClarifications] = useState([]);
+  const [loading, setLoading] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
 
-  const handleAction = (id, actionType) => {
+  const fetchClarifications = async () => {
+    try {
+      setLoading(true);
+      const res = await apiClient.get('/api/files/all');
+      const filtered = (res.data || [])
+        .filter(claim => claim.status === 'CLARIFICATION_REQUIRED')
+        .map(claim => ({
+          id: `REQ-${claim.id}`,
+          empId: claim.uploadedBy || 'N/A',
+          name: claim.employeeName || 'Employee',
+          type: claim.claimType || 'Health Checkup',
+          hrRemarks: claim.hrRemarks || claim.remarks || 'Pending verification of original diagnostic invoices.',
+          empRemarks: claim.remarks || '',
+          status: 'Awaiting Employee'
+        }));
+      setClarifications(filtered);
+    } catch (err) {
+      console.error('Error fetching clarifications:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchClarifications();
+  }, []);
+
+  const handleAction = async (id, actionType) => {
     let nextStatus = '';
     let msg = '';
     if (actionType === 'UPLOAD') {
       msg = `Simulated document uploaded for clarification request ${id}.`;
+      setClarifications(clarifications.map(c => c.id === id ? { ...c, status: nextStatus || c.status } : c));
+      setToastMsg(msg);
+      setToastOpen(true);
     } else if (actionType === 'RESUBMIT') {
       nextStatus = 'Resubmitted';
       msg = `Request ${id} marked as Resubmitted by employee.`;
+      setClarifications(clarifications.map(c => c.id === id ? { ...c, status: nextStatus || c.status } : c));
+      setToastMsg(msg);
+      setToastOpen(true);
     } else if (actionType === 'CLARIFY') {
-      nextStatus = 'Clarified';
-      msg = `Request ${id} clarification resolved and approved.`;
+      try {
+        setLoading(true);
+        const dbId = id.replace('REQ-', '');
+        const res = await apiClient.put(`/api/files/approve/${dbId}`, {
+          status: 'APPROVED',
+          remarks: 'Clarification resolved and approved by HR.'
+        });
+        setToastMsg(res.data.message || `Request ${id} clarification resolved and approved.`);
+        setToastOpen(true);
+        await fetchClarifications();
+      } catch (err) {
+        console.error('Error resolving clarification:', err);
+        setToastMsg(err.response?.data?.message || 'Server error resolving clarification');
+        setToastOpen(true);
+      } finally {
+        setLoading(false);
+      }
     }
-
-    setClarifications(clarifications.map(c => c.id === id ? { ...c, status: nextStatus || c.status } : c));
-    setToastMsg(msg);
-    setToastOpen(true);
   };
 
   return (
@@ -502,47 +600,64 @@ export const HrClarificationRequestsPage = () => {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {clarifications.map((row) => (
-                  <TableRow key={row.id} hover>
-                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>{row.name} (Code: #{row.empId})</TableCell>
-                    <TableCell>{row.type}</TableCell>
-                    <TableCell sx={{ fontSize: '0.8rem', color: '#D35400', fontWeight: 500 }}>{row.hrRemarks}</TableCell>
-                    <TableCell sx={{ fontSize: '0.8rem', fontStyle: 'italic' }}>{row.empRemarks || 'Awaiting applicant submission...'}</TableCell>
-                    <TableCell>
-                      <Chip
-                        label={row.status}
-                        size="small"
-                        sx={{
-                          height: 20,
-                          fontSize: '0.66rem',
-                          fontWeight: 800,
-                          bgcolor: row.status === 'Clarified' ? '#E8F8F5' : row.status === 'Resubmitted' ? '#EBF5FB' : '#FEF9E7',
-                          color: row.status === 'Clarified' ? '#1E8449' : row.status === 'Resubmitted' ? '#2980B9' : '#B7770D',
-                        }}
-                      />
-                    </TableCell>
-                    <TableCell align="center">
-                      <Stack direction="row" spacing={1} justifyContent="center">
-                        <Tooltip title="Upload Diagnostic Docs">
-                          <Button size="small" variant="outlined" onClick={() => handleAction(row.id, 'UPLOAD')} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
-                            Upload
-                          </Button>
-                        </Tooltip>
-                        <Tooltip title="Submit Request Review">
-                          <Button size="small" variant="outlined" color="primary" onClick={() => handleAction(row.id, 'RESUBMIT')} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
-                            Resubmit
-                          </Button>
-                        </Tooltip>
-                        <Tooltip title="Resolve and Approve">
-                          <Button size="small" variant="contained" color="success" onClick={() => handleAction(row.id, 'CLARIFY')} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
-                            Resolve
-                          </Button>
-                        </Tooltip>
-                      </Stack>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                      <CircularProgress size={32} />
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+                        Loading clarifications from database...
+                      </Typography>
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : clarifications.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                      <Typography color="text.secondary">No active clarification queries found.</Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  clarifications.map((row) => (
+                    <TableRow key={row.id} hover>
+                      <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{row.name} (Code: #{row.empId})</TableCell>
+                      <TableCell>{row.type}</TableCell>
+                      <TableCell sx={{ fontSize: '0.8rem', color: '#D35400', fontWeight: 500 }}>{row.hrRemarks}</TableCell>
+                      <TableCell sx={{ fontSize: '0.8rem', fontStyle: 'italic' }}>{row.empRemarks || 'Awaiting applicant submission...'}</TableCell>
+                      <TableCell>
+                        <Chip
+                          label={row.status}
+                          size="small"
+                          sx={{
+                            height: 20,
+                            fontSize: '0.66rem',
+                            fontWeight: 800,
+                            bgcolor: row.status === 'Clarified' ? '#E8F8F5' : row.status === 'Resubmitted' ? '#EBF5FB' : '#FEF9E7',
+                            color: row.status === 'Clarified' ? '#1E8449' : row.status === 'Resubmitted' ? '#2980B9' : '#B7770D',
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell align="center">
+                        <Stack direction="row" spacing={1} justifyContent="center">
+                          <Tooltip title="Upload Diagnostic Docs">
+                            <Button size="small" variant="outlined" onClick={() => handleAction(row.id, 'UPLOAD')} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
+                              Upload
+                            </Button>
+                          </Tooltip>
+                          <Tooltip title="Submit Request Review">
+                            <Button size="small" variant="outlined" color="primary" onClick={() => handleAction(row.id, 'RESUBMIT')} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
+                              Resubmit
+                            </Button>
+                          </Tooltip>
+                          <Tooltip title="Resolve and Approve">
+                            <Button size="small" variant="contained" color="success" onClick={() => handleAction(row.id, 'CLARIFY')} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
+                              Resolve
+                            </Button>
+                          </Tooltip>
+                        </Stack>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </TableContainer>
@@ -1027,6 +1142,11 @@ export const HrAnalyticsPage = () => {
 
 export const HrWaitingDocsPage = () => {
   const [requests, setRequests] = useState([]);
+  const [stats, setStats] = useState({
+    waitingUpload: 0,
+    docsSubmitted: 0,
+    forwardedFinance: 0,
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   
@@ -1035,31 +1155,69 @@ export const HrWaitingDocsPage = () => {
   const [filterSbu, setFilterSbu] = useState('ALL');
   const [filterHospital, setFilterHospital] = useState('ALL');
 
+  // Evaluation Drawer State
+  const [selectedReq, setSelectedReq] = useState(null);
+  const [empAcknowledgement, setEmpAcknowledgement] = useState(false);
+  const [hrRecommendationApproved, setHrRecommendationApproved] = useState(false);
+  const [recAmount, setRecAmount] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [recommendationLetter, setRecommendationLetter] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Toast notifications
+  const [toastOpen, setToastOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastSeverity, setToastSeverity] = useState('success');
+
   const fetchWaitingRequests = async () => {
     try {
       setLoading(true);
       setError('');
       const res = await apiClient.get('/api/files/all');
       
-      const mapped = (res.data || [])
-        .filter(claim => {
-          const typeMatch = (claim.claimType === 'Health Checkup' || claim.claim_type === 'Health Checkup');
-          const statusMatch = (claim.status === 'WAITING_DOCUMENT_UPLOAD' || claim.rawStatus === 'WAITING_DOCUMENT_UPLOAD');
-          return typeMatch && statusMatch;
-        })
-        .map(claim => ({
-          id: String(claim.id),
-          empId: claim.uploadedBy || 'N/A',
-          name: claim.employeeName || `Employee (${claim.uploadedBy || 'N/A'})`,
-          department: claim.sbu || 'N/A',
-          hospital: claim.hospitalName || 'N/A',
-          approvalDate: claim.approvalDate || null,
-          checkupDate: claim.checkupDate || null,
-          status: 'Waiting for Upload',
-          rawStatus: claim.rawStatus || claim.status
-        }));
+      const allClaims = res.data || [];
+      const ehcClaims = allClaims.filter(claim => claim.claimType === 'Health Checkup' || claim.claim_type === 'Health Checkup');
       
-      setRequests(mapped);
+      // Calculate Stats
+      const waitingUploadCount = ehcClaims.filter(claim => claim.rawStatus === 'WAITING_DOCUMENT_UPLOAD' || claim.status === 'WAITING_DOCUMENT_UPLOAD').length;
+      const docsSubmittedCount = ehcClaims.filter(claim => claim.rawStatus === 'DOCUMENTS_SUBMITTED' || claim.status === 'DOCUMENTS_SUBMITTED').length;
+      const forwardedFinanceCount = ehcClaims.filter(claim => 
+        ['FINANCE_REVIEW_PENDING', 'FINANCE_APPROVED', 'REIMBURSED', 'FINANCE_REJECTED'].includes(claim.rawStatus || claim.status) || 
+        claim.hrRecommendation === 1
+      ).length;
+      
+      setStats({
+        waitingUpload: waitingUploadCount,
+        docsSubmitted: docsSubmittedCount,
+        forwardedFinance: forwardedFinanceCount
+      });
+
+      // Filter claims to display in table: only WAITING_DOCUMENT_UPLOAD and DOCUMENTS_SUBMITTED
+      const displayClaims = ehcClaims.filter(claim => {
+        const statusVal = claim.rawStatus || claim.status;
+        return statusVal === 'WAITING_DOCUMENT_UPLOAD' || statusVal === 'DOCUMENTS_SUBMITTED';
+      }).map(claim => ({
+        id: String(claim.id),
+        empId: claim.uploadedBy || 'N/A',
+        name: claim.employeeName || `Employee (${claim.uploadedBy || 'N/A'})`,
+        department: claim.sbu || 'N/A',
+        hospital: claim.hospitalName || 'N/A',
+        approvalDate: claim.approvalDate || null,
+        checkupDate: claim.checkupDate || null,
+        claimAmount: claim.claimAmount || 0,
+        status: claim.status,
+        rawStatus: claim.rawStatus || claim.status,
+        spouseName: claim.spouseName || 'N/A',
+        filepath: claim.filepath || '',
+        summaryReportPath: claim.summaryReportPath || '',
+        employeeAcknowledgement: claim.employeeAcknowledgement || 0,
+        hrRecommendation: claim.hrRecommendation || 0,
+        hrRecommendationLetter: claim.hrRecommendationLetter || '',
+        hrRecommendedAmount: claim.hrRecommendedAmount || null,
+        hrRemarks: claim.hrRemarks || ''
+      }));
+
+      setRequests(displayClaims);
     } catch (err) {
       console.error('Error fetching waiting requests:', err);
       setError('Failed to load waiting requests from server.');
@@ -1072,6 +1230,83 @@ export const HrWaitingDocsPage = () => {
   useEffect(() => {
     fetchWaitingRequests();
   }, []);
+
+  const handleViewFile = async (filePath, fileType) => {
+    try {
+      if (!filePath) return;
+      const filename = filePath.split('/').pop();
+      setToastMsg('Opening file securely...');
+      setToastSeverity('info');
+      setToastOpen(true);
+
+      const res = await apiClient.get(`/api/files/view/${filename}`, {
+        responseType: 'blob',
+      });
+
+      const fileBlob = new Blob([res.data], {
+        type: res.headers['content-type'] || fileType || 'application/pdf',
+      });
+      const fileUrl = URL.createObjectURL(fileBlob);
+      window.open(fileUrl, '_blank');
+    } catch (err) {
+      console.error('Error viewing file:', err);
+      setToastMsg('Could not securely open file. Access denied or file missing.');
+      setToastSeverity('error');
+      setToastOpen(true);
+    }
+  };
+
+  const handleForwardToFinance = async () => {
+    if (!selectedReq) return;
+    if (!empAcknowledgement || !hrRecommendationApproved) {
+      setToastMsg('Both checkboxes must be checked!');
+      setToastSeverity('warning');
+      setToastOpen(true);
+      return;
+    }
+    if (!recommendationLetter) {
+      setToastMsg('HR Recommendation Letter (PDF) is required!');
+      setToastSeverity('warning');
+      setToastOpen(true);
+      return;
+    }
+    if (!recAmount || isNaN(parseFloat(recAmount)) || parseFloat(recAmount) <= 0) {
+      setToastMsg('Please enter a valid numeric recommendation amount.');
+      setToastSeverity('warning');
+      setToastOpen(true);
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      const formData = new FormData();
+      formData.append('employeeAcknowledgement', 'true');
+      formData.append('hrRecommendation', 'true');
+      formData.append('recommendationAmount', recAmount);
+      formData.append('remarks', remarks);
+      formData.append('recommendationLetter', recommendationLetter);
+
+      const res = await apiClient.post(`/api/files/forward-to-finance/${selectedReq.id}`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+
+      setToastMsg(res.data.message || 'Claim successfully forwarded to Finance!');
+      setToastSeverity('success');
+      setToastOpen(true);
+      setSelectedReq(null);
+      fetchWaitingRequests();
+    } catch (err) {
+      console.error('Error forwarding to finance:', err);
+      const errMsg = err.response?.data?.message || 'Server error forwarding claim to Finance';
+      setToastMsg(errMsg);
+      setToastSeverity('error');
+      setToastOpen(true);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   // Filter logic
   const filteredRequests = requests.filter(req => {
@@ -1090,6 +1325,8 @@ export const HrWaitingDocsPage = () => {
   const departments = ['ALL', ...new Set(requests.map(r => r.department).filter(Boolean))];
   const hospitals = ['ALL', ...new Set(requests.map(r => r.hospital).filter(Boolean))];
 
+  const isValid = empAcknowledgement && hrRecommendationApproved && recommendationLetter && recAmount && !isNaN(parseFloat(recAmount)) && parseFloat(recAmount) > 0;
+
   return (
     <DashboardLayout title="Waiting for Employee Documents">
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
@@ -1103,20 +1340,61 @@ export const HrWaitingDocsPage = () => {
 
         {/* Stats Cards */}
         <Grid container spacing={3}>
-          <Grid item xs={12} sm={6} md={4}>
+          {/* Card 1: Waiting for Upload */}
+          <Grid item xs={12} sm={4}>
             <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', bgcolor: '#FFFFFF', boxShadow: '0 2px 12px rgba(0,0,0,0.02)' }}>
               <CardContent sx={{ p: 2.5 }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 2 }}>
-                  <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600 }}>Total Waiting Requests</Typography>
+                  <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600 }}>Waiting for Upload</Typography>
                   <Box sx={{ width: 42, height: 42, borderRadius: 2.5, bgcolor: '#FEF9E7', border: '1px solid rgba(183,119,13,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#B7770D' }}>
                     <HourglassEmpty sx={{ fontSize: 24 }} />
                   </Box>
                 </Stack>
                 <Typography variant="h4" sx={{ fontWeight: 800, mb: 1, color: '#0A1E36' }}>
-                  {requests.length}
+                  {stats.waitingUpload}
                 </Typography>
                 <Typography variant="caption" sx={{ color: '#B7770D', fontWeight: 700 }}>
-                  Awaiting employee document upload
+                  status = WAITING_DOCUMENT_UPLOAD
+                </Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+
+          {/* Card 2: Documents Submitted */}
+          <Grid item xs={12} sm={4}>
+            <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', bgcolor: '#FFFFFF', boxShadow: '0 2px 12px rgba(0,0,0,0.02)' }}>
+              <CardContent sx={{ p: 2.5 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 2 }}>
+                  <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600 }}>Documents Submitted</Typography>
+                  <Box sx={{ width: 42, height: 42, borderRadius: 2.5, bgcolor: '#EBF5FB', border: '1px solid rgba(41,128,185,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2980B9' }}>
+                    <FilePresent sx={{ fontSize: 24 }} />
+                  </Box>
+                </Stack>
+                <Typography variant="h4" sx={{ fontWeight: 800, mb: 1, color: '#0A1E36' }}>
+                  {stats.docsSubmitted}
+                </Typography>
+                <Typography variant="caption" sx={{ color: '#2980B9', fontWeight: 700 }}>
+                  status = DOCUMENTS_SUBMITTED
+                </Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+
+          {/* Card 3: Forwarded to Finance */}
+          <Grid item xs={12} sm={4}>
+            <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', bgcolor: '#FFFFFF', boxShadow: '0 2px 12px rgba(0,0,0,0.02)' }}>
+              <CardContent sx={{ p: 2.5 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 2 }}>
+                  <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600 }}>Forwarded to Finance</Typography>
+                  <Box sx={{ width: 42, height: 42, borderRadius: 2.5, bgcolor: '#E8F8F5', border: '1px solid rgba(30,132,73,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#1E8449' }}>
+                    <TrendingUp sx={{ fontSize: 24 }} />
+                  </Box>
+                </Stack>
+                <Typography variant="h4" sx={{ fontWeight: 800, mb: 1, color: '#0A1E36' }}>
+                  {stats.forwardedFinance}
+                </Typography>
+                <Typography variant="caption" sx={{ color: '#1E8449', fontWeight: 700 }}>
+                  Claims sent to Finance review
                 </Typography>
               </CardContent>
             </Card>
@@ -1200,25 +1478,26 @@ export const HrWaitingDocsPage = () => {
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Approval Date</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Checkup Date</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Current Status</TableCell>
+                  <TableCell align="center" sx={{ color: '#fff', fontWeight: 700 }}>Actions</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                    <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
                       <CircularProgress size={30} sx={{ color: '#0A3D62', mb: 1 }} />
                       <Typography variant="body2" color="text.secondary">Loading waiting requests...</Typography>
                     </TableCell>
                   </TableRow>
                 ) : error ? (
                   <TableRow>
-                    <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
+                    <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
                       <Alert severity="error" variant="outlined" sx={{ width: 'fit-content', mx: 'auto' }}>{error}</Alert>
                     </TableCell>
                   </TableRow>
                 ) : filteredRequests.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                    <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
                       <HelpOutlined sx={{ fontSize: 36, color: '#BDC3C7', mb: 1 }} />
                       <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
                         No records match the active criteria.
@@ -1230,7 +1509,7 @@ export const HrWaitingDocsPage = () => {
                     <TableRow key={req.id} hover>
                       <TableCell sx={{ fontWeight: 600, color: '#2C3E50', fontSize: '0.82rem' }}>
                         <Stack direction="row" spacing={1.5} alignItems="center">
-                          <Avatar sx={{ width: 28, height: 28, fontSize: '0.72rem', fontWeight: 700, bgcolor: '#D35400', color: '#fff' }}>
+                          <Avatar sx={{ width: 28, height: 28, fontSize: '0.72rem', fontWeight: 700, bgcolor: req.rawStatus === 'DOCUMENTS_SUBMITTED' ? '#2980B9' : '#D35400', color: '#fff' }}>
                             {req.name.split(' ').map(n => n[0]).join('')}
                           </Avatar>
                           <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '0.82rem' }}>{req.name}</Typography>
@@ -1267,18 +1546,45 @@ export const HrWaitingDocsPage = () => {
                       </TableCell>
                       <TableCell>
                         <Chip
-                          label="Waiting for Upload"
+                          label={req.rawStatus === 'DOCUMENTS_SUBMITTED' ? 'Documents Submitted' : 'Waiting for Upload'}
                           size="small"
                           sx={{
                             height: 20,
                             fontSize: '0.66rem',
                             fontWeight: 800,
-                            bgcolor: '#FEF9E7',
-                            color: '#B7770D',
+                            bgcolor: req.rawStatus === 'DOCUMENTS_SUBMITTED' ? '#EBF5FB' : '#FEF9E7',
+                            color: req.rawStatus === 'DOCUMENTS_SUBMITTED' ? '#2980B9' : '#B7770D',
                             borderRadius: 1.5,
-                            border: '1px solid rgba(183,119,13,0.1)'
+                            border: req.rawStatus === 'DOCUMENTS_SUBMITTED' ? '1px solid rgba(41,128,185,0.15)' : '1px solid rgba(183,119,13,0.1)'
                           }}
                         />
+                      </TableCell>
+                      <TableCell align="center">
+                        {req.rawStatus === 'DOCUMENTS_SUBMITTED' ? (
+                          <Button
+                            size="small"
+                            variant="contained"
+                            onClick={() => {
+                              setSelectedReq(req);
+                              setEmpAcknowledgement(false);
+                              setHrRecommendationApproved(false);
+                              setRecAmount('');
+                              setRemarks('');
+                              setRecommendationLetter(null);
+                            }}
+                            sx={{
+                              fontSize: '0.72rem',
+                              textTransform: 'none',
+                              py: 0.25,
+                              bgcolor: '#0A3D62',
+                              '&:hover': { bgcolor: '#061E30' }
+                            }}
+                          >
+                            Evaluate
+                          </Button>
+                        ) : (
+                          <Typography variant="caption" color="text.secondary">—</Typography>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))
@@ -1288,7 +1594,270 @@ export const HrWaitingDocsPage = () => {
           </TableContainer>
         </Card>
       </Box>
-      
+
+      {/* HR Document Verification Drawer */}
+      <Drawer
+        anchor="right"
+        open={Boolean(selectedReq)}
+        onClose={() => { setSelectedReq(null); }}
+        PaperProps={{
+          sx: {
+            width: { xs: '100%', sm: 480 },
+            borderLeft: '1px solid rgba(0,0,0,0.08)',
+            boxShadow: '-8px 0 32px rgba(10,30,54,0.1)'
+          }
+        }}
+      >
+        {selectedReq && (
+          <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#FFFFFF' }}>
+            {/* Header */}
+            <Box sx={{ bgcolor: '#0A1E36', color: '#FFFFFF', px: 3, py: 2.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Box>
+                <Typography variant="subtitle2" sx={{ color: 'rgba(255,255,255,0.6)', fontWeight: 700, textTransform: 'uppercase', fontSize: '0.68rem', letterSpacing: 0.5 }}>
+                  HR Verification Console
+                </Typography>
+                <Typography variant="h6" sx={{ fontWeight: 800 }}>
+                  Evaluate Request: {selectedReq.id}
+                </Typography>
+              </Box>
+              <IconButton size="small" onClick={() => { setSelectedReq(null); }} sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.08)', '&:hover': { bgcolor: 'rgba(255,255,255,0.15)' } }}>
+                <Close sx={{ fontSize: 16 }} />
+              </IconButton>
+            </Box>
+
+            {/* Content */}
+            <Box sx={{ flex: 1, overflowY: 'auto', p: 3 }}>
+              {/* Claim Progress Timeline */}
+              <Box sx={{ mb: 3.5 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
+                  Claim Progress Timeline
+                </Typography>
+                <ClaimTimeline status={selectedReq.rawStatus || selectedReq.status} claimType={selectedReq.claimType || selectedReq.type || 'Health Checkup'} />
+              </Box>
+
+              {/* Section 1 - Employee Information */}
+              <Box sx={{ mb: 3.5 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
+                  Section 1 – Employee Information
+                </Typography>
+                <Grid container spacing={2.5}>
+                  <Grid item xs={6}>
+                    <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE NAME</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.name}</Typography>
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE ID</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>#{selectedReq.empId}</Typography>
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Typography variant="caption" color="text.secondary" display="block">DEPARTMENT / SBU</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.department}</Typography>
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Typography variant="caption" color="text.secondary" display="block">SPOUSE NAME</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.spouseName}</Typography>
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Typography variant="caption" color="text.secondary" display="block">HOSPITAL NAME</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.hospital}</Typography>
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Typography variant="caption" color="text.secondary" display="block">CHECKUP DATE</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
+                      {selectedReq.checkupDate ? new Date(selectedReq.checkupDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A'}
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={12}>
+                    <Box sx={{ p: 2, bgcolor: '#F8FAFC', borderRadius: 2, border: '1px solid #E2E8F0' }}>
+                      <Typography variant="caption" color="text.secondary" display="block">ORIGINAL CLAIM AMOUNT</Typography>
+                      <Typography variant="h6" sx={{ fontWeight: 800, color: '#C0392B' }}>
+                        {selectedReq.claimAmount > 0 ? formatCurrency(selectedReq.claimAmount) : 'INR 0'}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                </Grid>
+              </Box>
+
+              {/* Section 2 - Uploaded Documents */}
+              <Box sx={{ mb: 3.5 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
+                  Section 2 – Uploaded Documents
+                </Typography>
+                <Stack spacing={2}>
+                  <Paper
+                    variant="outlined"
+                    sx={{ p: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: 2, bgcolor: '#FFFFFF', borderColor: 'rgba(0,0,0,0.06)' }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                      <FilePresent sx={{ color: '#0056B3', fontSize: 22 }} />
+                      <Box>
+                        <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }}>
+                          Medical Bill
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Uploaded PDF/Image receipt
+                        </Typography>
+                      </Box>
+                    </Box>
+                    <Button
+                      variant="outlined"
+                      size="small"
+                      disabled={!selectedReq.filepath}
+                      onClick={() => handleViewFile(selectedReq.filepath, 'application/pdf')}
+                      sx={{ textTransform: 'none', fontSize: '0.72rem' }}
+                    >
+                      View Medical Bill
+                    </Button>
+                  </Paper>
+
+                  <Paper
+                    variant="outlined"
+                    sx={{ p: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: 2, bgcolor: '#FFFFFF', borderColor: 'rgba(0,0,0,0.06)' }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                      <FilePresent sx={{ color: '#0056B3', fontSize: 22 }} />
+                      <Box>
+                        <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }}>
+                          Summary Report
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Uploaded checkup summary report
+                        </Typography>
+                      </Box>
+                    </Box>
+                    <Button
+                      variant="outlined"
+                      size="small"
+                      disabled={!selectedReq.summaryReportPath}
+                      onClick={() => handleViewFile(selectedReq.summaryReportPath, 'application/pdf')}
+                      sx={{ textTransform: 'none', fontSize: '0.72rem' }}
+                    >
+                      View Summary Report
+                    </Button>
+                  </Paper>
+                </Stack>
+              </Box>
+
+              {/* Section 3 - HR Verification */}
+              <Box sx={{ mb: 2 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
+                  Section 3 – HR Verification
+                </Typography>
+                <Stack spacing={2.5}>
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={empAcknowledgement}
+                        onChange={(e) => setEmpAcknowledgement(e.target.checked)}
+                        color="success"
+                      />
+                    }
+                    label={
+                      <Typography variant="body2" sx={{ fontWeight: 600, color: '#34495E' }}>
+                        Employee Acknowledgement Received
+                      </Typography>
+                    }
+                  />
+
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={hrRecommendationApproved}
+                        onChange={(e) => setHrRecommendationApproved(e.target.checked)}
+                        color="success"
+                      />
+                    }
+                    label={
+                      <Typography variant="body2" sx={{ fontWeight: 600, color: '#34495E' }}>
+                        HR Recommendation Approved
+                      </Typography>
+                    }
+                  />
+
+                  <Box>
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#34495E', mb: 1 }}>
+                      Recommendation Letter Upload (PDF only) <span style={{ color: '#C0392B' }}>*</span>
+                    </Typography>
+                    <Button
+                      variant="outlined"
+                      component="label"
+                      startIcon={<CloudUpload sx={{ fontSize: 16 }} />}
+                      sx={{ textTransform: 'none', width: '100%', py: 1, borderStyle: 'dashed' }}
+                    >
+                      {recommendationLetter ? 'Change Recommendation Letter' : 'Upload Recommendation Letter (PDF)'}
+                      <input
+                        type="file"
+                        hidden
+                        accept="application/pdf"
+                        onChange={(e) => setRecommendationLetter(e.target.files[0])}
+                      />
+                    </Button>
+                    {recommendationLetter && (
+                      <Typography variant="caption" sx={{ display: 'block', mt: 1, color: '#1E8449', fontWeight: 600 }}>
+                        Selected: {recommendationLetter.name} ({Math.round(recommendationLetter.size / 1024)} KB)
+                      </Typography>
+                    )}
+                  </Box>
+
+                  <Box>
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#34495E', mb: 1 }}>
+                      Recommendation Amount (INR) <span style={{ color: '#C0392B' }}>*</span>
+                    </Typography>
+                    <TextField
+                      fullWidth
+                      size="small"
+                      type="number"
+                      placeholder="Enter recommended amount..."
+                      value={recAmount}
+                      onChange={(e) => setRecAmount(e.target.value)}
+                      sx={{ bgcolor: '#FFFFFF' }}
+                    />
+                  </Box>
+
+                  <Box>
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#34495E', mb: 1 }}>
+                      Remarks (Optional)
+                    </Typography>
+                    <TextField
+                      fullWidth
+                      size="small"
+                      placeholder="Add any remarks or audit notes..."
+                      multiline
+                      rows={3}
+                      value={remarks}
+                      onChange={(e) => setRemarks(e.target.value)}
+                      sx={{ bgcolor: '#FFFFFF' }}
+                    />
+                  </Box>
+                </Stack>
+              </Box>
+            </Box>
+
+            {/* Footer Actions */}
+            <Box sx={{ px: 3, py: 2.5, borderTop: '1px solid rgba(0,0,0,0.06)', bgcolor: '#F9FAFB' }}>
+              <Button
+                fullWidth
+                variant="contained"
+                disabled={!isValid || submitting}
+                onClick={handleForwardToFinance}
+                sx={{
+                  py: 1.2,
+                  bgcolor: '#27AE60',
+                  '&:hover': { bgcolor: '#219653' },
+                  fontWeight: 700,
+                  textTransform: 'none'
+                }}
+              >
+                {submitting ? <CircularProgress size={20} sx={{ color: '#fff' }} /> : 'Forward to Finance'}
+              </Button>
+            </Box>
+          </Box>
+        )}
+      </Drawer>
+
+      <Snackbar open={toastOpen} autoHideDuration={5000} onClose={() => setToastOpen(false)}>
+        <Alert severity={toastSeverity} onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>{toastMsg}</Alert>
+      </Snackbar>
     </DashboardLayout>
   );
 };

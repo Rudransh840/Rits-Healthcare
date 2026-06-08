@@ -56,6 +56,7 @@ import {
   FinanceSettlementPage,
   FinanceReportsPage,
   FinanceExportPage,
+  FinanceReimbursementReviewPage,
 } from './pages/FinanceExtendedPages';
 // eslint-disable-next-line no-unused-vars
 import CityMasterPage from './pages/CityMasterPage';
@@ -126,6 +127,7 @@ function App() {
           <Route path="/hr/analytics"                element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><HrAnalyticsPage /></ProtectedRoute>} />
 
           {/* New Finance Extended Pages (Role-based Protected Routes for FINANCE and ADMIN only) */}
+          <Route path="/finance/reimbursement-review" element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinanceReimbursementReviewPage /></ProtectedRoute>} />
           <Route path="/finance/pending"             element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinancePendingPage /></ProtectedRoute>} />
           <Route path="/finance/process"             element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinanceProcessPage /></ProtectedRoute>} />
           <Route path="/finance/history"             element={<ProtectedRoute allowedRoles={['FINANCE', 'ADMIN']}><FinanceHistoryPage /></ProtectedRoute>} />
