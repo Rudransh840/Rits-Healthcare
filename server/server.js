@@ -17,13 +17,68 @@ const hospitalRoutes = require('./routes/hospitalRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
 //const testEmailRoute = require('./routes/testEmailRoute'); //for testing email
 
+const bcrypt = require('bcryptjs');
+
 const app = express();
 const PORT = process.env.PORT || 8090;
-db.query('SELECT 1', (err, result) => {
+
+async function seedFinanceUsers() {
+  try {
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash('finance123', salt);
+
+    // Preparer
+    const [existingPrep] = await db.promise().query(
+      'SELECT id FROM employees WHERE LOWER(employee_id) = ?',
+      ['finance.preparer']
+    );
+    if (existingPrep.length === 0) {
+      await db.promise().query(
+        `INSERT INTO employees (employee_id, name, email, department, role, password, first_login, profile_completed) 
+         VALUES (?, ?, ?, ?, ?, ?, 0, 1)`,
+        [
+          'finance.preparer',
+          'Finance Preparer Officer',
+          'finance.preparer@rites.com',
+          'FIN',
+          'FINANCE_PREPARER',
+          hashedPassword
+        ]
+      );
+      console.log('[SEED] Automatically created finance.preparer user account.');
+    }
+
+    // Checker
+    const [existingCheck] = await db.promise().query(
+      'SELECT id FROM employees WHERE LOWER(employee_id) = ?',
+      ['finance.checker']
+    );
+    if (existingCheck.length === 0) {
+      await db.promise().query(
+        `INSERT INTO employees (employee_id, name, email, department, role, password, first_login, profile_completed) 
+         VALUES (?, ?, ?, ?, ?, ?, 0, 1)`,
+        [
+          'finance.checker',
+          'Finance Checker Officer',
+          'finance.checker@rites.com',
+          'FIN',
+          'FINANCE_CHECKER',
+          hashedPassword
+        ]
+      );
+      console.log('[SEED] Automatically created finance.checker user account.');
+    }
+  } catch (err) {
+    console.error('[SEED] Error seeding finance users:', err.message);
+  }
+}
+
+db.query('SELECT 1', async (err, result) => {
   if (err) {
     console.log('MySQL Error:', err);
   } else {
     console.log('MySQL Connected Successfully');
+    await seedFinanceUsers();
   }
 });
 

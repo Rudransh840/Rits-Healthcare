@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ClaimTimeline } from '../components/ClaimTimeline';
+import { ClaimTimeline, RejectionDialog, ClarificationDialog } from '../components/ClaimTimeline';
 import {
   Grid,
   Card,
@@ -51,7 +51,7 @@ import {
   HelpOutlined,
 } from '@mui/icons-material';
 import DashboardLayout from '../layouts/DashboardLayout';
-import { apiClient } from '../services/authService';
+import authService, { apiClient } from '../services/authService';
 
 const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
 
@@ -841,23 +841,44 @@ export const FinanceReimbursementReviewPage = () => {
   // Drawer state
   const [selectedClaim, setSelectedClaim] = useState(null);
   const [financeRemarks, setFinanceRemarks] = useState('');
+  const [admissibleAmount, setAdmissibleAmount] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Rejection & Clarification dialog states
+  const [rejectionDialogOpen, setRejectionDialogOpen] = useState(false);
+  const [clarificationDialogOpen, setClarificationDialogOpen] = useState(false);
+  const [clarificationTarget, setClarificationTarget] = useState('');
+  const [clarificationStatus, setClarificationStatus] = useState('');
+  
+  // User role state
+  const [userRole, setUserRole] = useState('');
 
   // Toast notifications
   const [toastOpen, setToastOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [toastSeverity, setToastSeverity] = useState('success');
 
-  const fetchClaims = async () => {
+  const fetchClaims = async (currentRole) => {
     try {
       setLoading(true);
       setError('');
       const res = await apiClient.get('/api/files/all');
       
+      const role = currentRole || userRole || authService.getRole() || '';
       const filtered = (res.data || [])
         .filter(claim => {
           const typeMatch = (claim.claimType === 'Health Checkup' || claim.claim_type === 'Health Checkup');
-          const statusMatch = (claim.rawStatus === 'FINANCE_REVIEW_PENDING' || claim.status === 'FINANCE_REVIEW_PENDING');
+          
+          let statusMatch = false;
+          const s = String(claim.rawStatus || claim.status || '').toUpperCase();
+          if (role === 'FINANCE_PREPARER') {
+            statusMatch = ['FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(s);
+          } else if (role === 'FINANCE_CHECKER') {
+            statusMatch = ['FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED'].includes(s);
+          } else {
+            statusMatch = ['FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED'].includes(s);
+          }
+          
           return typeMatch && statusMatch;
         })
         .map(claim => ({
@@ -877,7 +898,13 @@ export const FinanceReimbursementReviewPage = () => {
           hrRecommendation: claim.hrRecommendation || 0,
           hrRemarks: claim.hrRemarks || '',
           status: claim.status,
-          rawStatus: claim.rawStatus || claim.status
+          rawStatus: claim.rawStatus || claim.status,
+          admissibleAmount: claim.admissibleAmount || null,
+          financeRemarks: claim.financeRemarks || '',
+          clarificationRemarks: claim.clarificationRemarks || '',
+          rejectedBy: claim.rejectedBy || '',
+          rejectionReason: claim.rejectionReason || '',
+          rejectionDate: claim.rejectionDate || null
         }));
       
       setClaims(filtered);
@@ -891,7 +918,9 @@ export const FinanceReimbursementReviewPage = () => {
   };
 
   useEffect(() => {
-    fetchClaims();
+    const role = authService.getRole() || '';
+    setUserRole(role);
+    fetchClaims(role);
   }, []);
 
   const handleViewFile = async (filePath, fileType) => {
@@ -919,20 +948,25 @@ export const FinanceReimbursementReviewPage = () => {
     }
   };
 
-  const handleAction = async (statusType) => {
+  const handleAction = async (statusType, remarksOverride = null) => {
     if (!selectedClaim) return;
     try {
       setSubmitting(true);
-      const res = await apiClient.put(`/api/files/approve/${selectedClaim.id}`, {
+      const isEditable = (userRole === 'FINANCE_PREPARER') || (userRole === 'ADMIN' && (selectedClaim.rawStatus === 'FINANCE_REVIEW_PENDING' || selectedClaim.status === 'FINANCE_REVIEW_PENDING'));
+      const payload = {
         status: statusType,
-        remarks: financeRemarks
-      });
+        remarks: remarksOverride !== null ? remarksOverride : financeRemarks
+      };
+      if (isEditable) {
+        payload.admissible_amount = admissibleAmount;
+      }
+      const res = await apiClient.put(`/api/files/approve/${selectedClaim.id}`, payload);
 
       setToastMsg(res.data.message || `Claim successfully processed as ${statusType.toLowerCase()}!`);
       setToastSeverity('success');
       setToastOpen(true);
       setSelectedClaim(null);
-      fetchClaims();
+      fetchClaims(userRole);
     } catch (err) {
       console.error('Error processing finance action:', err);
       const errMsg = err.response?.data?.message || 'Server error processing action';
@@ -942,9 +976,7 @@ export const FinanceReimbursementReviewPage = () => {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  // filter
+  };  // filter
   const filteredClaims = claims.filter(c => {
     return c.name.toLowerCase().includes(search.toLowerCase()) || 
            c.id.includes(search) || 
@@ -1072,7 +1104,8 @@ export const FinanceReimbursementReviewPage = () => {
                           variant="contained"
                           onClick={() => {
                             setSelectedClaim(claim);
-                            setFinanceRemarks('');
+                            setFinanceRemarks(claim.financeRemarks || '');
+                            setAdmissibleAmount(claim.admissibleAmount !== null ? claim.admissibleAmount : claim.hrRecommendedAmount || claim.claimAmount || 0);
                           }}
                           sx={{
                             fontSize: '0.72rem',
@@ -1126,6 +1159,23 @@ export const FinanceReimbursementReviewPage = () => {
 
             {/* Content */}
             <Box sx={{ flex: 1, overflowY: 'auto', p: 3 }}>
+              {selectedClaim.rawStatus === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED' && (
+                <Box sx={{ p: 2, bgcolor: '#FFF9E6', borderLeft: '4px solid #F39C12', borderRadius: '4px', mb: 3 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#D35400', mb: 0.5 }}>
+                    Clarification Requested
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: '#7F8C8D', mb: 0.5 }}>
+                    <strong>Requested By:</strong> Finance Checker
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: '#2C3E50', mb: 0.5 }}>
+                    <strong>Reason:</strong> "{selectedClaim.clarificationRemarks || selectedClaim.remarks || 'No details provided.'}"
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: '#C0392B', mt: 1, fontWeight: 600 }}>
+                    <strong>Required Action:</strong> Please review Checker remarks, adjust admissible amount or update remarks, and forward to Checker to resubmit.
+                  </Typography>
+                </Box>
+              )}
+
               {/* Claim Progress Timeline */}
               <Box sx={{ mb: 3.5 }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
@@ -1192,6 +1242,48 @@ export const FinanceReimbursementReviewPage = () => {
                     </Box>
                   </Grid>
                 </Grid>
+
+                {/* Finance Admissible & Deduction */}
+                <Box sx={{ mt: 2, p: 2, bgcolor: '#F5EEF8', borderRadius: 2, border: '1px solid #D5F5E3' }}>
+                  {((userRole === 'FINANCE_PREPARER') || (userRole === 'ADMIN' && (selectedClaim.rawStatus === 'FINANCE_REVIEW_PENDING' || selectedClaim.status === 'FINANCE_REVIEW_PENDING'))) ? (
+                    <Stack spacing={2}>
+                      <TextField
+                        fullWidth
+                        size="small"
+                        type="number"
+                        label="Finance Admissible Amount (₹) *"
+                        placeholder="Enter admissible amount..."
+                        value={admissibleAmount !== null ? admissibleAmount : ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAdmissibleAmount(val !== '' ? parseFloat(val) : 0);
+                        }}
+                        sx={{ bgcolor: '#FFFFFF' }}
+                      />
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Typography variant="caption" color="text.secondary">Deduction Amount:</Typography>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#C0392B' }}>
+                          {formatCurrency(Math.max(0, Number(selectedClaim.claimAmount) - Number(admissibleAmount || 0)))}
+                        </Typography>
+                      </Box>
+                    </Stack>
+                  ) : (
+                    <Grid container spacing={2}>
+                      <Grid item xs={6}>
+                        <Typography variant="caption" color="text.secondary" display="block">FINANCE ADMISSIBLE</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700, color: '#1B4F72' }}>
+                          {formatCurrency(selectedClaim.admissibleAmount || 0)}
+                        </Typography>
+                      </Grid>
+                      <Grid item xs={6}>
+                        <Typography variant="caption" color="text.secondary" display="block">DEDUCTION</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700, color: '#922B21' }}>
+                          {formatCurrency(Math.max(0, Number(selectedClaim.claimAmount) - Number(selectedClaim.admissibleAmount || 0)))}
+                        </Typography>
+                      </Grid>
+                    </Grid>
+                  )}
+                </Box>
               </Box>
 
               {/* Uploaded Files */}
@@ -1334,52 +1426,159 @@ export const FinanceReimbursementReviewPage = () => {
 
             {/* Footer Actions */}
             <Box sx={{ px: 3, py: 2.5, borderTop: '1px solid rgba(0,0,0,0.06)', bgcolor: '#F9FAFB' }}>
-              <Grid container spacing={2}>
-                <Grid item xs={4}>
-                  <Button
-                    fullWidth
-                    variant="outlined"
-                    color="warning"
-                    disabled={submitting}
-                    onClick={() => handleAction('CLARIFICATION_REQUIRED')}
-                    sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
-                  >
-                    Clarification
-                  </Button>
+              {userRole === 'FINANCE_CHECKER' ? (
+                <Grid container spacing={2}>
+                  {selectedClaim.rawStatus === 'FINANCE_CHECKER_PENDING' ? (
+                    <>
+                      <Grid item xs={6}>
+                        <Button
+                          fullWidth
+                          variant="outlined"
+                          color="warning"
+                          disabled={submitting}
+                          onClick={() => {
+                            setClarificationTarget('Finance Preparer');
+                            setClarificationStatus('FINANCE_PREPARER_CLARIFICATION_REQUIRED');
+                            setClarificationDialogOpen(true);
+                          }}
+                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+                        >
+                          Clarify (Preparer)
+                        </Button>
+                      </Grid>
+                      <Grid item xs={6}>
+                        <Button
+                          fullWidth
+                          variant="outlined"
+                          color="warning"
+                          disabled={submitting}
+                          onClick={() => {
+                            setClarificationTarget('HR');
+                            setClarificationStatus('HR_CLARIFICATION_REQUIRED');
+                            setClarificationDialogOpen(true);
+                          }}
+                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+                        >
+                          Clarify (HR)
+                        </Button>
+                      </Grid>
+                      <Grid item xs={6}>
+                        <Button
+                          fullWidth
+                          variant="outlined"
+                          color="error"
+                          disabled={submitting}
+                          onClick={() => setRejectionDialogOpen(true)}
+                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+                        >
+                          Reject
+                        </Button>
+                      </Grid>
+                      <Grid item xs={6}>
+                        <Button
+                          fullWidth
+                          variant="contained"
+                          color="success"
+                          disabled={submitting}
+                          onClick={() => handleAction('APPROVED')}
+                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none', bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
+                        >
+                          Approve
+                        </Button>
+                      </Grid>
+                    </>
+                  ) : selectedClaim.rawStatus === 'FINANCE_APPROVED' ? (
+                    <Grid item xs={12}>
+                      <Button
+                        fullWidth
+                        variant="contained"
+                        color="primary"
+                        disabled={submitting}
+                        onClick={() => handleAction('PAID')}
+                        sx={{ py: 1.25, fontWeight: 700, fontSize: '0.85rem', textTransform: 'none', bgcolor: '#0A3D62', '&:hover': { bgcolor: '#061E30' } }}
+                      >
+                        Release Payment
+                      </Button>
+                    </Grid>
+                  ) : null}
                 </Grid>
-                <Grid item xs={4}>
-                  <Button
-                    fullWidth
-                    variant="outlined"
-                    color="error"
-                    disabled={submitting}
-                    onClick={() => handleAction('REJECTED')}
-                    sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
-                  >
-                    Reject
-                  </Button>
+              ) : (
+                <Grid container spacing={2}>
+                  {['FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(selectedClaim.rawStatus) ? (
+                    <>
+                      <Grid item xs={4}>
+                        <Button
+                          fullWidth
+                          variant="outlined"
+                          color="warning"
+                          disabled={submitting}
+                          onClick={() => {
+                            setClarificationTarget('HR');
+                            setClarificationStatus('HR_CLARIFICATION_REQUIRED');
+                            setClarificationDialogOpen(true);
+                          }}
+                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+                        >
+                          Clarify (HR)
+                        </Button>
+                      </Grid>
+                      <Grid item xs={4}>
+                        <Button
+                          fullWidth
+                          variant="outlined"
+                          color="error"
+                          disabled={submitting}
+                          onClick={() => setRejectionDialogOpen(true)}
+                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+                        >
+                          Reject
+                        </Button>
+                      </Grid>
+                      <Grid item xs={4}>
+                        <Button
+                          fullWidth
+                          variant="contained"
+                          color="success"
+                          disabled={submitting}
+                          onClick={() => handleAction('FORWARD')}
+                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none', bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
+                        >
+                          Forward
+                        </Button>
+                      </Grid>
+                    </>
+                  ) : null}
                 </Grid>
-                <Grid item xs={4}>
-                  <Button
-                    fullWidth
-                    variant="contained"
-                    color="success"
-                    disabled={submitting}
-                    onClick={() => handleAction('APPROVED')}
-                    sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none', bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
-                  >
-                    Approve
-                  </Button>
-                </Grid>
-              </Grid>
+              )}
             </Box>
           </Box>
         )}
       </Drawer>
 
+      <RejectionDialog
+        open={rejectionDialogOpen}
+        onClose={() => setRejectionDialogOpen(false)}
+        onSubmit={(remarks) => {
+          setRejectionDialogOpen(false);
+          handleAction('REJECTED', remarks);
+        }}
+      />
+
+      <ClarificationDialog
+        open={clarificationDialogOpen}
+        onClose={() => setClarificationDialogOpen(false)}
+        title={`Request Clarification from ${clarificationTarget}`}
+        targetLabel={clarificationTarget}
+        onSubmit={(remarks) => {
+          setClarificationDialogOpen(false);
+          handleAction(clarificationStatus, remarks);
+        }}
+      />
+
       <Snackbar open={toastOpen} autoHideDuration={5000} onClose={() => setToastOpen(false)}>
         <Alert severity={toastSeverity} onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>{toastMsg}</Alert>
       </Snackbar>
+
     </DashboardLayout>
   );
 };

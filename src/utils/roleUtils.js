@@ -5,6 +5,8 @@ export const ROLE_ROUTES = {
   EMPLOYEE: '/employee-dashboard',
   HR: '/approve-reject',
   FINANCE: '/finance-dashboard',
+  FINANCE_PREPARER: '/finance-dashboard',
+  FINANCE_CHECKER: '/finance-dashboard',
   ADMIN: '/admin-dashboard',
   HOSPITAL: '/hospital/dashboard',
 };
@@ -25,6 +27,8 @@ export const ROLE_META = {
   EMPLOYEE: { label: 'Employee', color: '#2874A6' },
   HR: { label: 'Human Resources', color: '#6C3483' },
   FINANCE: { label: 'Finance', color: '#B7770D' },
+  FINANCE_PREPARER: { label: 'Finance Preparer', color: '#8E44AD' },
+  FINANCE_CHECKER: { label: 'Finance Checker', color: '#E67E22' },
   ADMIN: { label: 'Administrator', color: '#C0392B' },
   HOSPITAL: { label: 'Hospital Staff', color: '#0E6655' },
 };

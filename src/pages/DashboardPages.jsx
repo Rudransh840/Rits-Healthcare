@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { ClaimDetailsDialog } from '../components/ClaimTimeline';
 import {
   Grid,
   Card,
@@ -32,12 +31,7 @@ import {
   Snackbar,
   CircularProgress,
   Divider,
-  List,
-  ListItem,
-  ListItemAvatar,
-  ListItemText,
   IconButton,
-  Tooltip,
   Stack,
 } from '@mui/material';
 import {
@@ -46,38 +40,66 @@ import {
   Cancel,
   Receipt,
   FilePresent,
-  CalendarMonth,
   LocalHospital,
   Warning,
-  People,
   TrendingUp,
   AccountBalanceWallet,
   Edit,
   Visibility,
   Analytics,
-  Close,
-  History,
-  FactCheck,
   HourglassEmpty,
 } from '@mui/icons-material';
+
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../layouts/DashboardLayout';
 import { apiClient } from '../services/authService';
 import authService from '../services/authService';
+import { ClaimDetailsDialog } from '../components/ClaimTimeline';
 
 // Helper for currency formatting
 const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ── 1. EMPLOYEE DASHBOARD ────────────────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────────────────────
+// Friendly status labels â€” never show raw DB values to user
+const getFriendlyStatus = (rawStatus) => {
+  const s = String(rawStatus || '').toUpperCase();
+  const map = {
+    'PENDING': 'Request Raised',
+    'REQUEST_SUBMITTED': 'Request Raised',
+    'SUBMITTED': 'Request Raised',
+    'NEW': 'Request Raised',
+    'WAITING_DOCUMENT_UPLOAD': 'HR Approved â€” Awaiting Documents',
+    'HR_APPROVED': 'HR Approved â€” Awaiting Documents',
+    'DOCUMENTS_SUBMITTED': 'Documents Uploaded',
+    'HR_VERIFICATION_PENDING': 'Awaiting HR Verification',
+    'UNDER_INTERNAL_REVIEW': 'Under Internal Review',
+    'CLARIFICATION_REQUIRED': 'Action Required',
+    'EMPLOYEE_CLARIFICATION_REQUIRED': 'Action Required',
+    'HR_CLARIFICATION_REQUIRED': 'Under Internal Review',
+    'FINANCE_REVIEW_PENDING': 'Finance Review',
+    'FINANCE_PREPARER_CLARIFICATION_REQUIRED': 'Finance Clarification Pending',
+    'FINANCE_CHECKER_PENDING': 'Finance Verification',
+    'FINANCE_APPROVED': 'Approved for Payment',
+    'APPROVED': 'Approved for Payment',
+    'PAID': 'Payment Released',
+    'COMPLETED': 'Payment Released',
+    'REIMBURSED': 'Payment Released',
+    'HR_REJECTED': 'Rejected',
+    'FINANCE_REJECTED': 'Rejected',
+    'REJECTED': 'Rejected',
+  };
+  return map[s] || rawStatus || 'Pending';
+};
+
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â”€â”€ 1. EMPLOYEE DASHBOARD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const EmployeeDashboard = () => {
   const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
   const [claims, setClaims] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [trackClaim, setTrackClaim] = useState(null);
-  const [trackOpen, setTrackOpen] = useState(false);
+  const [selectedClaimForDetails, setSelectedClaimForDetails] = useState(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -121,8 +143,8 @@ export const EmployeeDashboard = () => {
     );
   }
 
-  const approvedSum = (Array.isArray(claims) ? claims : []).filter(c => c.status === 'APPROVED' || c.status === 'PAID').reduce((sum, c) => sum + c.claimAmount, 0);
-  const pendingSum = (Array.isArray(claims) ? claims : []).filter(c => c.status === 'PENDING').reduce((sum, c) => sum + c.claimAmount, 0);
+  const claimsArr = Array.isArray(claims) ? claims : [];
+  const approvedSum = claimsArr.filter(c => ['APPROVED', 'PAID', 'FINANCE_APPROVED', 'REIMBURSED', 'COMPLETED'].includes(c.rawStatus || c.status)).reduce((sum, c) => sum + (c.claimAmount || 0), 0);
 
   const calculateAge = (dobString) => {
     if (!dobString) return 0;
@@ -131,246 +153,232 @@ export const EmployeeDashboard = () => {
     const today = new Date();
     let age = today.getFullYear() - dob.getFullYear();
     const m = today.getMonth() - dob.getMonth();
-    if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
-      age--;
-    }
+    if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
     return age;
   };
 
   const age = profile?.dob ? calculateAge(profile.dob) : 0;
 
+  const rejectedClaimsList = claimsArr.filter(c => ['HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED'].includes(c.rawStatus || c.status));
+  const clarificationClaimsList = claimsArr.filter(c => ['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(c.rawStatus || c.status));
+  const actionItems = [...clarificationClaimsList.map(c => ({ type: 'clarification', claim: c })), ...rejectedClaimsList.map(c => ({ type: 'rejection', claim: c }))];
+
+  const totalClaims = claimsArr.length;
+  const approvedCount = claimsArr.filter(c => ['APPROVED', 'PAID', 'FINANCE_APPROVED', 'REIMBURSED', 'COMPLETED'].includes(c.rawStatus || c.status)).length;
+  const pendingCount = claimsArr.filter(c => !['HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED', 'APPROVED', 'PAID', 'FINANCE_APPROVED', 'REIMBURSED', 'COMPLETED', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(c.rawStatus || c.status)).length;
+  const rejectedCount = rejectedClaimsList.length;
+  const clarCount = clarificationClaimsList.length;
+  const recentClaims = [...claimsArr].slice(0, 3);
+
   return (
     <DashboardLayout title="Employee Portal">
-      <Grid container spacing={3}>
+      <Stack spacing={3}>
+        {/* â”€â”€ Age Warning Banner â”€â”€ */}
         {age >= 40 && (
-          <Grid item xs={12}>
-            <Alert
-              severity="warning"
-              variant="filled"
-              icon={<Warning sx={{ fontSize: 22 }} />}
-              sx={{
-                borderRadius: '8px',
-                fontWeight: 600,
-                background: 'linear-gradient(135deg, #DD6B20 0%, #C05621 100%)',
-                boxShadow: '0 4px 12px rgba(221, 107, 32, 0.2)',
-                py: 1.5,
-              }}
-            >
-              Mandatory Annual Medical Examination Notice: As per RITES Enterprise Medical Policy, all employees aged 40 and above are required to undergo a comprehensive health assessment. Please schedule your checkup or submit your latest report.
-            </Alert>
-          </Grid>
+          <Alert severity="warning" variant="filled" icon={<Warning sx={{ fontSize: 22 }} />}
+            sx={{ borderRadius: '8px', fontWeight: 600, background: 'linear-gradient(135deg, #DD6B20 0%, #C05621 100%)', boxShadow: '0 4px 12px rgba(221, 107, 32, 0.2)', py: 1.5 }}>
+            Mandatory Annual Medical Examination Notice: As per RITES Enterprise Medical Policy, all employees aged 40 and above are required to undergo a comprehensive health assessment. Please schedule your checkup or submit your latest report.
+          </Alert>
         )}
-        {/* Profile and Completeness Panel */}
-        <Grid item xs={12} md={5}>
-          <Card sx={{ background: 'linear-gradient(135deg, #0A3D62 0%, #1A5276 100%)', color: '#fff', height: '100%' }}>
-            <CardContent sx={{ p: 4 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5, mb: 3.5 }}>
-                <Avatar sx={{ bgcolor: '#17A589', width: 68, height: 68, fontSize: '1.8rem', border: '3px solid rgba(255,255,255,0.2)' }}>
-                  {profile?.name?.charAt(0)}
-                </Avatar>
-                <Box>
-                  <Typography variant="h5" sx={{ fontFamily: '"IBM Plex Serif", Georgia, serif', fontWeight: 700 }}>
-                    {profile?.name}
-                  </Typography>
-                  <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.7)', mt: 0.5 }}>
-                    {profile?.designation} ({profile?.sbu})
-                  </Typography>
-                </Box>
-              </Box>
 
-              <Divider sx={{ borderColor: 'rgba(255,255,255,0.1)', mb: 3 }} />
-
-              <Box sx={{ mb: 4 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>
-                    Medical Profile Completeness
-                  </Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 700, color: '#17A589' }}>
-                    {profile?.profileCompleted || 45}%
-                  </Typography>
-                </Box>
-                <LinearProgress
-                  variant="determinate"
-                  value={profile?.profileCompleted || 45}
-                  sx={{
-                    height: 10,
-                    borderRadius: 5,
-                    bgcolor: 'rgba(255,255,255,0.1)',
-                    '& .MuiLinearProgress-bar': { bgcolor: '#17A589' }
-                  }}
-                />
-              </Box>
-
-              <Box sx={{ display: 'flex', gap: 2 }}>
-                <Button variant="contained" onClick={() => navigate('/employee/profile')} sx={{ bgcolor: '#17A589', '&:hover': { bgcolor: '#148F77' }, flex: 1 }}>
-                  Update Profile
-                </Button>
-                <Button variant="outlined" onClick={() => navigate('/employee/upload-bills')} sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)', '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,0.05)' }, flex: 1 }}>
-                  Submit Claim
-                </Button>
-              </Box>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        {/* Claim Statistics Grid */}
-        <Grid item xs={12} md={7}>
-          <Grid container spacing={3}>
-            {/* Approved Claims */}
-            <Grid item xs={12} sm={6}>
-              <Card sx={{ background: '#fff', borderLeft: '5px solid #1E8449' }}>
-                <CardContent sx={{ p: 3 }}>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <Box>
-                      <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                        Reimbursement Paid
-                      </Typography>
-                      <Typography variant="h4" sx={{ fontWeight: 800, color: '#1E8449', mt: 1 }}>
-                        {formatCurrency(approvedSum)}
-                      </Typography>
-                    </Box>
-                    <Avatar sx={{ bgcolor: '#E8F8F5', color: '#1E8449' }}><AccountBalanceWallet /></Avatar>
+        {/* â”€â”€ ROW 1: Profile Card + Claims Summary â”€â”€ */}
+        <Grid container spacing={3}>
+          <Grid item xs={12} md={5}>
+            <Card sx={{ background: 'linear-gradient(135deg, #0A3D62 0%, #1A5276 100%)', color: '#fff', height: '100%' }}>
+              <CardContent sx={{ p: 3.5 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5, mb: 3 }}>
+                  <Avatar sx={{ bgcolor: '#17A589', width: 64, height: 64, fontSize: '1.7rem', border: '3px solid rgba(255,255,255,0.2)' }}>
+                    {profile?.name?.charAt(0)}
+                  </Avatar>
+                  <Box>
+                    <Typography variant="h6" sx={{ fontFamily: '"IBM Plex Serif", Georgia, serif', fontWeight: 700, lineHeight: 1.2 }}>{profile?.name}</Typography>
+                    <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.7)', mt: 0.5 }}>{profile?.designation}</Typography>
+                    <Chip label={profile?.sbu} size="small" sx={{ mt: 0.5, bgcolor: 'rgba(255,255,255,0.15)', color: '#fff', fontWeight: 600, fontSize: '0.68rem', height: 20 }} />
                   </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-
-            {/* Pending Claims */}
-            <Grid item xs={12} sm={6}>
-              <Card sx={{ background: '#fff', borderLeft: '5px solid #B7770D' }}>
-                <CardContent sx={{ p: 3 }}>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <Box>
-                      <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                        Pending Approval
-                      </Typography>
-                      <Typography variant="h4" sx={{ fontWeight: 800, color: '#B7770D', mt: 1 }}>
-                        {formatCurrency(pendingSum)}
-                      </Typography>
-                    </Box>
-                    <Avatar sx={{ bgcolor: '#FEF9E7', color: '#B7770D' }}><Receipt /></Avatar>
+                </Box>
+                <Divider sx={{ borderColor: 'rgba(255,255,255,0.1)', mb: 2.5 }} />
+                <Box sx={{ mb: 3 }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                    <Typography variant="caption" sx={{ fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>Medical Profile Completeness</Typography>
+                    <Typography variant="caption" sx={{ fontWeight: 700, color: '#17A589' }}>{profile?.profileCompleted || 45}%</Typography>
                   </Box>
-                </CardContent>
-              </Card>
-            </Grid>
+                  <LinearProgress variant="determinate" value={profile?.profileCompleted || 45}
+                    sx={{ height: 8, borderRadius: 5, bgcolor: 'rgba(255,255,255,0.1)', '& .MuiLinearProgress-bar': { bgcolor: '#17A589' } }} />
+                </Box>
+                <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: 'wrap' }}>
+                  <Box><Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.55)' }}>Blood Group</Typography><Typography variant="body2" sx={{ fontWeight: 700 }}>{profile?.bloodGroup || 'N/A'}</Typography></Box>
+                  <Box><Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.55)' }}>Emp No</Typography><Typography variant="body2" sx={{ fontWeight: 700 }}>{profile?.empNo || 'N/A'}</Typography></Box>
+                  <Box><Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.55)' }}>Total Reimbursed</Typography><Typography variant="body2" sx={{ fontWeight: 700, color: '#17A589' }}>{formatCurrency(approvedSum)}</Typography></Box>
+                </Box>
+                <Box sx={{ display: 'flex', gap: 1.5 }}>
+                  <Button variant="contained" size="small" onClick={() => navigate('/employee/profile')}
+                    sx={{ bgcolor: '#17A589', '&:hover': { bgcolor: '#148F77' }, flex: 1, textTransform: 'none', fontWeight: 600 }}>Update Profile</Button>
+                  <Button variant="outlined" size="small" onClick={() => navigate('/checkup-request')}
+                    sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)', '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,0.05)' }, flex: 1, textTransform: 'none', fontWeight: 600 }}>New Request</Button>
+                </Box>
+              </CardContent>
+            </Card>
+          </Grid>
 
-            {/* Medical History */}
-            <Grid item xs={12}>
-              <Card sx={{ background: '#fff' }}>
-                <CardContent sx={{ p: 3 }}>
-                  <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <LocalHospital sx={{ color: '#17A589' }} /> Medical Logs & History
-                  </Typography>
-                  {profile?.medicalHistory?.length === 0 ? (
-                    <Typography variant="body2" color="text.secondary">No existing medical conditions listed.</Typography>
-                  ) : (
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                      {profile?.medicalHistory?.map((med, idx) => (
-                        <Chip key={idx} label={med} variant="outlined" sx={{ borderColor: '#E5E7EB', color: '#566573', fontWeight: 500 }} />
-                      ))}
-                    </Box>
-                  )}
-                </CardContent>
-              </Card>
-            </Grid>
+          <Grid item xs={12} md={7}>
+            <Card sx={{ height: '100%', border: '1px solid #E5E7EB' }}>
+              <CardContent sx={{ p: 3 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2.5 }}>
+                  <Typography variant="subtitle1" fontWeight={800} color="#0A3D62">Claims Overview</Typography>
+                  <Button size="small" variant="outlined" onClick={() => navigate('/employee/my-claims')}
+                    sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', borderColor: '#0A3D62', color: '#0A3D62' }}>View All Claims</Button>
+                </Box>
+                <Grid container spacing={1.5} sx={{ mb: 2.5 }}>
+                  {[
+                    { label: 'Total Claims', value: totalClaims, color: '#0A3D62', bg: '#EAF2F8' },
+                    { label: 'Approved', value: approvedCount, color: '#1E8449', bg: '#E8F8F5' },
+                    { label: 'Pending', value: pendingCount, color: '#B7770D', bg: '#FEF9E7' },
+                    { label: 'Rejected', value: rejectedCount, color: '#C0392B', bg: '#FADBD8' },
+                    { label: 'Action Req.', value: clarCount, color: '#D35400', bg: '#FEF5EB' },
+                  ].map(({ label, value, color, bg }) => (
+                    <Grid item xs={6} sm={2.4} key={label}>
+                      <Box sx={{ p: 1.5, bgcolor: bg, borderRadius: 2, textAlign: 'center', border: `1px solid ${color}22` }}>
+                        <Typography variant="h5" fontWeight={800} color={color}>{value}</Typography>
+                        <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ fontSize: '0.68rem' }}>{label}</Typography>
+                      </Box>
+                    </Grid>
+                  ))}
+                </Grid>
+                <Divider sx={{ mb: 2 }} />
+                <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: '0.8px' }}>Quick Actions</Typography>
+                <Grid container spacing={1.5} sx={{ mt: 0.5 }}>
+                  {[
+                    { label: 'Submit Checkup Request', path: '/checkup-request', color: '#0A3D62', icon: <LocalHospital sx={{ fontSize: 16 }} /> },
+                    { label: 'Upload Documents', path: '/employee/upload-checkup', color: '#17A589', icon: <FilePresent sx={{ fontSize: 16 }} /> },
+                    { label: 'My Claims', path: '/employee/my-claims', color: '#8E44AD', icon: <Receipt sx={{ fontSize: 16 }} /> },
+                    { label: 'Submit Bill', path: '/employee/upload-bills', color: '#B7770D', icon: <AccountBalanceWallet sx={{ fontSize: 16 }} /> },
+                  ].map(({ label, path, color, icon }) => (
+                    <Grid item xs={6} key={label}>
+                      <Button fullWidth variant="outlined" startIcon={icon} onClick={() => navigate(path)} size="small"
+                        sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.72rem', borderColor: `${color}44`, color, justifyContent: 'flex-start', '&:hover': { bgcolor: `${color}0A`, borderColor: color } }}>
+                        {label}
+                      </Button>
+                    </Grid>
+                  ))}
+                </Grid>
+              </CardContent>
+            </Card>
           </Grid>
         </Grid>
 
-        {/* Upcoming Checkups & Dynamic Claims List */}
-        <Grid item xs={12} md={6}>
-          <Card sx={{ background: '#fff', height: '100%' }}>
-            <CardContent sx={{ p: 3 }}>
-              <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 2.5, display: 'flex', alignItems: 'center', gap: 1 }}>
-                <CalendarMonth sx={{ color: '#0A3D62' }} /> Upcoming Checkups & Appointments
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-                No upcoming checkups or appointments.
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        {/* Claims Directory */}
-        <Grid item xs={12} md={6}>
-          <Card sx={{ background: '#fff', height: '100%' }}>
-            <CardContent sx={{ p: 3 }}>
-              <Typography variant="subtitle1" fontWeight={700} color="#0A3D62" sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Receipt sx={{ color: '#17A589' }} /> Recent Reimbursements
-              </Typography>
-              <TableContainer sx={{ border: 'none' }}>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell sx={{ fontWeight: 700, color: '#566573' }}>File / Claim</TableCell>
-                      <TableCell sx={{ fontWeight: 700, color: '#566573' }}>Amount</TableCell>
-                      <TableCell sx={{ fontWeight: 700, color: '#566573' }}>Status</TableCell>
-                      <TableCell align="center" sx={{ fontWeight: 700, color: '#566573' }}>Action</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {claims.map((claim) => (
-                      <TableRow key={claim._id} hover>
-                        <TableCell sx={{ fontSize: '0.82rem', fontWeight: 500 }}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <FilePresent sx={{ fontSize: 16, color: '#7F8C8D' }} />
-                            {claim.filename.length > 20 ? claim.filename.substring(0, 17) + '...' : claim.filename}
+        {/* â”€â”€ ROW 2: Action Center â”€â”€ */}
+        <Card sx={{ border: actionItems.length > 0 ? '1px solid #F39C12' : '1px solid #E5E7EB' }}>
+          <CardContent sx={{ p: 3 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: actionItems.length > 0 ? 2 : 0 }}>
+              <Box sx={{ width: 36, height: 36, borderRadius: '50%', bgcolor: actionItems.length > 0 ? '#FEF9E7' : '#F4F6F7', display: 'flex', alignItems: 'center', justifyContent: 'center', border: `2px solid ${actionItems.length > 0 ? '#F39C12' : '#E5E7EB'}` }}>
+                {actionItems.length > 0 ? <Warning sx={{ fontSize: 18, color: '#F39C12' }} /> : <CheckCircle sx={{ fontSize: 18, color: '#1E8449' }} />}
+              </Box>
+              <Box>
+                <Typography variant="subtitle1" fontWeight={800} color="#0A3D62">
+                  Action Center
+                  {actionItems.length > 0 && <Chip label={actionItems.length} size="small" sx={{ ml: 1, bgcolor: '#C0392B', color: '#fff', fontWeight: 700, height: 20, fontSize: '0.7rem' }} />}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {actionItems.length > 0 ? `${actionItems.length} item(s) require your attention` : 'No pending actions â€” all up to date'}
+                </Typography>
+              </Box>
+            </Box>
+            {actionItems.length > 0 && (
+              <Stack spacing={1.5}>
+                {actionItems.map(({ type, claim }) => {
+                  const claimId = `EHC-${String(claim.id || claim._id).padStart(6, '0')}`;
+                  if (type === 'clarification') {
+                    return (
+                      <Box key={claim.id || claim._id} sx={{ display: 'flex', alignItems: 'center', gap: 2, p: 2, borderRadius: 2, border: '1px solid #F39C1244', bgcolor: '#FFFBF2', flexWrap: 'wrap' }}>
+                        <Box sx={{ width: 34, height: 34, borderRadius: '50%', flexShrink: 0, bgcolor: '#FEF9E7', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #F39C12' }}>
+                          <Warning sx={{ fontSize: 16, color: '#E67E22' }} />
+                        </Box>
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                          <Typography variant="body2" fontWeight={800} color="#D35400">âš  Clarification Required â€” {claimId}</Typography>
+                          <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', mt: 0.25 }}>
+                            <Typography variant="caption" color="text.secondary"><strong>Requested By:</strong> HR</Typography>
+                            <Typography variant="caption" color="text.secondary"><strong>Date:</strong> {claim.uploadDate ? new Date(claim.uploadDate).toLocaleDateString('en-IN') : 'N/A'}</Typography>
+                            <Typography variant="caption" color="text.secondary"><strong>Type:</strong> {claim.claimType || 'N/A'}</Typography>
                           </Box>
-                        </TableCell>
-                        <TableCell sx={{ fontSize: '0.82rem', fontWeight: 600 }}>{formatCurrency(claim.claimAmount)}</TableCell>
-                        <TableCell>
-                          <Chip
-                            label={claim.status}
-                            size="small"
-                            sx={{
-                              height: 20,
-                              fontSize: '0.65rem',
-                              fontWeight: 700,
-                              background: claim.status === 'APPROVED' ? '#E8F8F5' : claim.status === 'PENDING' ? '#FEF9E7' : '#FADBD8',
-                              color: claim.status === 'APPROVED' ? '#1E8449' : claim.status === 'PENDING' ? '#B7770D' : '#C0392B',
-                            }}
-                          />
-                        </TableCell>
-                        <TableCell align="center">
-                          <Button
-                            variant="outlined"
-                            size="small"
-                            onClick={() => { setTrackClaim(claim); setTrackOpen(true); }}
-                            sx={{
-                              fontSize: '0.68rem',
-                              py: 0.2,
-                              px: 0.8,
-                              borderColor: '#0A3D62',
-                              color: '#0A3D62',
-                              textTransform: 'none',
-                            }}
-                          >
-                            Track
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
+                        </Box>
+                        <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>
+                          <Button variant="contained" size="small" onClick={() => navigate(`/employee/resolve-clarification/${claim.id || claim._id}`)}
+                            sx={{ textTransform: 'none', fontWeight: 700, fontSize: '0.75rem', bgcolor: '#E67E22', '&:hover': { bgcolor: '#D35400' } }}>Resolve</Button>
+                          <Button variant="outlined" size="small" onClick={() => { setSelectedClaimForDetails(claim); setDetailsOpen(true); }}
+                            sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', borderColor: '#E67E22', color: '#E67E22' }}>View Details</Button>
+                        </Box>
+                      </Box>
+                    );
+                  }
+                  return (
+                    <Box key={claim.id || claim._id} sx={{ display: 'flex', alignItems: 'center', gap: 2, p: 2, borderRadius: 2, border: '1px solid #E5737344', bgcolor: '#FFF8F8', flexWrap: 'wrap' }}>
+                      <Box sx={{ width: 34, height: 34, borderRadius: '50%', flexShrink: 0, bgcolor: '#FADBD8', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #E57373' }}>
+                        <Cancel sx={{ fontSize: 16, color: '#C0392B' }} />
+                      </Box>
+                      <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Typography variant="body2" fontWeight={800} color="#C0392B">âŒ Claim Rejected â€” {claimId}</Typography>
+                        <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', mt: 0.25 }}>
+                          <Typography variant="caption" color="text.secondary"><strong>Rejected By:</strong> {claim.rejectedBy || 'Approver'}</Typography>
+                          <Typography variant="caption" color="text.secondary"><strong>Date:</strong> {claim.rejectionDate ? new Date(claim.rejectionDate).toLocaleDateString('en-IN') : 'N/A'}</Typography>
+                        </Box>
+                      </Box>
+                      <Button variant="outlined" size="small" color="error" onClick={() => { setSelectedClaimForDetails(claim); setDetailsOpen(true); }}
+                        sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', flexShrink: 0 }}>View Details</Button>
+                    </Box>
+                  );
+                })}
+              </Stack>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* â”€â”€ ROW 3: Recent Claims â”€â”€ */}
+        {recentClaims.length > 0 && (
+          <Card sx={{ border: '1px solid #E5E7EB' }}>
+            <CardContent sx={{ p: 3 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                <Typography variant="subtitle1" fontWeight={800} color="#0A3D62">Recent Claims</Typography>
+                <Button size="small" onClick={() => navigate('/employee/my-claims')} sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', color: '#0A3D62' }}>View All â†’</Button>
+              </Box>
+              <Stack spacing={1}>
+                {recentClaims.map(c => {
+                  const rawS = c.rawStatus || c.status || 'PENDING';
+                  const isRej = ['HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED'].includes(rawS);
+                  const isApp = ['APPROVED', 'PAID', 'FINANCE_APPROVED', 'REIMBURSED', 'COMPLETED'].includes(rawS);
+                  const isClar = ['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(rawS);
+                  const sColor = isRej ? '#C0392B' : isApp ? '#1E8449' : isClar ? '#D35400' : '#B7770D';
+                  const sBg = isRej ? '#FADBD8' : isApp ? '#E8F8F5' : isClar ? '#FEF5EB' : '#FEF9E7';
+                  return (
+                    <Box key={c.id || c._id} sx={{ display: 'flex', alignItems: 'center', gap: 2, p: 1.5, borderRadius: 1.5, bgcolor: '#F9FAFB', border: '1px solid #F0F0F0', flexWrap: 'wrap' }}>
+                      <Receipt sx={{ fontSize: 18, color: '#0A3D62', flexShrink: 0 }} />
+                      <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Typography variant="body2" fontWeight={700} color="#2C3E50">EHC-{String(c.id || c._id).padStart(6, '0')} Â· {c.claimType || 'N/A'}</Typography>
+                        <Typography variant="caption" color="text.secondary">{c.hospitalName || 'N/A'} Â· {c.uploadDate ? new Date(c.uploadDate).toLocaleDateString('en-IN') : 'N/A'}</Typography>
+                      </Box>
+                      <Chip label={getFriendlyStatus(rawS)} size="small" sx={{ bgcolor: sBg, color: sColor, fontWeight: 700, fontSize: '0.68rem', height: 22 }} />
+                      <Typography variant="body2" fontWeight={700} color="#0A3D62" sx={{ flexShrink: 0, fontSize: '0.82rem' }}>{formatCurrency(c.claimAmount || 0)}</Typography>
+                      <IconButton size="small" onClick={() => { setSelectedClaimForDetails(c); setDetailsOpen(true); }} sx={{ color: '#0A3D62', flexShrink: 0 }}>
+                        <Visibility sx={{ fontSize: 16 }} />
+                      </IconButton>
+                    </Box>
+                  );
+                })}
+              </Stack>
             </CardContent>
           </Card>
-        </Grid>
-      </Grid>
-      <ClaimDetailsDialog
-        open={trackOpen}
-        onClose={() => setTrackOpen(false)}
-        claim={trackClaim}
-      />
+        )}
+      </Stack>
+
+      {selectedClaimForDetails && (
+        <ClaimDetailsDialog open={detailsOpen} onClose={() => { setDetailsOpen(false); setSelectedClaimForDetails(null); }} claim={selectedClaimForDetails} />
+      )}
     </DashboardLayout>
   );
 };
-
-// ─────────────────────────────────────────────────────────────────────────────
-// ── 2. HR DASHBOARD ──────────────────────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────────────────────
+// â”€â”€ 2. HR DASHBOARD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const HrDashboard = () => {
   const [employees, setEmployees] = useState([]);
-  const [stats, setStats] = useState(null);
   const [ehcStats, setEhcStats] = useState({
     waitingUpload: 0,
     docsSubmitted: 0,
@@ -387,12 +395,10 @@ export const HrDashboard = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        let empRes, statsRes, claimsRes;
+        let empRes, claimsRes;
         try {
           empRes = await apiClient.get('/api/employees');
-          statsRes = await apiClient.get('/api/employees/stats');
           setEmployees(empRes.data);
-          setStats(statsRes.data);
         } catch (apiErr) {
           console.warn('API Connection offline. Using mock HR datasets.');
           setEmployees([
@@ -401,10 +407,6 @@ export const HrDashboard = () => {
             { empNo: '100789', name: 'Neha Gupta', designation: 'Deputy General Manager (Finance)', sbu: 'FIN', placeOfPosting: 'Gurugram HQ', phoneNo: '+91 88888 77777', email: 'neha.gupta@rites.com', bloodGroup: 'B+', profileCompleted: 90 },
             { empNo: '100112', name: 'Vikram Singh', designation: 'Manager (Mfg)', sbu: 'MFG', placeOfPosting: 'Mumbai Office', phoneNo: '+91 77777 55555', email: 'vikram.singh@rites.com', bloodGroup: 'AB-', profileCompleted: 60 }
           ]);
-          setStats({
-            totalEmployees: 4,
-            disabledCount: 0,
-          });
         }
 
         try {
@@ -613,9 +615,9 @@ export const HrDashboard = () => {
   );
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ── 3. FINANCE DASHBOARD ─────────────────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â”€â”€ 3. FINANCE DASHBOARD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const FinanceDashboard = () => {
   const [claims, setClaims] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -847,9 +849,9 @@ export const FinanceDashboard = () => {
   );
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ── 4. ADMIN DASHBOARD ───────────────────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â”€â”€ 4. ADMIN DASHBOARD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const AdminDashboard = () => {
   const [users, setUsers] = useState([]);
   const [stats, setStats] = useState(null);
@@ -875,7 +877,8 @@ export const AdminDashboard = () => {
             { _id: '1', username: 'admin', role: 'ADMIN', active: true, employeeName: 'Arjun Mehta', sbu: 'IT', designation: 'General Manager (IT)' },
             { _id: '2', username: 'hr.user', role: 'HR', active: true, employeeName: 'Priya Sharma', sbu: 'HR', designation: 'Joint GM (HR)' },
             { _id: '3', username: 'employee', role: 'EMPLOYEE', active: true, employeeName: 'Rahul Verma', sbu: 'OPS', designation: 'Senior Systems Engineer' },
-            { _id: '4', username: 'finance', role: 'FINANCE', active: true, employeeName: 'Neha Gupta', sbu: 'FIN', designation: 'Deputy GM (Finance)' },
+            { _id: '4', username: 'finance.preparer', role: 'FINANCE_PREPARER', active: true, employeeName: 'Neha Gupta (Preparer)', sbu: 'FIN', designation: 'Deputy GM (Finance)' },
+            { _id: '5', username: 'finance.checker', role: 'FINANCE_CHECKER', active: true, employeeName: 'Amit Shah (Checker)', sbu: 'FIN', designation: 'GM (Finance)' },
           ]);
           setStats({
             totalUsers: 4,
@@ -1007,8 +1010,8 @@ export const AdminDashboard = () => {
                           size="small"
                           sx={{
                             fontWeight: 700,
-                            bgcolor: user.role === 'ADMIN' ? '#FDEDEC' : user.role === 'HR' ? '#F5EEF8' : user.role === 'FINANCE' ? '#FEF9E7' : '#EAF2F8',
-                            color: user.role === 'ADMIN' ? '#C0392B' : user.role === 'HR' ? '#6C3483' : user.role === 'FINANCE' ? '#B7770D' : '#2874A6',
+                            bgcolor: user.role === 'ADMIN' ? '#FDEDEC' : user.role === 'HR' ? '#F5EEF8' : user.role === 'FINANCE_PREPARER' ? '#F5EEF8' : user.role === 'FINANCE_CHECKER' ? '#FEF5EB' : '#EAF2F8',
+                            color: user.role === 'ADMIN' ? '#C0392B' : user.role === 'HR' ? '#6C3483' : user.role === 'FINANCE_PREPARER' ? '#8E44AD' : user.role === 'FINANCE_CHECKER' ? '#E67E22' : '#2874A6',
                           }}
                         />
                       </TableCell>
@@ -1049,9 +1052,9 @@ export const AdminDashboard = () => {
             <Select value={newRole} label="Designated Role" onChange={(e) => setNewRole(e.target.value)}>
               <MenuItem value="EMPLOYEE">EMPLOYEE</MenuItem>
               <MenuItem value="HR">HR MANAGER</MenuItem>
-              <MenuItem value="FINANCE">FINANCE AUDITOR</MenuItem>
+              <MenuItem value="FINANCE_PREPARER">FINANCE PREPARER</MenuItem>
+              <MenuItem value="FINANCE_CHECKER">FINANCE CHECKER</MenuItem>
               <MenuItem value="ADMIN">ADMINISTRATOR</MenuItem>
-              <MenuItem value="SBU">SBU HEAD</MenuItem>
               <MenuItem value="HOSPITAL">HOSPITAL STAFF</MenuItem>
             </Select>
           </FormControl>
@@ -1065,495 +1068,9 @@ export const AdminDashboard = () => {
   );
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ── 5. OTHER ROLES FALLBACKS (SBU & HOSPITAL) ────────────────────────────────
-// ─────────────────────────────────────────────────────────────────────────────
-export const SbuDashboard = () => {
-  const [claims, setClaims] = useState([]);
-  const [logs, setLogs] = useState([]);
-  
-  const [search, setSearch] = useState('');
-  const [filterMode, setFilterMode] = useState('ALL');
-  const [selectedClaim, setSelectedClaim] = useState(null);
-  const [openModal, setOpenModal] = useState(false);
-  const [remarks, setRemarks] = useState('');
-  const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
-  const [page, setPage] = useState(0);
-  const rowsPerPage = 5;
-
-  const fetchClaims = async () => {
-    try {
-      const res = await apiClient.get('/api/files/all');
-      const mapped = res.data.map(claim => ({
-        id: String(claim.id || claim._id),
-        empId: claim.uploadedBy || 'N/A',
-        name: claim.uploadedBy || 'Employee',
-        designation: 'Enterprise Staff',
-        type: claim.claimType || 'MEDICAL_BILL',
-        hospital: claim.sbu || 'RITES HQ Dispensary',
-        amount: claim.claimAmount || 0,
-        date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
-        status: claim.status || 'PENDING',
-        priority: 'MEDIUM',
-        summary: claim.remarks || 'Medical reimbursement claim submission.',
-        documents: claim.filename ? [{ name: claim.filename, size: '2.0 MB' }] : []
-      }));
-      setClaims(mapped);
-    } catch (err) {
-      console.error('Error fetching claims:', err);
-      setClaims([]);
-    }
-  };
-
-  useEffect(() => {
-    fetchClaims();
-
-    let savedLogs = localStorage.getItem('hc_sbu_logs');
-    if (!savedLogs) {
-      const initialLogs = [
-        { id: 1, text: 'Medical bill submitted by Neha Gupta', time: '1 day ago' },
-        { id: 2, text: 'Health Checkup requested by Rahul Verma', time: '2 days ago' },
-        { id: 3, text: 'Reimbursement request of Vikram Singh approved', time: '3 days ago' },
-      ];
-      localStorage.setItem('hc_sbu_logs', JSON.stringify(initialLogs));
-      savedLogs = JSON.stringify(initialLogs);
-    }
-    setLogs(JSON.parse(savedLogs));
-  }, []);
-
-  const addLog = (text) => {
-    const newLog = {
-      id: Date.now(),
-      text,
-      time: 'Just now'
-    };
-    const updated = [newLog, ...logs];
-    setLogs(updated);
-    localStorage.setItem('hc_sbu_logs', JSON.stringify(updated));
-  };
-
-  const handleAction = async (claimId, newStatus) => {
-    try {
-      await apiClient.put(`/api/files/approve/${claimId}`, {
-        status: newStatus,
-        remarks: remarks
-      });
-
-      const target = claims.find(c => c.id === claimId);
-      addLog(`${target ? target.name : 'Employee'} claim request marked ${newStatus.toLowerCase()} by SBU Manager`);
-      
-      setToast({
-        open: true,
-        message: `Claim ${claimId} successfully ${newStatus.toLowerCase()}.`,
-        severity: newStatus === 'APPROVED' ? 'success' : 'error'
-      });
-      fetchClaims();
-    } catch (err) {
-      console.error('Error updating claim status:', err);
-      setToast({
-        open: true,
-        message: 'Failed to update claim status on server.',
-        severity: 'error'
-      });
-    } finally {
-      setOpenModal(false);
-      setRemarks('');
-    }
-  };
-
-  const totalSubmissions = claims.length;
-  const pendingCount = claims.filter(c => c.status === 'PENDING').length;
-  const approvedCount = claims.filter(c => c.status === 'APPROVED').length;
-  const rejectedCount = claims.filter(c => c.status === 'REJECTED').length;
-
-  const filteredClaims = claims.filter(c => {
-    const matchesSearch = c.name.toLowerCase().includes(search.toLowerCase()) || c.id.toLowerCase().includes(search.toLowerCase());
-    
-    let matchesFilter = true;
-    if (filterMode === 'PENDING') matchesFilter = c.status === 'PENDING';
-    else if (filterMode === 'APPROVED') matchesFilter = c.status === 'APPROVED';
-    else if (filterMode === 'REJECTED') matchesFilter = c.status === 'REJECTED';
-    else if (filterMode === 'HIGH_PRIORITY') matchesFilter = c.priority === 'HIGH';
-    
-    return matchesSearch && matchesFilter;
-  });
-
-  const displayClaims = filterMode === 'RECENT' 
-    ? [...filteredClaims].sort((a,b) => b.date.localeCompare(a.date))
-    : filteredClaims;
-
-  const paginatedClaims = displayClaims.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
-
-  const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
-
-  return (
-    <DashboardLayout title="SBU Manager Portal">
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
-        
-        {/* Banner */}
-        <Box 
-          sx={{ 
-            background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', 
-            borderRadius: 3, 
-            p: 3, 
-            color: '#FFFFFF', 
-            border: '1px solid rgba(255,255,255,0.08)' 
-          }}
-        >
-          <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>SBU Manager Approval Center</Typography>
-          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>
-            Review pending healthcare checkup and medical bill reimbursement requests submitted by your business unit employees.
-          </Typography>
-        </Box>
-
-        {/* Overview Stats Cards */}
-        <Grid container spacing={3}>
-          {[
-            { title: 'Pending SBU Approvals', value: pendingCount, icon: <Warning sx={{ fontSize: 24, color: '#D35400' }} />, color: '#FEF9E7', border: 'rgba(211,84,0,0.15)' },
-            { title: 'Approved Today', value: approvedCount, icon: <CheckCircle sx={{ fontSize: 24, color: '#27AE60' }} />, color: '#E8F8F5', border: 'rgba(39,174,96,0.15)' },
-            { title: 'Rejected Claims', value: rejectedCount, icon: <Cancel sx={{ fontSize: 24, color: '#C0392B' }} />, color: '#FADBD8', border: 'rgba(192,57,43,0.15)' },
-            { title: 'Total Department Submissions', value: totalSubmissions, icon: <People sx={{ fontSize: 24, color: '#0A3D62' }} />, color: '#EAF2F8', border: 'rgba(10,61,98,0.15)' },
-          ].map((item, idx) => (
-            <Grid item xs={12} sm={6} md={3} key={idx}>
-              <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', boxShadow: '0 2px 10px rgba(0,0,0,0.01)', transition: 'transform 0.2s', '&:hover': { transform: 'translateY(-2px)' } }}>
-                <CardContent sx={{ p: 2.5, display: 'flex', alignItems: 'center', gap: 2 }}>
-                  <Box sx={{ width: 44, height: 44, borderRadius: 2.5, bgcolor: item.color, border: `1px solid ${item.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    {item.icon}
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', textTransform: 'uppercase' }}>{item.title}</Typography>
-                    <Typography variant="h5" sx={{ fontWeight: 800, mt: 0.25 }}>{item.value}</Typography>
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-          ))}
-        </Grid>
-
-        {/* Main Workstation Split Layout */}
-        <Grid container spacing={3.5}>
-          
-          {/* SBU Table */}
-          <Grid item xs={12} lg={8.5}>
-            <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', overflow: 'hidden' }}>
-              
-              {/* Table controls */}
-              <Box sx={{ p: 2.5, borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-                  <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Active Claims Purview</Typography>
-                  
-                  <TextField
-                    placeholder="Search by Employee or Request ID..."
-                    size="small"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    InputProps={{ startAdornment: <InputAdornment position="start"><Search sx={{ fontSize: 18, color: 'text.secondary' }} /></InputAdornment> }}
-                    sx={{ width: 280 }}
-                  />
-                </Box>
-
-                {/* Filter Chips */}
-                <Stack direction="row" spacing={1} flexWrap="wrap" gap={1}>
-                  {[
-                    { label: 'All Requests', val: 'ALL' },
-                    { label: 'Pending Reviews', val: 'PENDING' },
-                    { label: 'Approved Claims', val: 'APPROVED' },
-                    { label: 'Rejected Claims', val: 'REJECTED' },
-                    { label: 'High Priority', val: 'HIGH_PRIORITY' },
-                    { label: 'Recent Submissions', val: 'RECENT' },
-                  ].map((chip) => (
-                    <Chip
-                      key={chip.val}
-                      label={chip.label}
-                      onClick={() => setFilterMode(chip.val)}
-                      variant={filterMode === chip.val ? 'filled' : 'outlined'}
-                      size="small"
-                      sx={{
-                        fontSize: '0.72rem',
-                        fontWeight: 600,
-                        bgcolor: filterMode === chip.val ? '#0A3D62' : 'transparent',
-                        color: filterMode === chip.val ? '#fff' : 'text.primary',
-                        borderColor: 'rgba(0,0,0,0.12)',
-                        '&:hover': { bgcolor: filterMode === chip.val ? '#061E30' : 'rgba(0,0,0,0.04)' }
-                      }}
-                    />
-                  ))}
-                </Stack>
-              </Box>
-
-              {/* Table */}
-              <TableContainer>
-                <Table size="medium">
-                  <TableHead sx={{ bgcolor: '#0A1E36' }}>
-                    <TableRow>
-                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Request ID</TableCell>
-                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Employee</TableCell>
-                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Type</TableCell>
-                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Hospital</TableCell>
-                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Value</TableCell>
-                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Submitted Date</TableCell>
-                      <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Status</TableCell>
-                      <TableCell align="center" sx={{ color: '#fff', fontWeight: 700 }}>Actions</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {paginatedClaims.length > 0 ? (
-                      paginatedClaims.map((row) => (
-                        <TableRow key={row.id} hover>
-                          <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
-                          <TableCell sx={{ fontWeight: 600 }}>{row.name}</TableCell>
-                          <TableCell>{row.type}</TableCell>
-                          <TableCell>{row.hospital}</TableCell>
-                          <TableCell sx={{ fontWeight: 700 }}>{formatCurrency(row.amount)}</TableCell>
-                          <TableCell>{row.date}</TableCell>
-                          <TableCell>
-                            <Chip
-                              label={row.status}
-                              size="small"
-                              sx={{
-                                height: 20,
-                                fontSize: '0.64rem',
-                                fontWeight: 800,
-                                bgcolor: row.status === 'APPROVED' ? '#E8F8F5' : row.status === 'PENDING' ? '#FEF9E7' : '#FADBD8',
-                                color: row.status === 'APPROVED' ? '#1E8449' : row.status === 'PENDING' ? '#B7770D' : '#C0392B',
-                              }}
-                            />
-                          </TableCell>
-                          <TableCell align="center">
-                            <Stack direction="row" spacing={1} justifyContent="center">
-                              <Tooltip title="View Details Modal">
-                                <IconButton 
-                                  size="small" 
-                                  onClick={() => { setSelectedClaim(row); setRemarks(row.remarks || ''); setOpenModal(true); }}
-                                  sx={{ color: '#0A3D62', bgcolor: 'rgba(10,61,98,0.04)' }}
-                                >
-                                  <Visibility sx={{ fontSize: 16 }} />
-                                </IconButton>
-                              </Tooltip>
-
-                              {row.status === 'PENDING' && (
-                                <>
-                                  <Button 
-                                    size="small" 
-                                    variant="outlined" 
-                                    color="success" 
-                                    onClick={() => handleAction(row.id, 'APPROVED')} 
-                                    sx={{ py: 0.25, fontSize: '0.7rem', textTransform: 'none', minWidth: 60 }}
-                                  >
-                                    Approve
-                                  </Button>
-                                  <Button 
-                                    size="small" 
-                                    variant="outlined" 
-                                    color="error" 
-                                    onClick={() => handleAction(row.id, 'REJECTED')} 
-                                    sx={{ py: 0.25, fontSize: '0.7rem', textTransform: 'none', minWidth: 60 }}
-                                  >
-                                    Reject
-                                  </Button>
-                                </>
-                              )}
-                            </Stack>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    ) : (
-                      <TableRow>
-                        <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
-                          <Typography variant="body2" color="text.secondary">No requests found under this filter option.</Typography>
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-
-              {/* Table pagination */}
-              <Box sx={{ p: 2, display: 'flex', justifyContent: 'flex-end', gap: 1.5, alignItems: 'center', borderTop: '1px solid rgba(0,0,0,0.05)' }}>
-                <Typography variant="caption" color="text.secondary">
-                  Page {page + 1} of {Math.ceil(displayClaims.length / rowsPerPage) || 1}
-                </Typography>
-                <Button 
-                  size="small" 
-                  disabled={page === 0} 
-                  onClick={() => setPage(page - 1)}
-                  sx={{ textTransform: 'none' }}
-                >
-                  Previous
-                </Button>
-                <Button 
-                  size="small" 
-                  disabled={(page + 1) * rowsPerPage >= displayClaims.length} 
-                  onClick={() => setPage(page + 1)}
-                  sx={{ textTransform: 'none' }}
-                >
-                  Next
-                </Button>
-              </Box>
-
-            </Card>
-          </Grid>
-
-          {/* SBU Recent Activity panel */}
-          <Grid item xs={12} lg={3.5}>
-            <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', overflow: 'hidden' }}>
-              <Box sx={{ p: 2.5, bgcolor: '#F8FAFC', borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                <History sx={{ color: '#0A3D62' }} />
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Recent Activity Trail</Typography>
-              </Box>
-              
-              <CardContent sx={{ p: 2 }}>
-                <List disablePadding>
-                  {logs.slice(0, 5).map((log, index) => (
-                    <React.Fragment key={log.id}>
-                      <ListItem alignItems="flex-start" sx={{ px: 1, py: 1.5 }}>
-                        <ListItemAvatar sx={{ minWidth: 40 }}>
-                          <Avatar sx={{ width: 30, height: 30, bgcolor: 'rgba(10,61,98,0.08)', color: '#0A3D62' }}>
-                            <FactCheck sx={{ fontSize: 16 }} />
-                          </Avatar>
-                        </ListItemAvatar>
-                        <ListItemText
-                          primary={log.text}
-                          primaryTypographyProps={{ fontSize: '0.78rem', fontWeight: 600, color: '#2C3E50', lineHeight: 1.35 }}
-                          secondary={log.time}
-                          secondaryTypographyProps={{ fontSize: '0.68rem', color: 'text.secondary', sx: { mt: 0.5 } }}
-                        />
-                      </ListItem>
-                      {index < logs.length - 1 && index < 4 && <Divider variant="inset" component="li" sx={{ ml: 5 }} />}
-                    </React.Fragment>
-                  ))}
-                </List>
-              </CardContent>
-            </Card>
-          </Grid>
-
-        </Grid>
-      </Box>
-
-      {/* SBU Evaluation Modal */}
-      <Dialog open={openModal} onClose={() => setOpenModal(false)} fullWidth maxWidth="sm">
-        {selectedClaim && (
-          <>
-            <DialogTitle sx={{ bgcolor: '#0A1E36', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Evaluate Claim Submission: {selectedClaim.id}</Typography>
-              <IconButton size="small" onClick={() => setOpenModal(false)} sx={{ color: '#fff' }}><Close sx={{ fontSize: 18 }} /></IconButton>
-            </DialogTitle>
-            
-            <DialogContent sx={{ p: 3, mt: 1.5 }}>
-              <Stack spacing={3}>
-                
-                {/* Employee details panel */}
-                <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 1 }}>Employee Details</Typography>
-                  <Grid container spacing={1.5} sx={{ bgcolor: '#F8FAFC', p: 2, borderRadius: 2, border: '1px solid rgba(0,0,0,0.04)' }}>
-                    <Grid item xs={6}>
-                      <Typography variant="caption" color="text.secondary">Name</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 700 }}>{selectedClaim.name}</Typography>
-                    </Grid>
-                    <Grid item xs={6}>
-                      <Typography variant="caption" color="text.secondary">Employee ID</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 700 }}>#{selectedClaim.empId}</Typography>
-                    </Grid>
-                  </Grid>
-                </Box>
-
-                {/* Medical Summary */}
-                <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 0.5 }}>Reimbursement Description</Typography>
-                  <Typography variant="body2" sx={{ lineHeight: 1.5, color: '#34495E' }}>
-                    {selectedClaim.summary}
-                  </Typography>
-                </Box>
-
-                {/* Claim details */}
-                <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 1 }}>Claim Particulars</Typography>
-                  <Grid container spacing={2}>
-                    <Grid item xs={6}>
-                      <Typography variant="caption" color="text.secondary">Reimbursement Value</Typography>
-                      <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#C0392B' }}>{formatCurrency(selectedClaim.amount)}</Typography>
-                    </Grid>
-                    <Grid item xs={6}>
-                      <Typography variant="caption" color="text.secondary">Empanelled Institution</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 700 }}>{selectedClaim.hospital}</Typography>
-                    </Grid>
-                  </Grid>
-                </Box>
-
-                {/* Supporting documents */}
-                <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 1 }}>Uploaded Supporting Sheets</Typography>
-                  <Stack spacing={1}>
-                    {selectedClaim.documents && selectedClaim.documents.map((doc, idx) => (
-                      <Box key={idx} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1.25, border: '1px solid rgba(0,0,0,0.08)', borderRadius: 1.5, bgcolor: '#FFFFFF' }}>
-                        <Stack direction="row" spacing={1} alignItems="center">
-                          <FilePresent sx={{ color: '#0A3D62', fontSize: 18 }} />
-                          <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.78rem' }}>{doc.name} ({doc.size})</Typography>
-                        </Stack>
-                        <Button size="small" variant="text" sx={{ textTransform: 'none', fontSize: '0.72rem', fontWeight: 700, color: '#008080' }}>Preview Document</Button>
-                      </Box>
-                    ))}
-                  </Stack>
-                </Box>
-
-                {/*remarks */}
-                <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 1 }}>SBU Auditor Remarks</Typography>
-                  <TextField
-                    fullWidth
-                    placeholder="Enter approval reasons or rejection remarks..."
-                    value={remarks}
-                    onChange={(e) => setRemarks(e.target.value)}
-                    multiline
-                    rows={2}
-                    size="small"
-                  />
-                </Box>
-
-              </Stack>
-            </DialogContent>
-
-            <Divider />
-
-            <DialogActions sx={{ p: 2, bgcolor: '#F8FAFC' }}>
-              <Button onClick={() => setOpenModal(false)} variant="outlined" color="primary" sx={{ textTransform: 'none', borderRadius: 1.5 }}>
-                Close
-              </Button>
-              {selectedClaim.status === 'PENDING' && (
-                <>
-                  <Button 
-                    onClick={() => handleAction(selectedClaim.id, 'REJECTED')} 
-                    variant="contained" 
-                    color="error" 
-                    sx={{ textTransform: 'none', borderRadius: 1.5, px: 2.5 }}
-                  >
-                    Reject Submission
-                  </Button>
-                  <Button 
-                    onClick={() => handleAction(selectedClaim.id, 'APPROVED')} 
-                    variant="contained" 
-                    color="success" 
-                    sx={{ textTransform: 'none', borderRadius: 1.5, px: 3, bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
-                  >
-                    Approve Submission
-                  </Button>
-                </>
-              )}
-            </DialogActions>
-          </>
-        )}
-      </Dialog>
-
-      {/* Toast popup */}
-      <Snackbar open={toast.open} autoHideDuration={4000} onClose={() => setToast(t => ({ ...t, open: false }))}>
-        <Alert severity={toast.severity} onClose={() => setToast(t => ({ ...t, open: false }))} sx={{ fontWeight: 600 }}>
-          {toast.message}
-        </Alert>
-      </Snackbar>
-
-    </DashboardLayout>
-  );
-};
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â”€â”€ 5. OTHER ROLES FALLBACKS (HOSPITAL) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const HospitalDashboard = () => (
   <DashboardLayout title="Hospital Staff Portal">

@@ -182,7 +182,8 @@ export const EmployeeDirectoryPage = () => {
               <MenuItem value="ALL">All Roles</MenuItem>
               <MenuItem value="EMPLOYEE">Employees</MenuItem>
               <MenuItem value="HR">HR Admin</MenuItem>
-              <MenuItem value="FINANCE">Finance Auditors</MenuItem>
+              <MenuItem value="FINANCE_PREPARER">Finance Preparer</MenuItem>
+              <MenuItem value="FINANCE_CHECKER">Finance Checker</MenuItem>
               <MenuItem value="HOSPITAL">Hospitals Staff</MenuItem>
               <MenuItem value="ADMIN">System Admins</MenuItem>
             </Select>
@@ -230,8 +231,8 @@ export const EmployeeDirectoryPage = () => {
                           height: 18,
                           fontSize: '0.58rem',
                           fontWeight: 800,
-                          bgcolor: u.role === 'ADMIN' ? '#FDEDEC' : u.role === 'HR' ? '#EAF2F8' : u.role === 'FINANCE' ? '#FEF9E7' : '#E8F8F5',
-                          color: u.role === 'ADMIN' ? '#C0392B' : u.role === 'HR' ? '#0056B3' : u.role === 'FINANCE' ? '#B7770D' : '#17A589',
+                          bgcolor: u.role === 'ADMIN' ? '#FDEDEC' : u.role === 'HR' ? '#EAF2F8' : u.role === 'FINANCE_PREPARER' ? '#F5EEF8' : u.role === 'FINANCE_CHECKER' ? '#FEF5EB' : '#E8F8F5',
+                          color: u.role === 'ADMIN' ? '#C0392B' : u.role === 'HR' ? '#0056B3' : u.role === 'FINANCE_PREPARER' ? '#8E44AD' : u.role === 'FINANCE_CHECKER' ? '#E67E22' : '#17A589',
                           borderRadius: 1,
                         }}
                       />
@@ -372,7 +373,8 @@ export const EmployeeDirectoryPage = () => {
                 <Select value={newRole} label="Security Group Role" onChange={(e) => setNewRole(e.target.value)}>
                   <MenuItem value="EMPLOYEE">Regular Employee</MenuItem>
                   <MenuItem value="HR">HR Coordinator</MenuItem>
-                  <MenuItem value="FINANCE">Finance Auditor</MenuItem>
+                  <MenuItem value="FINANCE_PREPARER">Finance Preparer</MenuItem>
+                  <MenuItem value="FINANCE_CHECKER">Finance Checker</MenuItem>
                   <MenuItem value="HOSPITAL">Approved Hospital Staff</MenuItem>
                   <MenuItem value="ADMIN">System Administrator</MenuItem>
                 </Select>
@@ -781,14 +783,18 @@ export const FirstLoginWizardPage = () => {
                 </Grid>
                 <Grid item xs={12} sm={6}>
                   <TextField
-                    label="Date of Birth"
                     type="date"
+                    label="Date of Birth"
                     fullWidth
                     size="small"
                     value={dob}
                     onChange={(e) => setDob(e.target.value)}
                     required
-                    InputLabelProps={{ shrink: true }}
+                    slotProps={{
+                      inputLabel: {
+                        shrink: true,
+                      },
+                    }}
                   />
                 </Grid>
                 <Grid item xs={12} sm={3}>
@@ -906,7 +912,19 @@ export const FirstLoginWizardPage = () => {
                   </FormControl>
                 </Grid>
                 <Grid item xs={12} sm={3.5}>
-                  <TextField type="date" label="Date of Birth" size="small" fullWidth value={depDob} onChange={(e) => setDepDob(e.target.value)} InputLabelProps={{ shrink: true }} />
+                  <TextField 
+                    type="date" 
+                    label="Date of Birth" 
+                    size="small" 
+                    fullWidth 
+                    value={depDob} 
+                    onChange={(e) => setDepDob(e.target.value)} 
+                    slotProps={{
+                      inputLabel: {
+                        shrink: true,
+                      },
+                    }}
+                  />
                 </Grid>
                 <Grid item xs={12} sm={2}>
                   <FormControl fullWidth size="small">

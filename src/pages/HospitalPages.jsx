@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Grid,
   Card,
@@ -24,6 +24,7 @@ import {
   Alert,
   Snackbar,
   LinearProgress,
+  CircularProgress,
 } from '@mui/material';
 import {
   AssignmentTurnedIn,
@@ -45,6 +46,7 @@ import {
   Cancel,
 } from '@mui/icons-material';
 import DashboardLayout from '../layouts/DashboardLayout';
+import { apiClient } from '../services/authService';
 
 const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
 
@@ -411,10 +413,36 @@ export const HospitalAppointmentsPage = () => {
                     </FormControl>
                   </Grid>
                   <Grid item xs={12}>
-                    <TextField label="Proposed Checkup Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} fullWidth size="small" required InputLabelProps={{ shrink: true }} />
+                    <TextField 
+                      label="Proposed Checkup Date" 
+                      type="date" 
+                      value={date} 
+                      onChange={(e) => setDate(e.target.value)} 
+                      fullWidth 
+                      size="small" 
+                      required 
+                      slotProps={{
+                        inputLabel: {
+                          shrink: true,
+                        },
+                      }}
+                    />
                   </Grid>
                   <Grid item xs={12}>
-                    <TextField label="Timeslot Slot" type="time" value={time} onChange={(e) => setTime(e.target.value)} fullWidth size="small" required InputLabelProps={{ shrink: true }} />
+                    <TextField 
+                      label="Timeslot Slot" 
+                      type="time" 
+                      value={time} 
+                      onChange={(e) => setTime(e.target.value)} 
+                      fullWidth 
+                      size="small" 
+                      required 
+                      slotProps={{
+                        inputLabel: {
+                          shrink: true,
+                        },
+                      }}
+                    />
                   </Grid>
                 </Grid>
                 <Button type="submit" fullWidth variant="contained" color="secondary" startIcon={<Schedule />} sx={{ mt: 3, py: 1, borderRadius: 1 }}>
@@ -758,11 +786,31 @@ export const HospitalUploadBillsPage = () => {
 // ── 7. APPROVED HOSPITALS LISTING ────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const HospitalEmpanelledPage = () => {
-  const hospitals = [
-    { name: 'Fortis Hospital, Sector 44', city: 'Gurugram', contact: 'Mr. Ramesh Chand', rates: 'CGHS Delhi NABH Rates', validTill: '31-Dec-2028', status: 'ACTIVE' },
-    { name: 'Max Healthcare, Saket', city: 'New Delhi', contact: 'Ms. Shalini Saxena', rates: 'CGHS Delhi Rates', validTill: '15-Aug-2028', status: 'ACTIVE' },
-    { name: 'Medanta The Medicity, Sector 38', city: 'Gurugram', contact: 'Col. Sandeep Kapur', rates: 'CGHS Rates + 10%', validTill: '01-Jan-2029', status: 'ACTIVE' }
-  ];
+  const [hospitals, setHospitals] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const fetchHospitals = async () => {
+      try {
+        setLoading(true);
+        const res = await apiClient.get('/api/hospitals');
+        const mapped = (res.data || []).map(h => ({
+          name: h.hospital_name,
+          city: h.cityName || 'N/A',
+          contact: h.contact_person || 'N/A',
+          rates: 'CGHS Delhi Rates',
+          validTill: h.valid_till || 'N/A',
+          status: 'ACTIVE'
+        }));
+        setHospitals(mapped);
+      } catch (err) {
+        console.error('Error fetching hospitals directory:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchHospitals();
+  }, []);
 
   return (
     <DashboardLayout title="Empanelled Approved Hospital Network Directory">
@@ -783,16 +831,33 @@ export const HospitalEmpanelledPage = () => {
               </TableRow>
             </TableHead>
             <TableBody>
-              {hospitals.map((h, idx) => (
-                <TableRow key={idx} hover>
-                  <TableCell sx={{ fontWeight: 600 }}>{h.name}</TableCell>
-                  <TableCell>{h.city}</TableCell>
-                  <TableCell>{h.contact}</TableCell>
-                  <TableCell><Chip label={h.rates} size="small" sx={{ fontSize: '0.65rem' }} /></TableCell>
-                  <TableCell sx={{ fontSize: '0.78rem' }}>{h.validTill}</TableCell>
-                  <TableCell><Chip label={h.status} size="small" color="success" sx={{ fontSize: '0.62rem', height: 18, borderRadius: 1 }} /></TableCell>
+              {loading ? (
+                <TableRow>
+                  <TableCell colSpan={6} align="center" sx={{ py: 6 }}>
+                    <CircularProgress size={32} />
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+                      Loading hospitals directory from database...
+                    </Typography>
+                  </TableCell>
                 </TableRow>
-              ))}
+              ) : hospitals.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} align="center" sx={{ py: 6 }}>
+                    <Typography color="text.secondary">No empanelled hospitals found in database.</Typography>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                hospitals.map((h, idx) => (
+                  <TableRow key={idx} hover>
+                    <TableCell sx={{ fontWeight: 600 }}>{h.name}</TableCell>
+                    <TableCell>{h.city}</TableCell>
+                    <TableCell>{h.contact}</TableCell>
+                    <TableCell><Chip label={h.rates} size="small" sx={{ fontSize: '0.65rem' }} /></TableCell>
+                    <TableCell sx={{ fontSize: '0.78rem' }}>{h.validTill}</TableCell>
+                    <TableCell><Chip label={h.status} size="small" color="success" sx={{ fontSize: '0.62rem', height: 18, borderRadius: 1 }} /></TableCell>
+                  </TableRow>
+                ))
+              )}
             </TableBody>
           </Table>
         </TableContainer>

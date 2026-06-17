@@ -21,12 +21,12 @@ router.post('/', async (req, res) => {
 
     // Standard Users data
     const MOCK_USERS_DATA = [
-      { username: 'admin',    password: 'admin123',  role: 'ADMIN' },
-      { username: 'hr.user',  password: 'hr1234',    role: 'HR' },
-      { username: 'employee', password: 'emp123',    role: 'EMPLOYEE' },
-      { username: 'finance',  password: 'finance123', role: 'FINANCE' },
-      { username: 'sbu',      password: 'sbu123',    role: 'SBU' },
-      { username: 'hospital', password: 'hosp123',   role: 'HOSPITAL' },
+      { username: 'admin',            password: 'admin123',   role: 'ADMIN' },
+      { username: 'hr.user',          password: 'hr1234',     role: 'HR' },
+      { username: 'employee',         password: 'emp123',     role: 'EMPLOYEE' },
+      { username: 'finance.preparer', password: 'finance123', role: 'FINANCE_PREPARER' },
+      { username: 'finance.checker',  password: 'finance123', role: 'FINANCE_CHECKER' },
+      { username: 'hospital',         password: 'hosp123',    role: 'HOSPITAL' },
     ];
 
     // Seed Users
@@ -139,8 +139,8 @@ router.post('/', async (req, res) => {
         ],
       },
       {
-        empNo: 'finance',
-        name: 'Neha Gupta',
+        empNo: 'finance.preparer',
+        name: 'Finance Preparer Officer',
         designation: 'Deputy General Manager (Finance)',
         curDiscipline: 'Finance & Accounts',
         dob: '1985-03-22',
@@ -148,12 +148,29 @@ router.post('/', async (req, res) => {
         sbu: 'FIN',
         placeOfPosting: 'Gurugram HQ',
         empType: 'Permanent',
-        email: 'neha.gupta@rites.com',
+        email: 'finance.preparer@rites.com',
         phoneNo: '+91 88888 77777',
         maleFemale: 'Female',
         bloodGroup: 'B+',
         payScaleGrade: 'E-5',
         profileCompleted: 90,
+      },
+      {
+        empNo: 'finance.checker',
+        name: 'Finance Checker Officer',
+        designation: 'General Manager (Finance)',
+        curDiscipline: 'Finance & Accounts',
+        dob: '1980-05-14',
+        doj: '2008-03-11',
+        sbu: 'FIN',
+        placeOfPosting: 'Gurugram HQ',
+        empType: 'Permanent',
+        email: 'finance.checker@rites.com',
+        phoneNo: '+91 88888 66666',
+        maleFemale: 'Male',
+        bloodGroup: 'A+',
+        payScaleGrade: 'E-7',
+        profileCompleted: 95,
       },
       {
         empNo: 'admin',

@@ -1,4 +1,5 @@
 const { sendEmail } = require('../utils/emailService');
+const { generateAuthorizationPDF, cleanupPDF } = require('../services/authorizationLetterService');
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
@@ -14,28 +15,24 @@ const router = express.Router();
 const mapClaim = (row, userRole) => {
   let frontendStatus = 'PENDING';
   
-  if (row.claimType === 'Health Checkup' || row.claim_type === 'Health Checkup') {
+  if (userRole === 'EMPLOYEE' && row.status === 'HR_CLARIFICATION_REQUIRED') {
+    frontendStatus = 'UNDER_INTERNAL_REVIEW';
+  } else if (row.status === 'HR_CLARIFICATION_REQUIRED') {
+    frontendStatus = 'HR_CLARIFICATION_REQUIRED';
+  } else if (row.status === 'CLARIFICATION_REQUIRED') {
+    frontendStatus = 'CLARIFICATION_REQUIRED';
+  } else if (row.claimType === 'Health Checkup' || row.claim_type === 'Health Checkup') {
     frontendStatus = row.status;
   } else if (userRole === 'HR') {
-    if (row.status === 'SBU_APPROVED') {
-      frontendStatus = 'PENDING';
-    } else if (['HR_APPROVED', 'FINANCE_APPROVED', 'PAID'].includes(row.status)) {
+    if (['HR_APPROVED', 'FINANCE_APPROVED', 'PAID'].includes(row.status)) {
       frontendStatus = 'APPROVED';
-    } else if (['HR_REJECTED', 'SBU_REJECTED', 'FINANCE_REJECTED', 'REJECTED'].includes(row.status)) {
-      frontendStatus = 'REJECTED';
-    }
-  } else if (userRole === 'SBU') {
-    if (row.status === 'PENDING') {
-      frontendStatus = 'PENDING';
-    } else if (['SBU_APPROVED', 'HR_APPROVED', 'FINANCE_APPROVED', 'PAID'].includes(row.status)) {
-      frontendStatus = 'APPROVED';
-    } else if (['SBU_REJECTED', 'HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED'].includes(row.status)) {
+    } else if (['HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED'].includes(row.status)) {
       frontendStatus = 'REJECTED';
     }
   } else {
-    if (['PAID', 'APPROVED', 'FINANCE_APPROVED', 'HR_APPROVED', 'SBU_APPROVED'].includes(row.status)) {
+    if (['PAID', 'APPROVED', 'FINANCE_APPROVED', 'HR_APPROVED'].includes(row.status)) {
       frontendStatus = 'APPROVED';
-    } else if (['HR_REJECTED', 'SBU_REJECTED', 'FINANCE_REJECTED', 'REJECTED'].includes(row.status)) {
+    } else if (['HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED'].includes(row.status)) {
       frontendStatus = 'REJECTED';
     }
   }
@@ -60,6 +57,7 @@ const mapClaim = (row, userRole) => {
     status: frontendStatus,
     rawStatus: row.status,
     remarks: row.remarks || '',
+    clarificationRemarks: row.clarification_remarks || '',
     sbu: row.sbu || 'N/A',
     createdAt: row.createdAt,
     uploadDate: row.uploadDate || row.createdAt,
@@ -67,7 +65,12 @@ const mapClaim = (row, userRole) => {
     hrRecommendation: row.hrRecommendation || 0,
     hrRecommendationLetter: row.hrRecommendationLetter || '',
     hrRecommendedAmount: row.hrRecommendedAmount ? parseFloat(row.hrRecommendedAmount) : null,
-    hrRemarks: row.hrRemarks || ''
+    hrRemarks: row.hrRemarks || '',
+    admissibleAmount: (row.admissibleAmount !== undefined && row.admissibleAmount !== null) ? parseFloat(row.admissibleAmount) : null,
+    financeRemarks: row.financeRemarks || '',
+    rejectedBy: row.rejected_by || '',
+    rejectionReason: row.rejection_reason || '',
+    rejectionDate: row.rejection_date || null
   };
 };
 
@@ -141,7 +144,7 @@ router.post('/upload', verifyToken, upload.single('file'), async (req, res) => {
 
 /**
  * @route   POST /api/files/ehc-request
- * @desc    Submit an Executive Health Checkup request (routed straight to HR by setting status to SBU_APPROVED)
+ * @desc    Submit an Executive Health Checkup request (routed straight to HR by setting status to PENDING)
  * @access  Private
  */
 router.post('/ehc-request', verifyToken, async (req, res) => {
@@ -233,6 +236,7 @@ router.get('/my-claims', verifyToken, async (req, res) => {
         e.name AS employeeName,
         e.department AS sbu,
         COALESCE(app.remarks, '') AS remarks,
+        c.clarification_remarks AS clarification_remarks,
         c.spouse_name AS spouseName,
         app.approved_at AS approvalDate,
         COALESCE(c.hospital_name, h.hospital_name, 'N/A') AS hospitalName,
@@ -274,7 +278,7 @@ router.get('/my-claims', verifyToken, async (req, res) => {
  * @desc    Get all pending claims based on role (sequential pipeline visibility)
  * @access  Private (HR, FINANCE, ADMIN, SBU)
  */
-router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN', 'SBU'), async (req, res) => {
+router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'), async (req, res) => {
   try {
     let query = `
       SELECT 
@@ -288,8 +292,12 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN', 'SB
         c.created_at AS uploadDate,
         e.employee_id AS uploadedBy,
         e.name AS employeeName,
-        e.department AS sbu,
         COALESCE(app.remarks, '') AS remarks,
+        c.clarification_remarks AS clarification_remarks,
+        c.admissible_amount AS admissibleAmount,
+        c.finance_remarks AS financeRemarks,
+        c.hr_recommended_amount AS hrRecommendedAmount,
+        c.hr_remarks AS hrRemarks,
         SUBSTRING_INDEX(c.document_url, '/', -1) AS filename,
         CASE 
           WHEN c.document_url LIKE '%.pdf' THEN 'application/pdf'
@@ -309,21 +317,16 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN', 'SB
     let params = [];
     if (req.user.role === 'ADMIN') {
       // Admins see all non-finalized, non-rejected claims
-      query += " WHERE c.status IN ('PENDING', 'SBU_APPROVED', 'HR_APPROVED')";
-    } else if (req.user.role === 'SBU') {
-      // SBU only sees PENDING claims from their own department
-      const [empRows] = await db.promise().query('SELECT department FROM employees WHERE id = ?', [req.user.id]);
-      const userDept = empRows && empRows.length > 0 ? empRows[0].department : '';
-      query += ' WHERE c.status = ? AND e.department = ?';
-      params.push('PENDING', userDept);
+      query += " WHERE c.status IN ('PENDING', 'HR_VERIFICATION_PENDING', 'HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'FINANCE_CHECKER_PENDING')";
     } else if (req.user.role === 'HR') {
-      // HR only sees PENDING claims (SBU stage is removed)
-      query += ' WHERE c.status = ?';
-      params.push('PENDING');
-    } else if (req.user.role === 'FINANCE') {
-      // Finance only sees HR_APPROVED claims
-      query += ' WHERE c.status = ?';
-      params.push('HR_APPROVED');
+      // HR sees PENDING and HR_VERIFICATION_PENDING claims
+      query += " WHERE c.status IN ('PENDING', 'HR_VERIFICATION_PENDING')";
+    } else if (req.user.role === 'FINANCE_PREPARER') {
+      // Finance Preparer sees claims waiting for preparer review
+      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED')";
+    } else if (req.user.role === 'FINANCE_CHECKER') {
+      // Finance Checker sees claims waiting for checker approval
+      query += " WHERE c.status = 'FINANCE_CHECKER_PENDING'";
     }
 
     query += ' ORDER BY c.created_at ASC';
@@ -343,21 +346,33 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN', 'SB
  */
 router.get('/hr-dashboard-stats', verifyToken, authorizeRoles('HR', 'ADMIN'), async (req, res) => {
   try {
-    const [rows] = await db.promise().query(`
+    const [countsRows] = await db.promise().query(`
       SELECT 
         COALESCE(SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END), 0) as pendingCount,
         COALESCE(SUM(CASE WHEN status IN ('HR_APPROVED', 'PAID') THEN 1 ELSE 0 END), 0) as approvedCount,
-        COALESCE(SUM(CASE WHEN status IN ('HR_REJECTED', 'REJECTED') THEN 1 ELSE 0 END), 0) as rejectedCount,
-        COALESCE(SUM(amount), 0) as totalClaimsValue
+        COALESCE(SUM(CASE WHEN status IN ('HR_REJECTED', 'REJECTED') THEN 1 ELSE 0 END), 0) as rejectedCount
       FROM claims
     `);
+    const counts = countsRows[0];
 
-    const stats = rows[0];
+    const [valueRows] = await db.promise().query(`
+      SELECT COALESCE(SUM(amount), 0) AS claimsValueToday
+      FROM claims
+      WHERE status IN ('HR_APPROVED', 'FINANCE_APPROVED', 'APPROVED', 'PAID')
+        AND id IN (
+          SELECT DISTINCT claim_id 
+          FROM approvals 
+          WHERE action_taken = 'APPROVED' 
+            AND DATE(approved_at) = CURDATE()
+        )
+    `);
+    const totalClaimsValue = valueRows[0].claimsValueToday;
+
     res.json({
-      pendingCount: Number(stats.pendingCount),
-      approvedCount: Number(stats.approvedCount),
-      rejectedCount: Number(stats.rejectedCount),
-      totalClaimsValue: Number(stats.totalClaimsValue)
+      pendingCount: Number(counts.pendingCount),
+      approvedCount: Number(counts.approvedCount),
+      rejectedCount: Number(counts.rejectedCount),
+      totalClaimsValue: Number(totalClaimsValue)
     });
   } catch (error) {
     console.error('HR Dashboard Stats Fetch Error:', error);
@@ -372,10 +387,16 @@ router.get('/hr-dashboard-stats', verifyToken, authorizeRoles('HR', 'ADMIN'), as
  */
 router.post('/upload-checkup-docs/:id', verifyToken, upload.fields([
   { name: 'bill', maxCount: 1 },
-  { name: 'summaryReport', maxCount: 1 }
+  { name: 'summaryReport', maxCount: 1 },
+  { name: 'additionalDoc', maxCount: 1 }
 ]), async (req, res) => {
   const { id } = req.params;
-  const { checkupDate, spouseName, hospitalName } = req.body;
+  const { checkupDate, spouseName, hospitalName, responseRemarks } = req.body;
+
+  // Debug logging
+  console.log('[upload-checkup-docs] req.body:', req.body);
+  console.log('[upload-checkup-docs] req.files:', req.files ? Object.keys(req.files) : 'none');
+
   try {
     const [claims] = await db.promise().query('SELECT * FROM claims WHERE id = ?', [id]);
     if (!claims || claims.length === 0) {
@@ -384,8 +405,8 @@ router.post('/upload-checkup-docs/:id', verifyToken, upload.fields([
 
     const claim = claims[0];
 
-    // Block uploads unless status = WAITING_DOCUMENT_UPLOAD
-    if (claim.status !== 'WAITING_DOCUMENT_UPLOAD') {
+    // Block uploads unless status is WAITING_DOCUMENT_UPLOAD or CLARIFICATION_REQUIRED / EMPLOYEE_CLARIFICATION_REQUIRED
+    if (!['WAITING_DOCUMENT_UPLOAD', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(claim.status)) {
       return res.status(400).json({ message: 'Your Health Checkup request has not yet been approved by HR.' });
     }
 
@@ -417,17 +438,24 @@ router.post('/upload-checkup-docs/:id', verifyToken, upload.fields([
     const documentUrl = `/uploads/${billFile.filename}`;
     const summaryReportUrl = `/uploads/${summaryFile.filename}`;
 
+    let targetStatus = 'DOCUMENTS_SUBMITTED';
+    let auditAction = null;
+    if (['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(claim.status)) {
+      targetStatus = 'HR_VERIFICATION_PENDING';
+      auditAction = 'EMPLOYEE_CLARIFICATION_RESPONDED';
+    }
+
     // Update claim status, file paths, checkup date, spouse name, and custom hospital name in MySQL
     await db.promise().query(
       `UPDATE claims 
-       SET status = 'DOCUMENTS_SUBMITTED', 
+       SET status = ?, 
            document_url = ?, 
            summary_report_url = ?,
            checkup_date = ?,
            spouse_name = ?,
            hospital_name = ?
        WHERE id = ?`,
-      [documentUrl, summaryReportUrl, checkupDate, spouseName || null, hospitalName || null, id]
+      [targetStatus, documentUrl, summaryReportUrl, checkupDate, spouseName || null, hospitalName || null, id]
     );
 
     // Insert document records in MySQL documents table
@@ -438,6 +466,30 @@ router.post('/upload-checkup-docs/:id', verifyToken, upload.fields([
         id, summaryFile.filename, summaryReportUrl, claim.employee_id
       ]
     );
+
+    if (auditAction) {
+      const auditRemarks = responseRemarks
+        ? `Clarification response: ${responseRemarks}`
+        : 'Clarification documents submitted by employee.';
+
+      await db.promise().query(
+        'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
+        [id, req.user.id, req.user.role, auditAction, auditRemarks]
+      );
+      await db.promise().query(
+        'INSERT INTO audit_logs (employee_id, action, entity_type, entity_id, description) VALUES (?, ?, ?, ?, ?)',
+        [req.user.id, auditAction, 'CLAIM', id, auditRemarks]
+      );
+    }
+
+    // Store optional additional document if provided
+    if (req.files && req.files.additionalDoc && req.files.additionalDoc[0]) {
+      const addlFile = req.files.additionalDoc[0];
+      await db.promise().query(
+        'INSERT INTO documents (claim_id, file_name, file_path, uploaded_by) VALUES (?, ?, ?, ?)',
+        [id, addlFile.filename, `/uploads/${addlFile.filename}`, claim.employee_id]
+      );
+    }
 
     res.json({ message: 'Documents successfully uploaded and submitted for HR verification!' });
   } catch (error) {
@@ -524,7 +576,7 @@ router.post('/forward-to-finance/:id', verifyToken, authorizeRoles('HR', 'ADMIN'
  * @desc    Get all claims (approved, rejected, pending)
  * @access  Private (HR, FINANCE, ADMIN, SBU)
  */
-router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN', 'SBU'), async (req, res) => {
+router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'), async (req, res) => {
   try {
     let query = `
       SELECT 
@@ -540,8 +592,10 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN', 'SBU'),
         c.created_at AS uploadDate,
         e.employee_id AS uploadedBy,
         e.name AS employeeName,
-        e.department AS sbu,
         COALESCE(app.remarks, '') AS remarks,
+        c.clarification_remarks AS clarification_remarks,
+        c.admissible_amount AS admissibleAmount,
+        c.finance_remarks AS financeRemarks,
         c.spouse_name AS spouseName,
         app.approved_at AS approvalDate,
         COALESCE(c.hospital_name, h.hospital_name, 'N/A') AS hospitalName,
@@ -569,16 +623,11 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN', 'SBU'),
     `;
 
     let params = [];
-    if (req.user.role === 'SBU') {
-      const [empRows] = await db.promise().query('SELECT department FROM employees WHERE id = ?', [req.user.id]);
-      const userDept = empRows && empRows.length > 0 ? empRows[0].department : '';
-      query += ' WHERE c.status = ? AND e.department = ?';
-      params.push('PENDING', userDept);
-    } else if (req.user.role === 'HR') {
-      // HR sees PENDING, CLARIFICATION_REQUIRED, WAITING_DOCUMENT_UPLOAD, DOCUMENTS_SUBMITTED, FINANCE_REVIEW_PENDING, and approved/rejected statuses
-      query += " WHERE c.status IN ('PENDING', 'CLARIFICATION_REQUIRED', 'WAITING_DOCUMENT_UPLOAD', 'DOCUMENTS_SUBMITTED', 'FINANCE_REVIEW_PENDING', 'HR_APPROVED', 'FINANCE_APPROVED', 'PAID', 'HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED')";
-    } else if (req.user.role === 'FINANCE') {
-      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED')";
+    if (req.user.role === 'HR') {
+      // HR sees PENDING, CLARIFICATION_REQUIRED, EMPLOYEE_CLARIFICATION_REQUIRED, HR_CLARIFICATION_REQUIRED, FINANCE_PREPARER_CLARIFICATION_REQUIRED, WAITING_DOCUMENT_UPLOAD, DOCUMENTS_SUBMITTED, HR_VERIFICATION_PENDING, FINANCE_REVIEW_PENDING, and approved/rejected statuses
+      query += " WHERE c.status IN ('PENDING', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'WAITING_DOCUMENT_UPLOAD', 'DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING', 'FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'HR_APPROVED', 'PAID', 'HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED')";
+    } else if (['FINANCE_PREPARER', 'FINANCE_CHECKER'].includes(req.user.role)) {
+      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'HR_VERIFICATION_PENDING', 'REJECTED')";
     }
 
     console.log("SQL:", query);
@@ -595,18 +644,99 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN', 'SBU'),
 });
 
 /**
+ * @route   GET /api/files/claims/:id/history
+ * @desc    Get claim audit trail and clarification history
+ * @access  Private (Owner, HR, FINANCE_PREPARER, FINANCE_CHECKER, ADMIN)
+ */
+router.get('/claims/:id/history', verifyToken, async (req, res) => {
+  try {
+    const claimId = req.params.id;
+    // Check if the user is authorized to view this claim
+    const [claimRows] = await db.promise().query('SELECT employee_id FROM claims WHERE id = ?', [claimId]);
+    if (claimRows.length === 0) {
+      return res.status(404).json({ message: 'Claim not found' });
+    }
+    
+    // Authorization check: Employees can only view their own claim's history
+    if (req.user.role === 'EMPLOYEE' && claimRows[0].employee_id !== req.user.id) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    const [rows] = await db.promise().query(
+      `SELECT 
+        a.id,
+        a.claim_id,
+        COALESCE(e.name, 'System') AS action_by,
+        a.approver_role AS action_role,
+        a.action_taken AS action_type,
+        a.remarks,
+        a.old_status,
+        a.new_status,
+        a.approved_at AS timestamp
+      FROM approvals a
+      LEFT JOIN employees e ON a.approver_id = e.id
+      WHERE a.claim_id = ?
+      ORDER BY a.approved_at ASC, a.id ASC`,
+      [claimId]
+    );
+
+    res.json(rows);
+  } catch (error) {
+    console.error('Fetch Claim History Error:', error);
+    res.status(500).json({ message: 'Server error retrieving claim history' });
+  }
+});
+
+/**
  * @route   PUT /api/files/approve/:id
  * @desc    Approve or Reject reimbursement claim / document (multi-stage pipeline)
  * @access  Private (HR, FINANCE, ADMIN, SBU)
  */
-router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN', 'SBU'), async (req, res) => {
+router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'), async (req, res) => {
   const { id } = req.params;
   const { status, remarks } = req.body;
+  const effectiveRole = req.user.role;
 
-  if (!['APPROVED', 'REJECTED', 'CLARIFICATION_REQUIRED'].includes(status)) {
+  if (effectiveRole === 'FINANCE_PREPARER' && ['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(status.toUpperCase())) {
+    return res.status(403).json({
+      message: 'Finance Preparer cannot request clarification from employees'
+    });
+  }
+
+  if (effectiveRole === 'FINANCE_CHECKER' && ['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(status.toUpperCase())) {
+    return res.status(403).json({
+      message: 'Finance Checker must route clarification through Finance Preparer'
+    });
+  }
+
+  const allowedStatuses = ['APPROVED', 'REJECTED', 'CLARIFICATION_REQUIRED', 'FORWARD', 'RETURN_TO_PREPARER', 'PAID', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_CHECKER_PENDING', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'FINANCE_REVIEW_PENDING', 'HR_VERIFICATION_PENDING', 'HR_REJECTED', 'FINANCE_REJECTED'];
+  if (!allowedStatuses.includes(status.toUpperCase())) {
     return res.status(400).json({
       message: 'Invalid status update.'
     });
+  }
+
+  const isClarification = ['CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(status.toUpperCase());
+  if (isClarification) {
+    if (!remarks || !remarks.trim()) {
+      return res.status(400).json({
+        message: 'Remarks/clarification instructions are mandatory.'
+      });
+    }
+  }
+
+  const isRejection = ['REJECTED', 'HR_REJECTED', 'FINANCE_REJECTED'].includes(status.toUpperCase());
+  if (isRejection) {
+    if (!remarks || !remarks.trim()) {
+      return res.status(400).json({
+        message: 'Rejection reason is required.'
+      });
+    }
+    if (remarks.trim().length < 10) {
+      return res.status(400).json({
+        message: 'Rejection remarks must be at least 10 characters long.'
+      });
+    }
   }
 
   try {
@@ -617,60 +747,129 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN',
 
     const claim = claims[0];
     const isCreator = claim.created_by === req.user.id || claim.employee_id === req.user.id;
-    const effectiveRole = req.body.role || req.user.role;
 
     if (isCreator) {
-      if (effectiveRole === 'SBU') {
+      if (effectiveRole === 'HR' || effectiveRole === 'ADMIN') {
         return res.status(400).json({ message: 'You cannot approve your own claim.' });
-      } else if (effectiveRole === 'HR' || effectiveRole === 'ADMIN') {
-        return res.status(400).json({ message: 'You cannot approve your own claim.' });
-      } else if (effectiveRole === 'FINANCE') {
+      } else if (['FINANCE_PREPARER', 'FINANCE_CHECKER'].includes(effectiveRole)) {
         return res.status(400).json({ message: 'You cannot process payment for your own claim.' });
       }
     }
 
+    // Lookup approver name
+    let approverName = req.user.username;
+    const [[approverRow]] = await db.promise().query(
+      'SELECT name FROM employees WHERE id = ?',
+      [req.user.id]
+    );
+    if (approverRow && approverRow.name) {
+      approverName = approverRow.name;
+    }
+
     // Sequential multi-stage workflow transitions
     let newDbStatus = claim.status;
+    let auditAction = status.toUpperCase();
 
-    if (status.toUpperCase() === 'REJECTED') {
-      if (effectiveRole === 'HR') newDbStatus = 'HR_REJECTED';
-      else if (effectiveRole === 'SBU') newDbStatus = 'SBU_REJECTED';
-      else if (effectiveRole === 'FINANCE') newDbStatus = 'FINANCE_REJECTED';
-      else newDbStatus = 'REJECTED';
+    if (effectiveRole === 'FINANCE_PREPARER') {
+      if (!['FORWARD', 'APPROVED', 'HR_CLARIFICATION_REQUIRED', 'REJECTED', 'FINANCE_REJECTED'].includes(status.toUpperCase())) {
+        return res.status(403).json({ message: 'Forbidden: Finance Preparer cannot perform this action.' });
+      }
+      if (status.toUpperCase() === 'HR_CLARIFICATION_REQUIRED') {
+        newDbStatus = 'HR_CLARIFICATION_REQUIRED';
+        auditAction = 'FINANCE_PREPARER_CLARIFICATION_REQUESTED';
+      } else if (['REJECTED', 'FINANCE_REJECTED'].includes(status.toUpperCase())) {
+        newDbStatus = 'FINANCE_REJECTED';
+        auditAction = 'FINANCE_REJECTED';
+      } else if (status.toUpperCase() === 'FORWARD') {
+        newDbStatus = 'FINANCE_CHECKER_PENDING';
+        auditAction = 'FINANCE_PREPARER_APPROVED';
+      } else {
+        newDbStatus = 'FINANCE_CHECKER_PENDING';
+        auditAction = 'FINANCE_PREPARER_RESOLVED';
+      }
     }
-    else if (status.toUpperCase() === 'CLARIFICATION_REQUIRED') {
-      newDbStatus = 'CLARIFICATION_REQUIRED';
+    else if (effectiveRole === 'FINANCE_CHECKER') {
+      if (status.toUpperCase() === 'APPROVED') {
+        newDbStatus = 'FINANCE_APPROVED';
+        auditAction = 'FINANCE_CHECKER_APPROVED';
+      } else if (['REJECTED', 'FINANCE_REJECTED'].includes(status.toUpperCase())) {
+        newDbStatus = 'FINANCE_REJECTED';
+        auditAction = 'FINANCE_REJECTED';
+      } else if (status.toUpperCase() === 'RETURN_TO_PREPARER') {
+        newDbStatus = 'FINANCE_REVIEW_PENDING';
+        auditAction = 'RETURN_TO_PREPARER';
+      } else if (status.toUpperCase() === 'PAID') {
+        newDbStatus = 'PAID';
+        auditAction = 'PAYMENT_RELEASED';
+      } else if (status.toUpperCase() === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') {
+        newDbStatus = 'FINANCE_PREPARER_CLARIFICATION_REQUIRED';
+        auditAction = 'FINANCE_CHECKER_CLARIFICATION_REQUESTED';
+      } else if (status.toUpperCase() === 'HR_CLARIFICATION_REQUIRED') {
+        newDbStatus = 'HR_CLARIFICATION_REQUIRED';
+        auditAction = 'FINANCE_CHECKER_CLARIFICATION_REQUESTED';
+      } else {
+        return res.status(400).json({ message: 'Invalid action for Finance Checker.' });
+      }
     }
-    else if (status.toUpperCase() === 'APPROVED') {
-      if (effectiveRole === 'HR' || effectiveRole === 'ADMIN') {
+    else if (effectiveRole === 'HR' || effectiveRole === 'ADMIN') {
+      if (status.toUpperCase() === 'APPROVED') {
         if (claim.claim_type === 'Health Checkup') {
           newDbStatus = 'WAITING_DOCUMENT_UPLOAD';
         } else {
           newDbStatus = 'HR_APPROVED';
         }
+        auditAction = 'APPROVED';
+      } else if (['REJECTED', 'HR_REJECTED'].includes(status.toUpperCase())) {
+        newDbStatus = 'HR_REJECTED';
+        auditAction = 'HR_REJECTED';
+      } else if (status.toUpperCase() === 'FINANCE_REVIEW_PENDING') {
+        newDbStatus = 'FINANCE_REVIEW_PENDING';
+        auditAction = 'HR_RESOLVED';
+      } else if (status.toUpperCase() === 'FINANCE_CHECKER_PENDING') {
+        newDbStatus = 'FINANCE_CHECKER_PENDING';
+        auditAction = 'HR_RETURNED_TO_FINANCE';
+      } else if (['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(status.toUpperCase())) {
+        newDbStatus = 'EMPLOYEE_CLARIFICATION_REQUIRED';
+        auditAction = 'EMPLOYEE_CLARIFICATION_REQUESTED';
+      } else {
+        return res.status(400).json({ message: 'Invalid action for HR.' });
       }
-      else if (effectiveRole === 'SBU') newDbStatus = 'SBU_APPROVED';
-      else if (effectiveRole === 'FINANCE') {
-        if (claim.claim_type === 'Health Checkup') {
-          newDbStatus = 'FINANCE_APPROVED';
-        } else {
-          newDbStatus = 'PAID';
-        }
+    }
+    else {
+      // Catch-all or Employee mock resubmit
+      if (['FINANCE_CHECKER_PENDING', 'HR_VERIFICATION_PENDING'].includes(status.toUpperCase())) {
+        newDbStatus = status.toUpperCase();
+        auditAction = 'EMPLOYEE_CLARIFICATION_RESPONDED';
+      } else {
+        return res.status(400).json({ message: 'Invalid action.' });
       }
     }
 
     let updateQuery = 'UPDATE claims SET status = ?';
     let updateParams = [newDbStatus];
 
-    if (effectiveRole === 'SBU') {
-      updateQuery += ', sbu_verified_by = ?';
-      updateParams.push(req.user.id);
-    } else if (effectiveRole === 'HR' || effectiveRole === 'ADMIN') {
+    if (['HR_CLARIFICATION_REQUIRED', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(newDbStatus)) {
+      updateQuery += ', clarification_remarks = ?';
+      updateParams.push(remarks);
+    }
+
+    if (newDbStatus === 'HR_REJECTED' || newDbStatus === 'FINANCE_REJECTED') {
+      updateQuery += ', rejected_by = ?, rejection_reason = ?, rejection_date = CURRENT_TIMESTAMP';
+      updateParams.push(approverName, remarks);
+    }
+
+    if (effectiveRole === 'HR' || effectiveRole === 'ADMIN') {
       updateQuery += ', hr_verified_by = ?';
       updateParams.push(req.user.id);
-    } else if (effectiveRole === 'FINANCE') {
+    } else if (['FINANCE_PREPARER', 'FINANCE_CHECKER'].includes(effectiveRole)) {
       updateQuery += ', finance_verified_by = ?';
       updateParams.push(req.user.id);
+    }
+
+    if (effectiveRole === 'FINANCE_PREPARER') {
+      const admAmt = req.body.admissible_amount !== undefined && req.body.admissible_amount !== null ? parseFloat(req.body.admissible_amount) : null;
+      updateQuery += ', admissible_amount = ?, finance_remarks = ?';
+      updateParams.push(admAmt, remarks || '');
     }
 
     updateQuery += ' WHERE id = ?';
@@ -678,88 +877,210 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE', 'ADMIN',
 
     // Update claim status and approver identity in MySQL
     await db.promise().query(updateQuery, updateParams);
-    // Send EHC approval emails
-if (
-  (effectiveRole === 'HR' || effectiveRole === 'ADMIN') &&
-  claim.claim_type === 'Health Checkup' &&
-  newDbStatus === 'WAITING_DOCUMENT_UPLOAD'
-) {
+    // ─── EHC Approval Email Notifications + PDF Authorization Letters ────────────
+    // PDFs are generated and attached AFTER the DB update.
+    // Email/PDF failures NEVER block the approval response.
+    if (
+      (effectiveRole === 'HR' || effectiveRole === 'ADMIN') &&
+      claim.claim_type === 'Health Checkup' &&
+      newDbStatus === 'WAITING_DOCUMENT_UPLOAD'
+    ) {
+      try {
+        // Fetch approver (HR officer) name
+        const [[approverRow]] = await db.promise().query(
+          'SELECT name FROM employees WHERE id = ?',
+          [req.user.id]
+        );
+        const approverName = approverRow ? approverRow.name : 'HR';
 
-  const [employeeRows] = await db.promise().query(
-    `SELECT name, email
-     FROM employees
-     WHERE id = ?`,
-    [claim.employee_id]
-  );
+        // Fetch employee details
+        const [[employee]] = await db.promise().query(
+          'SELECT name, email, department, employee_id FROM employees WHERE id = ?',
+          [claim.employee_id]
+        );
 
-  const [hospitalRows] = await db.promise().query(
-    `SELECT hospital_name, email, contact_person
-     FROM hospitals
-     WHERE id = ?`,
-    [claim.hospital_id]
-  );
+        // Fetch hospital details
+        const [[hospital]] = await db.promise().query(
+          'SELECT hospital_name, email, contact_person, address FROM hospitals WHERE id = ?',
+          [claim.hospital_id]
+        );
 
-  if (employeeRows.length > 0) {
-    const employee = employeeRows[0];
+        const approvalDate = new Date().toLocaleDateString('en-IN', {
+          day: '2-digit', month: 'long', year: 'numeric'
+        });
+        const claimRef      = `EHC-${String(claim.id).padStart(6, '0')}`;
+        const hospitalName  = (hospital && hospital.hospital_name) || claim.hospital_name || 'Assigned Hospital';
+        const hospitalAddr  = (hospital && hospital.address) || '';
 
-    await sendEmail(
-      employee.email,
-      'Executive Health Checkup Approved',
-      `
-      <h2>Executive Health Checkup Approved</h2>
-      <p>Dear ${employee.name},</p>
+        // ── Shared PDF options ────────────────────────────────────────────────────
+        const pdfBaseOpts = {
+          claimRef,
+          approvalDate,
+          employeeName  : employee ? employee.name        : 'RITES Employee',
+          employeeId    : employee ? employee.employee_id : '',
+          designation   : '',
+          department    : employee ? (employee.department || '') : '',
+          spouseName    : claim.spouse_name  || '',
+          hospitalName,
+          hospitalAddress: hospitalAddr,
+          contactPerson : hospital ? (hospital.contact_person || '') : '',
+          hrOfficerName : approverName,
+        };
 
-      <p>Your Executive Health Checkup request has been approved by HR.</p>
+        // ── Email 1: Employee – short body + PDF attachment ───────────────────────
+        if (employee && employee.email) {
+          console.log('[EHC-PDF] Creating Employee PDF...');
+          let empPdfPath = null;
+          try {
+            const empPdf = await generateAuthorizationPDF({ ...pdfBaseOpts, type: 'EMPLOYEE' });
+            console.log('[EHC-PDF] Employee PDF Result:', empPdf);
+            empPdfPath = empPdf.filePath;
+          } catch (pdfErr) {
+            console.warn(`[EHC-PDF] Employee PDF generation failed (email will send without attachment): ${pdfErr.message}`);
+          }
 
-      <p>Please visit the selected hospital and complete your health checkup.</p>
+          const empAttachments = empPdfPath
+            ? [{ filename: `AuthorizationLetter_${claimRef}_Employee.pdf`, path: empPdfPath }]
+            : [];
 
-      <p>After completion, upload:</p>
+          console.log('[EHC-PDF] Employee Attachments:', empAttachments);
 
-      <ul>
-        <li>Medical Bill</li>
-        <li>Summary Report</li>
-      </ul>
+          const employeeEmailSent = await sendEmail(
+            employee.email,
+            `Executive Health Checkup Approved – Authorization Letter (${claimRef})`,
+            `<p>Dear <strong>${employee.name}</strong>,</p>
+<p>Your Executive Health Checkup request has been approved by HR.</p>
+<p>Please find attached the official RITES Authorization Letter for your visit to the empanelled hospital.</p>
+<p>After completion of the health checkup, please upload the required documents through the <strong>RITES Healthcare portal</strong>.</p>
+<br/>
+<p>Regards,<br/><strong>${approverName}</strong><br/>HR Department – RITES Healthcare</p>`,
+            empAttachments
+          );
 
-      <p>Regards,<br/>RITES Healthcare</p>
-      `
-    );
-  }
+          console.log('[EHC-PDF] Employee Email Result:', employeeEmailSent);
 
-  if (hospitalRows.length > 0 && hospitalRows[0].email) {
-    const hospital = hospitalRows[0];
+          // Cleanup temp PDF regardless of email success
+          if (empPdfPath) {
+            console.log('[EHC-PDF] Cleanup Employee:', empPdfPath);
+            cleanupPDF(empPdfPath);
+          }
 
-    await sendEmail(
-      hospital.email,
-      'Executive Health Checkup Authorization',
-      `
-      <h2>Executive Health Checkup Authorization</h2>
+          if (employeeEmailSent) {
+            await db.promise().query(
+              'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
+              [id, req.user.id, req.user.role, 'EMAIL_SENT_EMPLOYEE',
+               `Authorization letter emailed to employee: ${employee.email}${empAttachments.length ? ' (with PDF attachment)' : ' (no PDF — generation failed)'}`]
+            );
+            console.log(`[EHC] Employee authorization email sent → ${employee.email} (Claim: ${claimRef})`);
+          } else {
+            console.warn(`[EHC] Employee email FAILED for claim ${claimRef} → ${employee.email}`);
+          }
+        } else {
+          console.warn(`[EHC] Skipping employee email — no email address found for employee_id=${claim.employee_id}`);
+        }
 
-      <p>Dear ${hospital.contact_person || 'Hospital Team'},</p>
+        // ── Email 2: Hospital – short body + PDF attachment ───────────────────────
+        if (hospital && hospital.email) {
+          console.log('[EHC-PDF] Creating Hospital PDF...');
+          let hospPdfPath = null;
+          try {
+            const hospPdf = await generateAuthorizationPDF({ ...pdfBaseOpts, type: 'HOSPITAL' });
+            console.log('[EHC-PDF] Hospital PDF Result:', hospPdf);
+            hospPdfPath = hospPdf.filePath;
+          } catch (pdfErr) {
+            console.warn(`[EHC-PDF] Hospital PDF generation failed (email will send without attachment): ${pdfErr.message}`);
+          }
 
-      <p>A RITES employee has been authorized for Executive Health Checkup.</p>
+          const hospAttachments = hospPdfPath
+            ? [{ filename: `AuthorizationLetter_${claimRef}_Hospital.pdf`, path: hospPdfPath }]
+            : [];
 
-      <p>Please conduct the checkup and provide the necessary reports and billing documents.</p>
+          console.log('[EHC-PDF] Hospital Attachments:', hospAttachments);
 
-      <p>Regards,<br/>RITES Healthcare</p>
-      `
-    );
-  }
-}
+          const hospitalEmailSent = await sendEmail(
+            hospital.email,
+            `Executive Health Checkup – Authorization Letter (${claimRef})`,
+            `<p>Dear ${hospital.contact_person || 'Sir/Madam'},</p>
+<p>Please find attached the official RITES Authorization Letter for the approved Executive Health Checkup.</p>
+<p>Kindly arrange the checkup for the employee as per the details in the attached letter and hand over the medical reports to the employee upon completion.</p>
+<br/>
+<p>Regards,<br/><strong>${approverName}</strong><br/>HR Department – RITES Healthcare<br/><a href="mailto:${process.env.EMAIL_USER}">${process.env.EMAIL_USER}</a></p>`,
+            hospAttachments
+          );
+
+          console.log('[EHC-PDF] Hospital Email Result:', hospitalEmailSent);
+
+          // Cleanup temp PDF regardless of email success
+          if (hospPdfPath) {
+            console.log('[EHC-PDF] Cleanup Hospital:', hospPdfPath);
+            cleanupPDF(hospPdfPath);
+          }
+
+          if (hospitalEmailSent) {
+            await db.promise().query(
+              'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
+              [id, req.user.id, req.user.role, 'EMAIL_SENT_HOSPITAL',
+               `Authorization letter emailed to hospital: ${hospital.email}${hospAttachments.length ? ' (with PDF attachment)' : ' (no PDF — generation failed)'}`]
+            );
+            console.log(`[EHC] Hospital authorization email sent → ${hospital.email} (Claim: ${claimRef})`);
+          } else {
+            console.warn(`[EHC] Hospital email FAILED for claim ${claimRef} → ${hospital.email}`);
+          }
+        } else {
+          console.warn(`[EHC] Skipping hospital email — no email address found for hospital_id=${claim.hospital_id}`);
+        }
+
+      } catch (emailErr) {
+        // Email/PDF failures MUST NOT block or fail the approval
+        console.error('[EHC] Email/PDF notification error (approval still succeeded):', emailErr.message);
+      }
+    }
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    let approvalRemarks = remarks || '';
+    let auditLogDescription = remarks || `Action ${auditAction} performed by ${req.user.role}`;
+
+    if (auditAction === 'FINANCE_PREPARER_APPROVED') {
+      const admAmt = req.body.admissible_amount !== undefined && req.body.admissible_amount !== null ? parseFloat(req.body.admissible_amount) : null;
+      const submittedAmt = parseFloat(claim.amount || 0);
+      const admissibleAmt = admAmt !== null ? admAmt : submittedAmt;
+      const deductionAmt = submittedAmt - admissibleAmt;
+      
+      const structuredMsg = `Verification Approved. Submitted: ₹${submittedAmt}, Admissible: ₹${admissibleAmt}, Deduction: ₹${deductionAmt}. Remarks: ${remarks || ''}`;
+      approvalRemarks = structuredMsg;
+      auditLogDescription = structuredMsg;
+    }
 
     // Insert approval record in MySQL
     await db.promise().query(
-      'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks, old_status, new_status) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [
         id,
         req.user.id,
         req.user.role,
-        status.toUpperCase(),
-        remarks || ''
+        auditAction,
+        approvalRemarks,
+        claim.status,
+        newDbStatus
+      ]
+    );
+
+    // Insert into compliance audit_logs table
+    await db.promise().query(
+      'INSERT INTO audit_logs (employee_id, action, entity_type, entity_id, description) VALUES (?, ?, ?, ?, ?)',
+      [
+        req.user.id,
+        auditAction,
+        'CLAIM',
+        id,
+        auditLogDescription
       ]
     );
 
     // Payments Integration: If Finance approved, record the payment transaction details
-    if (req.user.role === 'FINANCE' && status.toUpperCase() === 'APPROVED') {
+    if (
+      (['FINANCE_CHECKER', 'ADMIN'].includes(req.user.role) && (status.toUpperCase() === 'APPROVED' || status.toUpperCase() === 'PAID' || auditAction === 'PAYMENT_RELEASED'))
+    ) {
       const transactionRef = 'TXN' + Math.floor(100000 + Math.random() * 900000);
       const paidAmount = claim.claim_type === 'Health Checkup' ? (claim.hr_recommended_amount || claim.amount) : claim.amount;
       await db.promise().query(
@@ -802,7 +1123,7 @@ router.get('/view/:filename', verifyToken, async (req, res) => {
       return res.status(404).json({ message: 'File not found on server' });
     }
 
-    // Check permission: Owner of file or HR/Finance/Admin/SBU
+    // Check permission: Owner of file or HR/Finance/Admin
     const [rows] = await db.promise().query(
       `SELECT c.*, e.employee_id AS uploadedBy 
        FROM claims c

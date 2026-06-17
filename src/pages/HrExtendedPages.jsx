@@ -507,29 +507,59 @@ export const HrClaimHistoryPage = () => {
 // ── 3. CLARIFICATION REQUESTS PAGE ───────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const HrClarificationRequestsPage = () => {
-  const [clarifications, setClarifications] = useState([]);
+  const [hrClaims, setHrClaims] = useState([]);
+  const [empClaims, setEmpClaims] = useState([]);
   const [loading, setLoading] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
+  const [toastSeverity, setToastSeverity] = useState('success');
+
+  // Dialog State
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogAction, setDialogAction] = useState(''); // 'RESOLVE' or 'ASK_EMPLOYEE'
+  const [dialogClaim, setDialogClaim] = useState(null);
+  const [remarksInput, setRemarksInput] = useState('');
+  const [dialogError, setDialogError] = useState('');
+
+  const showToast = (msg, severity = 'success') => {
+    setToastMsg(msg);
+    setToastSeverity(severity);
+    setToastOpen(true);
+  };
 
   const fetchClarifications = async () => {
     try {
       setLoading(true);
       const res = await apiClient.get('/api/files/all');
-      const filtered = (res.data || [])
-        .filter(claim => claim.status === 'CLARIFICATION_REQUIRED')
+      const allClaims = res.data || [];
+      
+      const hrAction = allClaims
+        .filter(claim => claim.rawStatus === 'HR_CLARIFICATION_REQUIRED')
         .map(claim => ({
-          id: `REQ-${claim.id}`,
+          id: claim.id,
           empId: claim.uploadedBy || 'N/A',
           name: claim.employeeName || 'Employee',
           type: claim.claimType || 'Health Checkup',
-          hrRemarks: claim.hrRemarks || claim.remarks || 'Pending verification of original diagnostic invoices.',
-          empRemarks: claim.remarks || '',
-          status: 'Awaiting Employee'
+          clarificationRemarks: claim.clarificationRemarks || claim.remarks || 'Finance Checker requested clarification.',
+          rawStatus: claim.rawStatus
         }));
-      setClarifications(filtered);
+        
+      const empAction = allClaims
+        .filter(claim => ['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(claim.rawStatus))
+        .map(claim => ({
+          id: claim.id,
+          empId: claim.uploadedBy || 'N/A',
+          name: claim.employeeName || 'Employee',
+          type: claim.claimType || 'Health Checkup',
+          clarificationRemarks: claim.clarificationRemarks || claim.remarks || 'Awaiting response from employee.',
+          rawStatus: claim.rawStatus
+        }));
+        
+      setHrClaims(hrAction);
+      setEmpClaims(empAction);
     } catch (err) {
       console.error('Error fetching clarifications:', err);
+      showToast('Error loading clarification queues.', 'error');
     } finally {
       setLoading(false);
     }
@@ -539,38 +569,55 @@ export const HrClarificationRequestsPage = () => {
     fetchClarifications();
   }, []);
 
-  const handleAction = async (id, actionType) => {
-    let nextStatus = '';
-    let msg = '';
-    if (actionType === 'UPLOAD') {
-      msg = `Simulated document uploaded for clarification request ${id}.`;
-      setClarifications(clarifications.map(c => c.id === id ? { ...c, status: nextStatus || c.status } : c));
-      setToastMsg(msg);
-      setToastOpen(true);
-    } else if (actionType === 'RESUBMIT') {
-      nextStatus = 'Resubmitted';
-      msg = `Request ${id} marked as Resubmitted by employee.`;
-      setClarifications(clarifications.map(c => c.id === id ? { ...c, status: nextStatus || c.status } : c));
-      setToastMsg(msg);
-      setToastOpen(true);
-    } else if (actionType === 'CLARIFY') {
-      try {
-        setLoading(true);
-        const dbId = id.replace('REQ-', '');
-        const res = await apiClient.put(`/api/files/approve/${dbId}`, {
-          status: 'APPROVED',
-          remarks: 'Clarification resolved and approved by HR.'
-        });
-        setToastMsg(res.data.message || `Request ${id} clarification resolved and approved.`);
-        setToastOpen(true);
-        await fetchClarifications();
-      } catch (err) {
-        console.error('Error resolving clarification:', err);
-        setToastMsg(err.response?.data?.message || 'Server error resolving clarification');
-        setToastOpen(true);
-      } finally {
-        setLoading(false);
-      }
+  const openActionDialog = (claim, action) => {
+    setDialogClaim(claim);
+    setDialogAction(action);
+    setRemarksInput('');
+    setDialogError('');
+    setDialogOpen(true);
+  };
+
+  const handleDialogSubmit = async () => {
+    if (!remarksInput.trim()) {
+      setDialogError('Remarks / instructions are mandatory.');
+      return;
+    }
+    setDialogOpen(false);
+    try {
+      setLoading(true);
+      const targetStatus = dialogAction === 'RESOLVE' ? 'FINANCE_REVIEW_PENDING' : 'EMPLOYEE_CLARIFICATION_REQUIRED';
+      const actionName = dialogAction === 'RESOLVE' ? 'Resolve Internally' : 'Ask Employee';
+
+      const res = await apiClient.put(`/api/files/approve/${dialogClaim.id}`, {
+        status: targetStatus,
+        remarks: remarksInput.trim()
+      });
+
+      showToast(res.data.message || `Successfully executed: ${actionName}`);
+      await fetchClarifications();
+    } catch (err) {
+      console.error('Error executing clarification action:', err);
+      showToast(err.response?.data?.message || 'Server error processing action', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSimulateResubmit = async (claim) => {
+    try {
+      setLoading(true);
+      const res = await apiClient.put(`/api/files/approve/${claim.id}`, {
+        role: 'EMPLOYEE',
+        status: 'HR_VERIFICATION_PENDING',
+        remarks: 'Employee resubmitted clarification details (simulated).'
+      });
+      showToast(res.data.message || 'Simulated response submitted successfully.');
+      await fetchClarifications();
+    } catch (err) {
+      console.error('Error simulating resubmit:', err);
+      showToast(err.response?.data?.message || 'Error simulating employee response', 'error');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -579,81 +626,145 @@ export const HrClarificationRequestsPage = () => {
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
         <Box sx={{ background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', borderRadius: 3, p: 3, color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.08)' }}>
           <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>Clarification Audit Center</Typography>
-          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>Verify and clarify outpatient medical claims and bills with custom query trackers.</Typography>
+          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>Manage pending checker clarification requests internally or query the employee directly.</Typography>
         </Box>
 
+        {/* SECTION 1: HR Clarification Required (Awaiting HR Action) */}
         <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', overflow: 'hidden' }}>
-          <Box sx={{ p: 2.5, bgcolor: '#F4F6F7', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Active Clarification Queries</Typography>
+          <Box sx={{ p: 2.5, bgcolor: '#0A1E36', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#fff' }}>
+              HR Clarification Required (Awaiting HR Action)
+            </Typography>
+            <Chip
+              label={`${hrClaims.length} Pending HR`}
+              size="small"
+              sx={{ bgcolor: '#FEF9E7', color: '#B7770D', fontWeight: 800 }}
+            />
           </Box>
           <TableContainer>
             <Table size="medium">
-              <TableHead sx={{ bgcolor: '#0A1E36' }}>
+              <TableHead sx={{ bgcolor: '#F4F6F7' }}>
                 <TableRow>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Request ID</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Employee</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Category</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Auditor Query</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Applicant Response</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Status</TableCell>
-                  <TableCell align="center" sx={{ color: '#fff', fontWeight: 700 }}>Actions</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>Claim ID</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>Employee</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>Category</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>Checker Remarks</TableCell>
+                  <TableCell align="center" sx={{ fontWeight: 700 }}>Actions</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                    <TableCell colSpan={5} align="center" sx={{ py: 6 }}>
                       <CircularProgress size={32} />
                       <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-                        Loading clarifications from database...
+                        Loading...
                       </Typography>
                     </TableCell>
                   </TableRow>
-                ) : clarifications.length === 0 ? (
+                ) : hrClaims.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
-                      <Typography color="text.secondary">No active clarification queries found.</Typography>
+                    <TableCell colSpan={5} align="center" sx={{ py: 4 }}>
+                      <Typography color="text.secondary" variant="body2">No claims awaiting HR action.</Typography>
                     </TableCell>
                   </TableRow>
                 ) : (
-                  clarifications.map((row) => (
+                  hrClaims.map((row) => (
                     <TableRow key={row.id} hover>
-                      <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
+                      <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>CLAIM-{row.id}</TableCell>
                       <TableCell sx={{ fontWeight: 600 }}>{row.name} (Code: #{row.empId})</TableCell>
                       <TableCell>{row.type}</TableCell>
-                      <TableCell sx={{ fontSize: '0.8rem', color: '#D35400', fontWeight: 500 }}>{row.hrRemarks}</TableCell>
-                      <TableCell sx={{ fontSize: '0.8rem', fontStyle: 'italic' }}>{row.empRemarks || 'Awaiting applicant submission...'}</TableCell>
-                      <TableCell>
-                        <Chip
-                          label={row.status}
-                          size="small"
-                          sx={{
-                            height: 20,
-                            fontSize: '0.66rem',
-                            fontWeight: 800,
-                            bgcolor: row.status === 'Clarified' ? '#E8F8F5' : row.status === 'Resubmitted' ? '#EBF5FB' : '#FEF9E7',
-                            color: row.status === 'Clarified' ? '#1E8449' : row.status === 'Resubmitted' ? '#2980B9' : '#B7770D',
-                          }}
-                        />
+                      <TableCell sx={{ fontSize: '0.8rem', color: '#C0392B', fontWeight: 500 }}>
+                        {row.clarificationRemarks}
                       </TableCell>
                       <TableCell align="center">
                         <Stack direction="row" spacing={1} justifyContent="center">
-                          <Tooltip title="Upload Diagnostic Docs">
-                            <Button size="small" variant="outlined" onClick={() => handleAction(row.id, 'UPLOAD')} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
-                              Upload
-                            </Button>
-                          </Tooltip>
-                          <Tooltip title="Submit Request Review">
-                            <Button size="small" variant="outlined" color="primary" onClick={() => handleAction(row.id, 'RESUBMIT')} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
-                              Resubmit
-                            </Button>
-                          </Tooltip>
-                          <Tooltip title="Resolve and Approve">
-                            <Button size="small" variant="contained" color="success" onClick={() => handleAction(row.id, 'CLARIFY')} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
-                              Resolve
-                            </Button>
-                          </Tooltip>
+                          <Button
+                            size="small"
+                            variant="contained"
+                            color="success"
+                            onClick={() => openActionDialog(row, 'RESOLVE')}
+                            sx={{ fontSize: '0.72rem', textTransform: 'none', py: 0.5, fontWeight: 700 }}
+                          >
+                            Resolve Internally
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="warning"
+                            onClick={() => openActionDialog(row, 'ASK_EMPLOYEE')}
+                            sx={{ fontSize: '0.72rem', textTransform: 'none', py: 0.5, fontWeight: 700 }}
+                          >
+                            Ask Employee
+                          </Button>
                         </Stack>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Card>
+
+        {/* SECTION 2: Employee Clarification Required (Awaiting Employee Response) */}
+        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', overflow: 'hidden' }}>
+          <Box sx={{ p: 2.5, bgcolor: '#061E30', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#fff' }}>
+              Employee Clarification Required (Awaiting Employee Response)
+            </Typography>
+            <Chip
+              label={`${empClaims.length} Pending Employee`}
+              size="small"
+              sx={{ bgcolor: '#EBF5FB', color: '#2980B9', fontWeight: 800 }}
+            />
+          </Box>
+          <TableContainer>
+            <Table size="medium">
+              <TableHead sx={{ bgcolor: '#F4F6F7' }}>
+                <TableRow>
+                  <TableCell sx={{ fontWeight: 700 }}>Claim ID</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>Employee</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>Category</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>HR Query/Remarks</TableCell>
+                  <TableCell align="center" sx={{ fontWeight: 700 }}>Actions</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={5} align="center" sx={{ py: 6 }}>
+                      <CircularProgress size={32} />
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+                        Loading...
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : empClaims.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} align="center" sx={{ py: 4 }}>
+                      <Typography color="text.secondary" variant="body2">No claims awaiting employee response.</Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  empClaims.map((row) => (
+                    <TableRow key={row.id} hover>
+                      <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>CLAIM-{row.id}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{row.name} (Code: #{row.empId})</TableCell>
+                      <TableCell>{row.type}</TableCell>
+                      <TableCell sx={{ fontSize: '0.8rem', color: '#8E44AD', fontWeight: 500 }}>
+                        {row.clarificationRemarks}
+                      </TableCell>
+                      <TableCell align="center">
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color="primary"
+                          onClick={() => handleSimulateResubmit(row)}
+                          sx={{ fontSize: '0.72rem', textTransform: 'none', py: 0.5, fontWeight: 700 }}
+                        >
+                          Simulate Employee Response
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))
@@ -664,8 +775,51 @@ export const HrClarificationRequestsPage = () => {
         </Card>
       </Box>
 
+      {/* Action Dialog for HR Clarification Remarks */}
+      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ bgcolor: '#0A1E36', color: '#fff', fontWeight: 800 }}>
+          {dialogAction === 'RESOLVE' ? 'Resolve Query Internally' : 'Ask Employee for Clarification'}
+        </DialogTitle>
+        <DialogContent sx={{ p: 3, mt: 1.5 }}>
+          <Typography variant="body2" sx={{ mb: 2, color: 'text.secondary' }}>
+            {dialogAction === 'RESOLVE'
+              ? 'Please input remarks documenting how the query was resolved internally. The claim will be sent back to the Finance Checker queue.'
+              : 'Please enter details on what clarification is required from the employee. This request will be sent to the employees queue.'}
+          </Typography>
+          <TextField
+            autoFocus
+            fullWidth
+            multiline
+            rows={4}
+            variant="outlined"
+            placeholder="Enter remarks/instructions here..."
+            value={remarksInput}
+            onChange={(e) => {
+              setRemarksInput(e.target.value);
+              if (e.target.value.trim()) setDialogError('');
+            }}
+            error={!!dialogError}
+            helperText={dialogError}
+            sx={{ mt: 1 }}
+          />
+        </DialogContent>
+        <DialogActions sx={{ p: 2, bgcolor: '#F8FAFC' }}>
+          <Button onClick={() => setDialogOpen(false)} variant="outlined" sx={{ textTransform: 'none' }}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleDialogSubmit}
+            variant="contained"
+            color={dialogAction === 'RESOLVE' ? 'success' : 'warning'}
+            sx={{ textTransform: 'none', fontWeight: 700 }}
+          >
+            Confirm Action
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
-        <Alert severity="success" onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>{toastMsg}</Alert>
+        <Alert severity={toastSeverity} onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>{toastMsg}</Alert>
       </Snackbar>
     </DashboardLayout>
   );
@@ -675,20 +829,61 @@ export const HrClarificationRequestsPage = () => {
 // ── 4. DEPARTMENT EMPLOYEES PAGE ─────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const HrDepartmentEmployeesPage = () => {
-  const [employees] = useState([
-    { empId: '100234', name: 'Rahul Verma', designation: 'Senior Systems Engineer', dept: 'Operations', claimsCount: 4, checkupStatus: 'COMPLETED' },
-    { empId: '100789', name: 'Neha Gupta', designation: 'Technical Lead', dept: 'Engineering', claimsCount: 2, checkupStatus: 'PENDING' },
-    { empId: '100112', name: 'Vikram Singh', designation: 'Assistant Manager', dept: 'Finance', claimsCount: 6, checkupStatus: 'COMPLETED' },
-    { empId: '100854', name: 'Priyanka Sen', designation: 'HR Coordinator', dept: 'Human Resources', claimsCount: 1, checkupStatus: 'COMPLETED' },
-    { empId: '100902', name: 'Arjun Mehta', designation: 'Principal Architect', dept: 'Engineering', claimsCount: 3, checkupStatus: 'PENDING' }
-  ]);
-
+  const [employees, setEmployees] = useState([]);
+  const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [filterDept, setFilterDept] = useState('ALL');
   const [selectedEmp, setSelectedEmp] = useState(null);
 
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      const [empRes, claimsRes] = await Promise.all([
+        apiClient.get('/api/employees'),
+        apiClient.get('/api/files/all')
+      ]);
+
+      const allEmployees = empRes.data || [];
+      const allClaims = claimsRes.data || [];
+
+      const mapped = allEmployees.map(emp => {
+        const empClaims = allClaims.filter(c => String(c.uploadedBy).toLowerCase() === String(emp.empNo).toLowerCase());
+        const checkupClaims = empClaims.filter(c => c.claimType === 'Health Checkup' || c.claim_type === 'Health Checkup');
+        const hasCompletedCheckup = checkupClaims.some(c => 
+          ['FINANCE_APPROVED', 'PAID', 'REIMBURSED', 'COMPLETED', 'APPROVED', 'DOCUMENTS_SUBMITTED', 'FINANCE_REVIEW_PENDING', 'HR_APPROVED'].includes(String(c.rawStatus).toUpperCase())
+        );
+
+        let mappedDept = emp.sbu || 'N/A';
+        const d = String(mappedDept).toUpperCase();
+        if (d === 'OPS' || d === 'OPERATIONS') mappedDept = 'Operations';
+        else if (d === 'HR' || d === 'HUMAN RESOURCES') mappedDept = 'Human Resources';
+        else if (d === 'FIN' || d === 'FINANCE') mappedDept = 'Finance';
+        else if (d === 'MFG' || d === 'ENG' || d === 'ENGINEERING') mappedDept = 'Engineering';
+
+        return {
+          empId: emp.empNo,
+          name: emp.name,
+          designation: emp.designation || 'Staff',
+          dept: mappedDept,
+          claimsCount: empClaims.length,
+          checkupStatus: hasCompletedCheckup ? 'COMPLETED' : 'PENDING'
+        };
+      });
+
+      setEmployees(mapped);
+    } catch (err) {
+      console.error('Error fetching department employees directory:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
   const filteredEmployees = employees.filter(e => {
-    const matchesSearch = e.name.toLowerCase().includes(search.toLowerCase()) || e.empId.includes(search);
+    const matchesSearch = e.name.toLowerCase().includes(search.toLowerCase()) || e.empId.toLowerCase().includes(search.toLowerCase());
     const matchesDept = filterDept === 'ALL' || e.dept === filterDept;
     return matchesSearch && matchesDept;
   });
@@ -747,33 +942,50 @@ export const HrDepartmentEmployeesPage = () => {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {filteredEmployees.map((emp) => (
-                  <TableRow key={emp.empId} hover>
-                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>#{emp.empId}</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>{emp.name}</TableCell>
-                    <TableCell>{emp.designation}</TableCell>
-                    <TableCell>{emp.dept}</TableCell>
-                    <TableCell sx={{ fontWeight: 700, pl: 4 }}>{emp.claimsCount} Claims</TableCell>
-                    <TableCell>
-                      <Chip
-                        label={emp.checkupStatus}
-                        size="small"
-                        sx={{
-                          height: 20,
-                          fontSize: '0.66rem',
-                          fontWeight: 800,
-                          bgcolor: emp.checkupStatus === 'COMPLETED' ? '#E8F8F5' : '#FEF9E7',
-                          color: emp.checkupStatus === 'COMPLETED' ? '#1E8449' : '#B7770D',
-                        }}
-                      />
-                    </TableCell>
-                    <TableCell align="center">
-                      <Button size="small" variant="outlined" startIcon={<Visibility sx={{ fontSize: 13 }} />} onClick={() => setSelectedEmp(emp)} sx={{ fontSize: '0.72rem', textTransform: 'none', py: 0.25 }}>
-                        Profile
-                      </Button>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                      <CircularProgress size={32} />
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+                        Loading workforce directory from database...
+                      </Typography>
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : filteredEmployees.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center" sx={{ py: 6 }}>
+                      <Typography color="text.secondary">No employees found in database.</Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredEmployees.map((emp) => (
+                    <TableRow key={emp.empId} hover>
+                      <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>#{emp.empId}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{emp.name}</TableCell>
+                      <TableCell>{emp.designation}</TableCell>
+                      <TableCell>{emp.dept}</TableCell>
+                      <TableCell sx={{ fontWeight: 700, pl: 4 }}>{emp.claimsCount} Claims</TableCell>
+                      <TableCell>
+                        <Chip
+                          label={emp.checkupStatus}
+                          size="small"
+                          sx={{
+                            height: 20,
+                            fontSize: '0.66rem',
+                            fontWeight: 800,
+                            bgcolor: emp.checkupStatus === 'COMPLETED' ? '#E8F8F5' : '#FEF9E7',
+                            color: emp.checkupStatus === 'COMPLETED' ? '#1E8449' : '#B7770D',
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell align="center">
+                        <Button size="small" variant="outlined" startIcon={<Visibility sx={{ fontSize: 13 }} />} onClick={() => setSelectedEmp(emp)} sx={{ fontSize: '0.72rem', textTransform: 'none', py: 0.25 }}>
+                          Profile
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </TableContainer>
@@ -947,7 +1159,8 @@ export const HrAnalyticsPage = () => {
     approvalRate: 100,
     rejectionRate: 0,
     departmentDistribution: [],
-    hospitalUtilization: []
+    hospitalUtilization: [],
+    ytdClaimsValue: 0
   });
   const [completedCheckups, setCompletedCheckups] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1002,9 +1215,10 @@ export const HrAnalyticsPage = () => {
               {[
                 { title: 'Total Approved Claims', value: `${stats.totalApproved} Claims`, ratio: 'All completed approvals', color: '#E8F8F5', text: '#1E8449' },
                 { title: 'Pending Review Queue', value: `${stats.pendingRequests} Requests`, ratio: 'Awaiting HR audit', color: '#FEF9E7', text: '#B7770D' },
-                { title: 'HR Approval Ratio', value: `${stats.approvalRate}%`, ratio: `${stats.rejectionRate}% rejection rate`, color: '#EBF5FB', text: '#2980B9' }
+                { title: 'HR Approval Ratio', value: `${stats.approvalRate}%`, ratio: `${stats.rejectionRate}% rejection rate`, color: '#EBF5FB', text: '#2980B9' },
+                { title: 'Year-to-Date Claims Value', value: formatCurrency(stats.ytdClaimsValue || 0), ratio: 'Current Year ledger', color: '#E0F2F1', text: '#008080' }
               ].map((item, idx) => (
-                <Grid item xs={12} md={4} key={idx}>
+                <Grid item xs={12} md={3} key={idx}>
                   <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)' }}>
                     <CardContent sx={{ p: 2.5 }}>
                       <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 1.5 }}>{item.title}</Typography>

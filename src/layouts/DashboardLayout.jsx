@@ -228,12 +228,6 @@ const DashboardLayout = ({ children, title }) => {
   };
 
   const isActive = (path) => {
-    if (path === '/approve-reject?mode=sbu') {
-      return location.pathname === '/approve-reject' && location.search.includes('mode=sbu');
-    }
-    if (path === '/approve-reject') {
-      return location.pathname === '/approve-reject' && !location.search.includes('mode=sbu');
-    }
     return location.pathname === path;
   };
 
@@ -288,9 +282,9 @@ const DashboardLayout = ({ children, title }) => {
   const r = role.toUpperCase();
   const isHospital = r === 'HOSPITAL';
   const isAdmin = r === 'ADMIN';
-  const isEmployee = r === 'EMPLOYEE' || r === 'HR' || r === 'FINANCE' || r === 'ADMIN';
+  const isEmployee = ['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'].includes(r);
   const isHr = r === 'HR' || r === 'ADMIN';
-  const isFinance = r === 'FINANCE' || r === 'ADMIN';
+  const isFinance = ['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'].includes(r);
 
   const sidebarContent = (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#0A3D62', borderRight: '1px solid #BDC3C7' }}>
@@ -386,10 +380,10 @@ const DashboardLayout = ({ children, title }) => {
                     <List disablePadding>
                       {renderItem('Health Checkup Request', '/checkup-request', null, true)}
                       {renderItem('Upload Checkup Documents', '/employee/upload-checkup', null, true)}
+                      {renderItem('My Claims', '/employee/my-claims', null, true)}
+
                     </List>
                   </Collapse>
-
-                  {renderItem('Upload Bill', '/upload-bill', <UploadFile sx={{ fontSize: 18 }} />)}
                 </>
               )}
 
@@ -430,13 +424,12 @@ const DashboardLayout = ({ children, title }) => {
                     <List disablePadding>
                       {renderItem('Finance Dashboard', '/finance-dashboard', <Dashboard sx={{ fontSize: 18 }} />, true)}
                       {renderItem('Reimbursement Review', '/finance/reimbursement-review', <FactCheck sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Prepare Bill', '/prepare-bill', <Receipt sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Pending Reimbursements', '/finance/pending', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Process Payments', '/finance/process', <AccountBalanceWallet sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Payment History', '/finance/history', <History sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Claim Settlement', '/finance/settlement', <Assignment sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Financial Reports', '/finance/reports', <Analytics sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Export Ledger', '/finance/export', <FileDownload sx={{ fontSize: 18 }} />, true)}
+                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Pending Reimbursements', '/finance/pending', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
+                      {['FINANCE_CHECKER', 'ADMIN'].includes(r) && renderItem('Process Payments', '/finance/process', <AccountBalanceWallet sx={{ fontSize: 18 }} />, true)}
+                      {['FINANCE_CHECKER', 'ADMIN'].includes(r) && renderItem('Payment History', '/finance/history', <History sx={{ fontSize: 18 }} />, true)}
+                      {['FINANCE_CHECKER', 'ADMIN'].includes(r) && renderItem('Claim Settlement', '/finance/settlement', <Assignment sx={{ fontSize: 18 }} />, true)}
+                      {['FINANCE_CHECKER', 'ADMIN'].includes(r) && renderItem('Financial Reports', '/finance/reports', <Analytics sx={{ fontSize: 18 }} />, true)}
+                      {['FINANCE_CHECKER', 'ADMIN'].includes(r) && renderItem('Export Ledger', '/finance/export', <FileDownload sx={{ fontSize: 18 }} />, true)}
                     </List>
                   </Collapse>
                 </>

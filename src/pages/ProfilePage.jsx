@@ -14,9 +14,6 @@ import {
   Paper,
   Divider,
   IconButton,
-  List,
-  ListItem,
-  ListItemText,
   Alert,
   CircularProgress,
   Snackbar,
@@ -673,27 +670,35 @@ const ProfilePage = () => {
       </Grid>
 
       {/* Dependant Add/Edit Dialog */}
-      <Dialog open={depDialogOpen} onClose={() => setDepDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ bgcolor: '#0A3D62', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <Dialog 
+        open={depDialogOpen} 
+        onClose={() => setDepDialogOpen(false)} 
+        maxWidth="sm" 
+        fullWidth
+        disableEnforceFocus
+        aria-labelledby="dep-dialog-title"
+      >
+        <DialogTitle id="dep-dialog-title" sx={{ bgcolor: '#0A3D62', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span>{isEditingDep ? 'Edit Family Dependant' : 'Add Family Dependant'}</span>
           <IconButton onClick={() => setDepDialogOpen(false)} size="small" sx={{ color: '#fff' }}><Close /></IconButton>
         </DialogTitle>
         <DialogContent sx={{ p: 3, mt: 1 }}>
+        <Grid xs={12} sx={{ mb: 2 }}>
+          <Box sx={{ mt: 1 }}>
+            <TextField
+              fullWidth
+              label="Full Name"
+              size="small"
+            />
+          </Box>
+        </Grid>
           <Grid container spacing={2.5}>
-            <Grid item xs={12}>
-              <TextField 
-                fullWidth 
-                label="Full Name" 
-                value={currentDep.name} 
-                onChange={(e) => setCurrentDep({ ...currentDep, name: e.target.value })} 
-                required 
-                size="small" 
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid xs={12} sm={4}>
               <FormControl fullWidth size="small">
-                <InputLabel>Relationship</InputLabel>
+                <InputLabel id="relationship-select-label">Relationship</InputLabel>
                 <Select 
+                  labelId="relationship-select-label"
+                  id="relationship-select"
                   value={currentDep.relation} 
                   label="Relationship" 
                   onChange={(e) => setCurrentDep({ ...currentDep, relation: e.target.value })}
@@ -706,7 +711,7 @@ const ProfilePage = () => {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid xs={12} sm={4}>
               <TextField 
                 type="date" 
                 fullWidth 
@@ -715,13 +720,19 @@ const ProfilePage = () => {
                 onChange={(e) => setCurrentDep({ ...currentDep, dob: e.target.value })} 
                 required 
                 size="small" 
-                InputLabelProps={{ shrink: true }} 
+                slotProps={{
+                  inputLabel: {
+                    shrink: true,
+                  },
+                }}
               />
             </Grid>
-            <Grid item xs={12} sm={4}>
+            <Grid xs={12} sm={4}>
               <FormControl fullWidth size="small">
-                <InputLabel>Gender</InputLabel>
+                <InputLabel id="gender-select-label">Gender</InputLabel>
                 <Select 
+                  labelId="gender-select-label"
+                  id="gender-select"
                   value={currentDep.gender} 
                   label="Gender" 
                   onChange={(e) => setCurrentDep({ ...currentDep, gender: e.target.value })}
@@ -732,10 +743,12 @@ const ProfilePage = () => {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12} sm={4}>
+            <Grid xs={12} sm={4}>
               <FormControl fullWidth size="small">
-                <InputLabel>Blood Group</InputLabel>
+                <InputLabel id="blood-group-select-label">Blood Group</InputLabel>
                 <Select 
+                  labelId="blood-group-select-label"
+                  id="blood-group-select"
                   value={currentDep.blood_group} 
                   label="Blood Group" 
                   onChange={(e) => setCurrentDep({ ...currentDep, blood_group: e.target.value })}
@@ -751,7 +764,7 @@ const ProfilePage = () => {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12} sm={4}>
+            <Grid xs={12} sm={4}>
               <TextField 
                 fullWidth 
                 label="Mobile Number" 

@@ -9,7 +9,7 @@ const router = express.Router();
  * @desc    Get real claims and payments data joined with employee details
  * @access  Private (FINANCE, ADMIN)
  */
-router.get('/payments', verifyToken, authorizeRoles('FINANCE', 'ADMIN'), async (req, res) => {
+router.get('/payments', verifyToken, authorizeRoles('FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'), async (req, res) => {
   try {
     let query = `
       SELECT 
@@ -25,13 +25,13 @@ router.get('/payments', verifyToken, authorizeRoles('FINANCE', 'ADMIN'), async (
         p.transaction_ref AS transaction_ref,
         c.created_at AS uploadDate,
         e.department AS sbu
-       FROM claims c
-       JOIN employees e ON c.employee_id = e.id
-       LEFT JOIN payments p ON c.id = p.claim_id
+      FROM claims c
+      JOIN employees e ON c.employee_id = e.id
+      LEFT JOIN payments p ON c.id = p.claim_id
     `;
     let params = [];
-    if (req.user.role === 'FINANCE') {
-      query += ` WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_APPROVED', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'REJECTED')`;
+    if (['FINANCE_PREPARER', 'FINANCE_CHECKER'].includes(req.user.role)) {
+      query += ` WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'REJECTED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED')`;
     }
     query += ` ORDER BY c.created_at DESC`;
 

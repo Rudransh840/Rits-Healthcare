@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>RITES Executive Health Checkup &ndash; Authorization Letter</title>
+  <style>
+    {CSS_CONTENT} 
+  </style>
+</head>
+<body class="variant-{{letterVariantClass}}">
+
+  <!-- ══ HEADER ══════════════════════════════════════════════ -->
+  <div class="header">
+    <img class="header-left-logo" src="{{RITES_LOGO_PATH}}" alt="RITES Logo"/>
+    
+    <div class="header-center-logos">
+      <img class="header-center-logo-azadi" src="{{AZADI_LOGO_PATH}}" alt="Azadi Ka Amrit Mahotsav Logo"/>
+      <img class="header-center-logo-g20" src="{{G20_LOGO_PATH}}" alt="G20 Logo"/>
+    </div>
+
+    <div class="header-right-block">
+      <div class="header-title">RITES LIMITED</div>
+      <div class="header-subtitle">(A Govt. of India Enterprise)</div>
+      <div class="header-dept">Corporate HR Department &bull; Healthcare Division</div>
+    </div>
+  </div>
+
+  <!-- ══ REFERENCE & DATE BLOCK ═════════════════════════════ -->
+  <div class="ref-date-container">
+    <div class="ref-left">
+      <strong>No:</strong> {{letterNumber}}
+    </div>
+    <div class="date-right">
+      <strong>Dated:</strong> {{approvalDate}}
+    </div>
+  </div>
+
+  <!-- ══ ADDRESS BLOCK (HOSPITAL VARIANT) ═══════════════════ -->
+  <div class="address-block hospital-variant-block">
+    <div class="address-to">To,</div>
+    <div>The Hospital Administrator,</div>
+    <div><strong>{{hospitalName}}</strong></div>
+    <div>{{hospitalAddress}}</div>
+    <div>{{hospitalPhoneLabel}}{{hospitalPhone}}</div>
+  </div>
+
+  <!-- ══ ADDRESS BLOCK (EMPLOYEE VARIANT) ═══════════════════ -->
+  <div class="address-block employee-variant-block">
+    <div class="address-to">To,</div>
+    <div><strong>Shri/Smt. {{employeeName}}</strong></div>
+    <div>Employee ID: {{employeeId}}</div>
+    <div>Department: {{department}}</div>
+  </div>
+
+  <!-- ══ SUBJECT & ATTENTION & VALIDITY BLOCK ═══════════════ -->
+  <div class="subject-container">
+    <div class="subject-line">Subject: Authorization for Executive Health Checkup</div>
+    <div class="attention-line hospital-variant-block">(Kind Attn: {{contactPerson}} {{contactMobileLabel}}{{contactMobile}})</div>
+    <div class="validity-statement">Validity of this letter is one month from the date of issue</div>
+  </div>
+
+  <!-- ══ SALUTATION (HOSPITAL VARIANT) ══════════════════════ -->
+  <div class="salutation hospital-variant-block">Dear Sir / Madam,</div>
+
+  <!-- ══ SALUTATION (EMPLOYEE VARIANT) ══════════════════════ -->
+  <div class="salutation employee-variant-block">Dear Shri/Smt. {{employeeName}},</div>
+
+  <!-- ══ BODY CONTENT (HOSPITAL VARIANT) ════════════════════ -->
+  <div class="letter-body hospital-variant-block">
+    <p class="body-paragraph">
+      RITES Ltd. has tied up for Health Check up Programme with your esteemed Hospital for conducting Health Checkup / Executive Health Check-up of willing officers and their spouses.
+    </p>
+    <p class="body-paragraph">
+      You are requested to arrange Executive Health Check-up for Shri <strong>{{employeeName}}</strong>, Employee No. <strong>{{employeeId}}</strong>, Department <strong>{{department}}</strong>{{spouseClause}}.
+    </p>
+    <p class="body-paragraph">
+      If any charges are over and above the approved package, the same shall be borne by the employee.
+    </p>
+    <p class="body-paragraph">
+      Medical Checkup reports may please be handed over to the employee.
+    </p>
+  </div>
+
+  <!-- ══ BODY CONTENT (EMPLOYEE VARIANT) ════════════════════ -->
+  <div class="letter-body employee-variant-block">
+    <p class="body-paragraph">
+      RITES Ltd. has tied up for Health Check up Programme with empanelled hospitals for conducting Health Checkup / Executive Health Check-up of willing officers and their spouses.
+    </p>
+    <p class="body-paragraph">
+      You are hereby authorized to avail the Executive Health Check-up facility at <strong>{{hospitalName}}</strong>. You are requested to schedule your appointment accordingly.
+    </p>
+    <p class="body-paragraph">
+      If any charges are over and above the approved package, the same shall be borne by you.
+    </p>
+    <p class="body-paragraph">
+      Medical Checkup reports may please be collected from the hospital after the checkup. Please upload the required documents through the RITES Healthcare portal to complete the claim process.
+    </p>
+  </div>
+
+  <!-- ══ SIGNATURE SECTION ══════════════════════════════════ -->
+  <div class="signature-section">
+    <div>Yours faithfully,</div>
+    {{signatureImageBlock}}
+    <div class="signature-name">{{hrOfficerName}}</div>
+    <div>HR Department</div>
+    <div>RITES Healthcare</div>
+  </div>
+
+  <!-- ══ FOOTER ═════════════════════════════════════════════ -->
+  <div class="footer">
+    <div class="footer-row">
+      <strong>Corporate Office:</strong> RITES Bhawan, No. 1, Sector 29, Gurgaon, Haryana - 122001
+    </div>
+    <div class="footer-row">
+      <strong>Registered Office:</strong> SCO 22, Sector 15, Gurgaon, Haryana - 122001
+    </div>
+    <div class="footer-row">
+      <strong>CIN:</strong> L74899DL1974GOI007227 | <strong>Website:</strong> www.rites.com | <strong>Email:</strong> info@rites.com
+    </div>
+  </div>
+
+</body>
+</html> 

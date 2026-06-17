@@ -22,7 +22,7 @@ router.get('/hr', verifyToken, authorizeRoles('HR', 'ADMIN'), async (req, res) =
       const status = row.status ? row.status.toUpperCase() : '';
       const count = parseInt(row.count || 0);
       
-      if (['PAID', 'APPROVED', 'HR_APPROVED', 'SBU_APPROVED', 'FINANCE_APPROVED'].includes(status)) {
+      if (['PAID', 'APPROVED', 'HR_APPROVED', 'FINANCE_APPROVED'].includes(status)) {
         totalApproved += count;
       } else if (status === 'PENDING') {
         pendingRequests += count;
@@ -99,13 +99,20 @@ router.get('/hr', verifyToken, authorizeRoles('HR', 'ADMIN'), async (req, res) =
       };
     });
 
+    // 4. Fetch Year-to-Date claims value
+    const [ytdRows] = await db.promise().query(
+      'SELECT COALESCE(SUM(amount), 0) AS ytdClaimsValue FROM claims WHERE YEAR(created_at) = YEAR(CURDATE())'
+    );
+    const ytdClaimsValue = Number(ytdRows[0].ytdClaimsValue);
+
     res.json({
       totalApproved,
       pendingRequests,
       approvalRate,
       rejectionRate,
       departmentDistribution,
-      hospitalUtilization
+      hospitalUtilization,
+      ytdClaimsValue
     });
 
   } catch (error) {
