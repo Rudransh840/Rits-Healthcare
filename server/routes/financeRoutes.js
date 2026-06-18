@@ -18,13 +18,17 @@ router.get('/payments', verifyToken, authorizeRoles('FINANCE_PREPARER', 'FINANCE
         e.employee_id AS employee_code,
         c.claim_type AS claim_type,
         c.amount AS amount,
+        c.hr_recommended_amount AS hr_recommended_amount,
+        c.admissible_amount AS admissible_amount,
         c.status AS claim_status,
         p.payment_status AS payment_status,
         p.paid_amount AS paid_amount,
         p.payment_date AS payment_date,
         p.transaction_ref AS transaction_ref,
         c.created_at AS uploadDate,
-        e.department AS sbu
+        e.department AS sbu,
+        p.payment_destination AS payment_destination,
+        p.paid_to_name AS paid_to_name
       FROM claims c
       JOIN employees e ON c.employee_id = e.id
       LEFT JOIN payments p ON c.id = p.claim_id

@@ -12,7 +12,7 @@ const { verifyToken, authorizeRoles } = require('../middleware/auth');
 const router = express.Router();
 
 // Helper to map MySQL claim rows to frontend-compatible objects
-const mapClaim = (row, userRole) => {
+const mapClaim = (row, userRole, claimApprovals = [], claimDocs = []) => {
   let frontendStatus = 'PENDING';
   
   if (userRole === 'EMPLOYEE' && row.status === 'HR_CLARIFICATION_REQUIRED') {
@@ -37,6 +37,33 @@ const mapClaim = (row, userRole) => {
     }
   }
 
+  // Filter approvals and docs for this specific claim
+  const approvalsForClaim = claimApprovals.filter(a => a.claim_id === row.id);
+  const docsForClaim = [...claimDocs.filter(d => d.claim_id === row.id)].sort((a, b) => a.id - b.id);
+
+  // Latest clarification response
+  const latestResponse = approvalsForClaim.find(a => a.action_taken === 'EMPLOYEE_CLARIFICATION_RESPONDED');
+  const employee_clarification_response = latestResponse ? (latestResponse.remarks ? latestResponse.remarks.replace(/^Clarification response:\s*/i, '') : '') : '';
+  const clarification_response_date = latestResponse ? latestResponse.approved_at : null;
+
+  // Filter bills & summary reports
+  const bills = docsForClaim.filter(d => d.file_name.startsWith('bill-') || d.file_name.startsWith('file-'));
+  const summaries = docsForClaim.filter(d => d.file_name.startsWith('summaryReport-'));
+  const additionals = docsForClaim.filter(d => d.file_name.startsWith('additionalDoc-'));
+
+  const latest_medical_bill = bills.length > 0 ? bills[bills.length - 1].file_path : (row.document_url || row.filepath || '');
+  const original_medical_bill = bills.length > 0 ? bills[0].file_path : (row.document_url || row.filepath || '');
+
+  const latest_summary_report = summaries.length > 0 ? summaries[summaries.length - 1].file_path : (row.summary_report_url || row.summaryReportPath || '');
+  const original_summary_report = summaries.length > 0 ? summaries[0].file_path : (row.summary_report_url || row.summaryReportPath || '');
+
+  const additionalDocs = additionals.map(d => ({
+    id: d.id,
+    file_name: d.file_name,
+    file_path: d.file_path,
+    uploaded_at: d.uploaded_at
+  }));
+
   return {
     id: row.id,
     _id: row.id,
@@ -45,9 +72,9 @@ const mapClaim = (row, userRole) => {
     filetype: row.filetype || 'application/pdf',
     uploadedBy: row.uploadedBy || 'N/A',
     employeeName: row.employeeName || '',
-    filepath: row.filepath || '',
+    filepath: latest_medical_bill,
     acknowledgementPath: row.acknowledgementPath || '',
-    summaryReportPath: row.summaryReportPath || '',
+    summaryReportPath: latest_summary_report,
     hospitalName: row.hospitalName || 'N/A',
     spouseName: row.spouseName || 'N/A',
     approvalDate: row.approvalDate || null,
@@ -56,8 +83,17 @@ const mapClaim = (row, userRole) => {
     claimType: row.claimType || 'MEDICAL_BILL',
     status: frontendStatus,
     rawStatus: row.status,
+    current_owner: row.current_owner || 'HR',
     remarks: row.remarks || '',
     clarificationRemarks: row.clarification_remarks || '',
+    clarification_remarks: row.clarification_remarks || '',
+    employee_clarification_response,
+    clarification_response_date,
+    medical_bill: latest_medical_bill,
+    summary_report: latest_summary_report,
+    original_medical_bill,
+    original_summary_report,
+    additional_documents: additionalDocs,
     sbu: row.sbu || 'N/A',
     createdAt: row.createdAt,
     uploadDate: row.uploadDate || row.createdAt,
@@ -70,7 +106,13 @@ const mapClaim = (row, userRole) => {
     financeRemarks: row.financeRemarks || '',
     rejectedBy: row.rejected_by || '',
     rejectionReason: row.rejection_reason || '',
-    rejectionDate: row.rejection_date || null
+    rejectionDate: row.rejection_date || null,
+    paymentAmount: (row.paidAmount !== undefined && row.paidAmount !== null) ? parseFloat(row.paidAmount) : null,
+    paidAmount: (row.paidAmount !== undefined && row.paidAmount !== null) ? parseFloat(row.paidAmount) : null,
+    paymentDestination: row.paymentDestination || 'EMPLOYEE',
+    payment_destination: row.paymentDestination || 'EMPLOYEE',
+    paidToName: row.paidToName || null,
+    paid_to_name: row.paidToName || null
   };
 };
 
@@ -246,6 +288,11 @@ router.get('/my-claims', verifyToken, async (req, res) => {
         c.hr_recommendation_letter AS hrRecommendationLetter,
         c.hr_recommended_amount AS hrRecommendedAmount,
         c.hr_remarks AS hrRemarks,
+        c.current_owner AS current_owner,
+        c.admissible_amount AS admissibleAmount,
+        c.payment_destination AS paymentDestination,
+        c.paid_to_name AS paidToName,
+        p.paid_amount AS paidAmount,
         SUBSTRING_INDEX(c.document_url, '/', -1) AS filename,
         CASE 
           WHEN c.document_url LIKE '%.pdf' THEN 'application/pdf'
@@ -256,6 +303,7 @@ router.get('/my-claims', verifyToken, async (req, res) => {
       FROM claims c
       JOIN employees e ON c.employee_id = e.id
       LEFT JOIN hospitals h ON c.hospital_id = h.id
+      LEFT JOIN payments p ON c.id = p.claim_id
       LEFT JOIN (
         SELECT claim_id, remarks, approved_at 
         FROM approvals 
@@ -266,7 +314,19 @@ router.get('/my-claims', verifyToken, async (req, res) => {
       [req.user.id]
     );
 
-    res.json(rows.map(row => mapClaim(row, req.user.role)));
+    const [approvals] = await db.promise().query(
+      `SELECT claim_id, remarks, approved_at 
+       FROM approvals 
+       WHERE action_taken = 'EMPLOYEE_CLARIFICATION_RESPONDED' 
+       ORDER BY id DESC`
+    );
+    const [documents] = await db.promise().query(
+      `SELECT id, claim_id, file_name, file_path, uploaded_at 
+       FROM documents 
+       ORDER BY id DESC`
+    );
+
+    res.json(rows.map(row => mapClaim(row, req.user.role, approvals, documents)));
   } catch (error) {
     console.error('My Claims Fetch Error:', error);
     res.status(500).json({ message: 'Server error retrieving claims' });
@@ -298,6 +358,10 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FI
         c.finance_remarks AS financeRemarks,
         c.hr_recommended_amount AS hrRecommendedAmount,
         c.hr_remarks AS hrRemarks,
+        c.current_owner AS current_owner,
+        c.payment_destination AS paymentDestination,
+        c.paid_to_name AS paidToName,
+        p.paid_amount AS paidAmount,
         SUBSTRING_INDEX(c.document_url, '/', -1) AS filename,
         CASE 
           WHEN c.document_url LIKE '%.pdf' THEN 'application/pdf'
@@ -307,6 +371,7 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FI
         END AS filetype
       FROM claims c
       JOIN employees e ON c.employee_id = e.id
+      LEFT JOIN payments p ON c.id = p.claim_id
       LEFT JOIN (
         SELECT claim_id, remarks 
         FROM approvals 
@@ -332,7 +397,20 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FI
     query += ' ORDER BY c.created_at ASC';
 
     const [rows] = await db.promise().query(query, params);
-    res.json(rows.map(row => mapClaim(row, req.user.role)));
+
+    const [approvals] = await db.promise().query(
+      `SELECT claim_id, remarks, approved_at 
+       FROM approvals 
+       WHERE action_taken = 'EMPLOYEE_CLARIFICATION_RESPONDED' 
+       ORDER BY id DESC`
+    );
+    const [documents] = await db.promise().query(
+      `SELECT id, claim_id, file_name, file_path, uploaded_at 
+       FROM documents 
+       ORDER BY id DESC`
+    );
+
+    res.json(rows.map(row => mapClaim(row, req.user.role, approvals, documents)));
   } catch (error) {
     console.error('Pending Claims Fetch Error:', error);
     res.status(500).json({ message: 'Server error retrieving pending claims' });
@@ -348,7 +426,7 @@ router.get('/hr-dashboard-stats', verifyToken, authorizeRoles('HR', 'ADMIN'), as
   try {
     const [countsRows] = await db.promise().query(`
       SELECT 
-        COALESCE(SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END), 0) as pendingCount,
+        COALESCE(SUM(CASE WHEN status IN ('PENDING', 'HR_VERIFICATION_PENDING', 'DOCUMENTS_SUBMITTED') THEN 1 ELSE 0 END), 0) as pendingCount,
         COALESCE(SUM(CASE WHEN status IN ('HR_APPROVED', 'PAID') THEN 1 ELSE 0 END), 0) as approvedCount,
         COALESCE(SUM(CASE WHEN status IN ('HR_REJECTED', 'REJECTED') THEN 1 ELSE 0 END), 0) as rejectedCount
       FROM claims
@@ -445,7 +523,7 @@ router.post('/upload-checkup-docs/:id', verifyToken, upload.fields([
       auditAction = 'EMPLOYEE_CLARIFICATION_RESPONDED';
     }
 
-    // Update claim status, file paths, checkup date, spouse name, and custom hospital name in MySQL
+    // Update claim status, file paths, checkup date, spouse name, custom hospital name, and assign to HR in MySQL
     await db.promise().query(
       `UPDATE claims 
        SET status = ?, 
@@ -453,7 +531,8 @@ router.post('/upload-checkup-docs/:id', verifyToken, upload.fields([
            summary_report_url = ?,
            checkup_date = ?,
            spouse_name = ?,
-           hospital_name = ?
+           hospital_name = ?,
+           current_owner = 'HR'
        WHERE id = ?`,
       [targetStatus, documentUrl, summaryReportUrl, checkupDate, spouseName || null, hospitalName || null, id]
     );
@@ -473,8 +552,8 @@ router.post('/upload-checkup-docs/:id', verifyToken, upload.fields([
         : 'Clarification documents submitted by employee.';
 
       await db.promise().query(
-        'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
-        [id, req.user.id, req.user.role, auditAction, auditRemarks]
+        'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks, old_status, new_status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [id, req.user.id, req.user.role, auditAction, auditRemarks, claim.status, targetStatus]
       );
       await db.promise().query(
         'INSERT INTO audit_logs (employee_id, action, entity_type, entity_id, description) VALUES (?, ?, ?, ?, ?)',
@@ -514,8 +593,8 @@ router.post('/forward-to-finance/:id', verifyToken, authorizeRoles('HR', 'ADMIN'
     }
 
     const claim = claims[0];
-    if (claim.status !== 'DOCUMENTS_SUBMITTED') {
-      return res.status(400).json({ message: 'Only claims with status DOCUMENTS_SUBMITTED can be forwarded.' });
+    if (!['DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING'].includes(claim.status)) {
+      return res.status(400).json({ message: 'Only claims with status DOCUMENTS_SUBMITTED or HR_VERIFICATION_PENDING can be forwarded.' });
     }
 
     if (employeeAcknowledgement !== 'true' || hrRecommendation !== 'true') {
@@ -532,7 +611,7 @@ router.post('/forward-to-finance/:id', verifyToken, authorizeRoles('HR', 'ADMIN'
 
     const recommendationLetterPath = `/uploads/${req.file.filename}`;
 
-    // Update claim record in MySQL
+    // Update claim record in MySQL and assign to Finance
     await db.promise().query(
       `UPDATE claims 
        SET status = 'FINANCE_REVIEW_PENDING', 
@@ -541,7 +620,8 @@ router.post('/forward-to-finance/:id', verifyToken, authorizeRoles('HR', 'ADMIN'
            hr_recommendation_letter = ?,
            hr_recommended_amount = ?,
            hr_remarks = ?,
-           hr_verified_by = ?
+           hr_verified_by = ?,
+           current_owner = 'FINANCE'
        WHERE id = ?`,
       [
         recommendationLetterPath,
@@ -554,13 +634,15 @@ router.post('/forward-to-finance/:id', verifyToken, authorizeRoles('HR', 'ADMIN'
 
     // Insert approval record in MySQL
     await db.promise().query(
-      'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks, old_status, new_status) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [
         id,
         req.user.id,
         req.user.role,
         'FORWARDED_TO_FINANCE',
-        remarks || 'Forwarded to Finance with recommendation letter.'
+        remarks || 'Forwarded to Finance with recommendation letter.',
+        claim.status,
+        'FINANCE_REVIEW_PENDING'
       ]
     );
 
@@ -605,6 +687,10 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANC
         c.hr_recommendation_letter AS hrRecommendationLetter,
         c.hr_recommended_amount AS hrRecommendedAmount,
         c.hr_remarks AS hrRemarks,
+        c.current_owner AS current_owner,
+        c.payment_destination AS paymentDestination,
+        c.paid_to_name AS paidToName,
+        p.paid_amount AS paidAmount,
         SUBSTRING_INDEX(c.document_url, '/', -1) AS filename,
         CASE 
           WHEN c.document_url LIKE '%.pdf' THEN 'application/pdf'
@@ -615,6 +701,7 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANC
       FROM claims c
       JOIN employees e ON c.employee_id = e.id
       LEFT JOIN hospitals h ON c.hospital_id = h.id
+      LEFT JOIN payments p ON c.id = p.claim_id
       LEFT JOIN (
         SELECT claim_id, remarks, approved_at 
         FROM approvals 
@@ -636,7 +723,20 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANC
     const [rows] = await db.promise().query(query, params);
 
     console.log("ROWS:", rows);
-    res.json(rows.map(row => mapClaim(row, req.user.role)));
+
+    const [approvals] = await db.promise().query(
+      `SELECT claim_id, remarks, approved_at 
+       FROM approvals 
+       WHERE action_taken = 'EMPLOYEE_CLARIFICATION_RESPONDED' 
+       ORDER BY id DESC`
+    );
+    const [documents] = await db.promise().query(
+      `SELECT id, claim_id, file_name, file_path, uploaded_at 
+       FROM documents 
+       ORDER BY id DESC`
+    );
+
+    res.json(rows.map(row => mapClaim(row, req.user.role, approvals, documents)));
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Server error retrieving all claims' });
@@ -695,7 +795,7 @@ router.get('/claims/:id/history', verifyToken, async (req, res) => {
 router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'), async (req, res) => {
   const { id } = req.params;
   const { status, remarks } = req.body;
-  const effectiveRole = req.user.role;
+  const effectiveRole = (req.body.role === 'EMPLOYEE' && ['HR', 'ADMIN'].includes(req.user.role)) ? 'EMPLOYEE' : req.user.role;
 
   if (effectiveRole === 'FINANCE_PREPARER' && ['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(status.toUpperCase())) {
     return res.status(403).json({
@@ -756,6 +856,29 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
       }
     }
 
+    // Resolve payment destination and names for potential payment release
+    const paymentDest = (req.body.payment_destination || 'EMPLOYEE').toUpperCase();
+    
+    // Fetch employee name
+    const [[empRow]] = await db.promise().query(
+      'SELECT name FROM employees WHERE id = ?',
+      [claim.employee_id]
+    );
+    const employeeName = empRow ? empRow.name : 'Employee';
+
+    // Fetch hospital name
+    let hospitalName = claim.hospital_name;
+    if (!hospitalName && claim.hospital_id) {
+      const [[hospRow]] = await db.promise().query(
+        'SELECT hospital_name FROM hospitals WHERE id = ?',
+        [claim.hospital_id]
+      );
+      if (hospRow) hospitalName = hospRow.hospital_name;
+    }
+    if (!hospitalName) hospitalName = 'Assigned Hospital';
+
+    const paidToName = paymentDest === 'HOSPITAL' ? hospitalName : employeeName;
+
     // Lookup approver name
     let approverName = req.user.username;
     const [[approverRow]] = await db.promise().query(
@@ -771,7 +894,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     let auditAction = status.toUpperCase();
 
     if (effectiveRole === 'FINANCE_PREPARER') {
-      if (!['FORWARD', 'APPROVED', 'HR_CLARIFICATION_REQUIRED', 'REJECTED', 'FINANCE_REJECTED'].includes(status.toUpperCase())) {
+      if (!['FORWARD', 'APPROVED', 'FINANCE_APPROVED', 'HR_CLARIFICATION_REQUIRED', 'REJECTED', 'FINANCE_REJECTED'].includes(status.toUpperCase())) {
         return res.status(403).json({ message: 'Forbidden: Finance Preparer cannot perform this action.' });
       }
       if (status.toUpperCase() === 'HR_CLARIFICATION_REQUIRED') {
@@ -783,13 +906,19 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
       } else if (status.toUpperCase() === 'FORWARD') {
         newDbStatus = 'FINANCE_CHECKER_PENDING';
         auditAction = 'FINANCE_PREPARER_APPROVED';
+      } else if (status.toUpperCase() === 'APPROVED') {
+        newDbStatus = 'FINANCE_CHECKER_PENDING';
+        auditAction = 'FINANCE_PREPARER_APPROVED';
+      } else if (status.toUpperCase() === 'FINANCE_APPROVED') {
+        newDbStatus = 'FINANCE_APPROVED';
+        auditAction = 'FINANCE_PREPARER_APPROVED';
       } else {
         newDbStatus = 'FINANCE_CHECKER_PENDING';
         auditAction = 'FINANCE_PREPARER_RESOLVED';
       }
     }
     else if (effectiveRole === 'FINANCE_CHECKER') {
-      if (status.toUpperCase() === 'APPROVED') {
+      if (status.toUpperCase() === 'APPROVED' || status.toUpperCase() === 'FINANCE_APPROVED') {
         newDbStatus = 'FINANCE_APPROVED';
         auditAction = 'FINANCE_CHECKER_APPROVED';
       } else if (['REJECTED', 'FINANCE_REJECTED'].includes(status.toUpperCase())) {
@@ -800,7 +929,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         auditAction = 'RETURN_TO_PREPARER';
       } else if (status.toUpperCase() === 'PAID') {
         newDbStatus = 'PAID';
-        auditAction = 'PAYMENT_RELEASED';
+        auditAction = paymentDest === 'HOSPITAL' ? 'PAYMENT_RELEASED_TO_HOSPITAL' : 'PAYMENT_RELEASED_TO_EMPLOYEE';
       } else if (status.toUpperCase() === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') {
         newDbStatus = 'FINANCE_PREPARER_CLARIFICATION_REQUIRED';
         auditAction = 'FINANCE_CHECKER_CLARIFICATION_REQUESTED';
@@ -819,6 +948,12 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
           newDbStatus = 'HR_APPROVED';
         }
         auditAction = 'APPROVED';
+      } else if (status.toUpperCase() === 'FINANCE_APPROVED') {
+        newDbStatus = 'FINANCE_APPROVED';
+        auditAction = 'FINANCE_APPROVED';
+      } else if (status.toUpperCase() === 'PAID') {
+        newDbStatus = 'PAID';
+        auditAction = paymentDest === 'HOSPITAL' ? 'PAYMENT_RELEASED_TO_HOSPITAL' : 'PAYMENT_RELEASED_TO_EMPLOYEE';
       } else if (['REJECTED', 'HR_REJECTED'].includes(status.toUpperCase())) {
         newDbStatus = 'HR_REJECTED';
         auditAction = 'HR_REJECTED';
@@ -870,6 +1005,25 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
       const admAmt = req.body.admissible_amount !== undefined && req.body.admissible_amount !== null ? parseFloat(req.body.admissible_amount) : null;
       updateQuery += ', admissible_amount = ?, finance_remarks = ?';
       updateParams.push(admAmt, remarks || '');
+    }
+
+    let nextOwner = 'HR'; // default
+    if (['EMPLOYEE_CLARIFICATION_REQUIRED', 'CLARIFICATION_REQUIRED', 'WAITING_DOCUMENT_UPLOAD'].includes(newDbStatus)) {
+      nextOwner = 'EMPLOYEE';
+    } else if (['FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'HR_APPROVED'].includes(newDbStatus)) {
+      nextOwner = 'FINANCE';
+    } else if (['HR_CLARIFICATION_REQUIRED', 'HR_VERIFICATION_PENDING', 'PENDING', 'DOCUMENTS_SUBMITTED'].includes(newDbStatus)) {
+      nextOwner = 'HR';
+    } else if (['HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED', 'FINANCE_APPROVED', 'PAID'].includes(newDbStatus)) {
+      nextOwner = 'NONE';
+    }
+
+    updateQuery += ', current_owner = ?';
+    updateParams.push(nextOwner);
+
+    if (newDbStatus === 'PAID') {
+      updateQuery += ', payment_destination = ?, paid_to_name = ?';
+      updateParams.push(paymentDest, paidToName);
     }
 
     updateQuery += ' WHERE id = ?';
@@ -1077,19 +1231,21 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
       ]
     );
 
-    // Payments Integration: If Finance approved, record the payment transaction details
+    // Payments Integration: If payment is released, record the payment transaction details
     if (
-      (['FINANCE_CHECKER', 'ADMIN'].includes(req.user.role) && (status.toUpperCase() === 'APPROVED' || status.toUpperCase() === 'PAID' || auditAction === 'PAYMENT_RELEASED'))
+      (['FINANCE_CHECKER', 'ADMIN'].includes(req.user.role) && (newDbStatus === 'PAID' || status.toUpperCase() === 'PAID' || ['PAYMENT_RELEASED', 'PAYMENT_RELEASED_TO_EMPLOYEE', 'PAYMENT_RELEASED_TO_HOSPITAL'].includes(auditAction)))
     ) {
       const transactionRef = 'TXN' + Math.floor(100000 + Math.random() * 900000);
-      const paidAmount = claim.claim_type === 'Health Checkup' ? (claim.hr_recommended_amount || claim.amount) : claim.amount;
+      const paidAmount = claim.hr_recommended_amount || claim.admissible_amount || claim.amount || 0;
       await db.promise().query(
-        'INSERT INTO payments (claim_id, paid_amount, payment_status, transaction_ref) VALUES (?, ?, ?, ?)',
+        'INSERT INTO payments (claim_id, paid_amount, payment_status, transaction_ref, payment_destination, paid_to_name) VALUES (?, ?, ?, ?, ?, ?)',
         [
           id,
           paidAmount,
           'PAID',
-          transactionRef
+          transactionRef,
+          paymentDest,
+          paidToName
         ]
       );
     }

@@ -16,100 +16,319 @@ import {
   TextField
 } from '@mui/material';
 import Close from '@mui/icons-material/Close';
+import CheckCircle from '@mui/icons-material/CheckCircle';
+import Info from '@mui/icons-material/Info';
+import Cancel from '@mui/icons-material/Cancel';
+import HourglassEmpty from '@mui/icons-material/HourglassEmpty';
+import Warning from '@mui/icons-material/Warning';
 
-const stepperSteps = [
-  "Request Raised",
-  "HR Approved",
-  "Documents Uploaded",
-  "HR Verification",
-  "Finance Review (Preparer)",
-  "Finance Verification (Checker)",
-  "Approved for Payment",
-  "Payment Released"
-];
+const formatClarificationDate = (dateString) => {
+  if (!dateString) return 'N/A';
+  const date = new Date(dateString);
+  if (isNaN(date.getTime())) return 'N/A';
+  const day = String(date.getDate()).padStart(2, '0');
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const month = months[date.getMonth()];
+  const year = date.getFullYear();
+  let hours = date.getHours();
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12;
+  hours = hours ? hours : 12;
+  const hoursStr = String(hours).padStart(2, '0');
+  return `${day}-${month}-${year} ${hoursStr}:${minutes} ${ampm}`;
+};
 
-export const ClaimTimeline = ({ status, claimType }) => {
-  const getTimelineInfo = () => {
-    const s = String(status || '').toUpperCase();
-    
-    let activeStep = 0;
-    let isError = false;
-    let errorStep = null;
-    let optionalText = null;
-    let optionalStep = null;
-
-    if (['REQUEST_SUBMITTED', 'SUBMITTED', 'NEW'].includes(s)) {
-      activeStep = 0;
-    } else if (['HR_APPROVED', 'WAITING_DOCUMENT_UPLOAD'].includes(s)) {
-      activeStep = 1;
-    } else if (['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(s)) {
-      activeStep = 2;
-      optionalText = "Employee clarification required";
-      optionalStep = 2;
-    } else if (['DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING', 'PENDING', 'UNDER_INTERNAL_REVIEW'].includes(s)) {
-      activeStep = 3;
-    } else if (s === 'HR_CLARIFICATION_REQUIRED') {
-      activeStep = 3;
-      optionalText = "HR clarification required";
-      optionalStep = 3;
-    } else if (s === 'FINANCE_REVIEW_PENDING') {
-      activeStep = 4;
-    } else if (s === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') {
-      activeStep = 4;
-      optionalText = "Finance Preparer clarification required";
-      optionalStep = 4;
-    } else if (s === 'FINANCE_CHECKER_PENDING') {
-      activeStep = 5;
-    } else if (['FINANCE_APPROVED', 'APPROVED'].includes(s)) {
-      activeStep = 6;
-    } else if (['PAID', 'COMPLETED', 'REIMBURSED'].includes(s)) {
-      activeStep = 7;
-    } else if (s === 'HR_REJECTED') {
-      activeStep = 3;
-      isError = true;
-      errorStep = 3;
-      optionalText = "Documents rejected by HR";
-      optionalStep = 3;
-    } else if (s === 'FINANCE_REJECTED' || s === 'REJECTED') {
-      activeStep = 5;
-      isError = true;
-      errorStep = 5;
-      optionalText = "Rejected during Finance Verification";
-      optionalStep = 5;
+const getFriendlyStatusLabel = (status, claim = null) => {
+  switch (String(status || '').toUpperCase()) {
+    case 'EMPLOYEE_CLARIFICATION_REQUIRED':
+    case 'CLARIFICATION_REQUIRED':
+      return 'Action Required – Clarification Requested';
+    case 'HR_VERIFICATION_PENDING':
+      return 'Awaiting HR Re-Verification';
+    case 'FINANCE_PREPARER_CLARIFICATION_REQUIRED':
+      return 'Finance Clarification Requested';
+    case 'FINANCE_REVIEW_PENDING':
+      return 'Under Finance Review';
+    case 'FINANCE_CHECKER_PENDING':
+      return 'Awaiting Finance Verification';
+    case 'PENDING':
+    case 'NEW':
+      return 'Awaiting HR Review';
+    case 'HR_APPROVED':
+    case 'WAITING_DOCUMENT_UPLOAD':
+      return 'Awaiting Document Upload';
+    case 'DOCUMENTS_SUBMITTED':
+      return 'Documents Submitted';
+    case 'HR_REJECTED':
+      return 'Rejected by HR';
+    case 'FINANCE_REJECTED':
+    case 'REJECTED':
+      return 'Rejected by Finance';
+    case 'APPROVED':
+    case 'FINANCE_APPROVED':
+      return 'Approved for Payment';
+    case 'PAID':
+    case 'COMPLETED': {
+      const dest = claim ? (claim.payment_destination || claim.paymentDestination || 'EMPLOYEE') : 'EMPLOYEE';
+      return dest.toUpperCase() === 'HOSPITAL' ? 'Payment Released to Hospital' : 'Payment Released to Employee';
     }
+    default:
+      return status;
+  }
+};
 
-    return { activeStep, isError, errorStep, optionalText, optionalStep };
+const getStepStyles = (status) => {
+  switch (status) {
+    case 'completed':
+      return {
+        color: '#2ECC71',
+        bgColor: '#E8F8F5',
+        icon: <CheckCircle sx={{ color: '#2ECC71', fontSize: 18 }} />
+      };
+    case 'active':
+      return {
+        color: '#3498DB',
+        bgColor: '#EBF5FB',
+        icon: <HourglassEmpty sx={{ color: '#3498DB', fontSize: 18 }} />
+      };
+    case 'clarification':
+      return {
+        color: '#E67E22',
+        bgColor: '#FFF9E6',
+        icon: <Warning sx={{ color: '#E67E22', fontSize: 18 }} />
+      };
+    case 'rejected':
+      return {
+        color: '#C0392B',
+        bgColor: '#FADBD8',
+        icon: <Cancel sx={{ color: '#C0392B', fontSize: 18 }} />
+      };
+    case 'future':
+    default:
+      return {
+        color: '#BDC3C7',
+        bgColor: '#F4F6F7',
+        icon: <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#BDC3C7' }} />
+      };
+  }
+};
+
+const getSteps = (rawStatus, claim) => {
+  const s = String(rawStatus || '').toUpperCase();
+  const claimData = claim || {};
+
+  // Rejection Details helper
+  const rejectionDetails = {
+    Rejected_By: claimData.rejectedBy || 'Approver',
+    Rejection_Date: claimData.rejectionDate ? formatClarificationDate(claimData.rejectionDate) : 'N/A',
+    Rejection_Reason: claimData.rejectionReason || claimData.remarks || 'No reason specified.'
   };
 
-  const { activeStep, isError, errorStep, optionalText, optionalStep } = getTimelineInfo();
-  const stepsList = stepperSteps;
+  // Clarification details helper
+  const clarificationDetails = {
+    Requested_By: s === 'HR_CLARIFICATION_REQUIRED' ? 'Finance Preparer' : s === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED' ? 'Finance Checker' : 'HR Officer',
+    Request_Date: claimData.uploadDate || claimData.createdAt ? formatClarificationDate(claimData.uploadDate || claimData.createdAt) : 'N/A',
+    Clarification_Remarks: claimData.clarificationRemarks || claimData.clarification_remarks || 'No remarks provided.'
+  };
+
+  // Response details helper
+  const responseDetails = {
+    Employee_Response: claimData.employee_clarification_response || 'No response provided',
+    Response_Date: claimData.clarification_response_date ? formatClarificationDate(claimData.clarification_response_date) : 'N/A'
+  };
+
+  // 1. Check Rejections first
+  if (s === 'HR_REJECTED') {
+    return [
+      { label: "Request Raised", status: "completed" },
+      { label: "HR Approved", status: "completed" },
+      { label: "Documents Uploaded", status: "completed" },
+      { label: "HR Verification - Rejected", status: "rejected", details: rejectionDetails }
+    ];
+  }
+
+  if (s === 'FINANCE_REJECTED' || s === 'REJECTED') {
+    return [
+      { label: "Request Raised", status: "completed" },
+      { label: "HR Approved", status: "completed" },
+      { label: "Documents Uploaded", status: "completed" },
+      { label: "HR Verified & Forwarded", status: "completed" },
+      { label: "Finance Review - Rejected", status: "rejected", details: rejectionDetails }
+    ];
+  }
+
+  // 2. EMPLOYEE_CLARIFICATION_REQUIRED
+  const dest = claimData.payment_destination || claimData.paymentDestination || 'EMPLOYEE';
+  const finalLabel = dest.toUpperCase() === 'HOSPITAL' ? 'Payment Released to Hospital' : 'Payment Released to Employee';
+
+  if (['EMPLOYEE_CLARIFICATION_REQUIRED', 'CLARIFICATION_REQUIRED'].includes(s)) {
+    return [
+      { label: "Request Raised", status: "completed" },
+      { label: "HR Approved", status: "completed" },
+      { label: "Documents Uploaded", status: "completed" },
+      { label: "Clarification Requested by HR", status: "clarification" },
+      { label: "Employee Response Pending", status: "clarification" },
+      { label: "HR Verification", status: "future" },
+      { label: "Finance Review", status: "future" },
+      { label: "Finance Verification", status: "future" },
+      { label: "Approved for Payment", status: "future" },
+      { label: finalLabel, status: "future" }
+    ];
+  }
+
+  // 3. HR_VERIFICATION_PENDING (after employee response)
+  if (s === 'HR_VERIFICATION_PENDING') {
+    return [
+      { label: "Request Raised", status: "completed" },
+      { label: "HR Approved", status: "completed" },
+      { label: "Documents Uploaded", status: "completed" },
+      { label: "Clarification Requested by HR", status: "completed" },
+      { label: "Employee Responded", status: "completed" },
+      { label: "HR Re-Verification", status: "active" },
+      { label: "Finance Review", status: "future" },
+      { label: "Finance Verification", status: "future" },
+      { label: "Approved for Payment", status: "future" },
+      { label: finalLabel, status: "future" }
+    ];
+  }
+
+  // 4. FINANCE_PREPARER_CLARIFICATION_REQUIRED
+  if (s === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') {
+    return [
+      { label: "Request Raised", status: "completed" },
+      { label: "HR Approved", status: "completed" },
+      { label: "Documents Uploaded", status: "completed" },
+      { label: "HR Verification", status: "completed" },
+      { label: "Finance Clarification Requested", status: "clarification" },
+      { label: "HR Response Pending", status: "clarification" },
+      { label: "Finance Review", status: "future" },
+      { label: "Finance Verification", status: "future" },
+      { label: "Approved for Payment", status: "future" },
+      { label: finalLabel, status: "future" }
+    ];
+  }
+
+  // 5. HR_CLARIFICATION_REQUIRED
+  if (s === 'HR_CLARIFICATION_REQUIRED') {
+    return [
+      { label: "Request Raised", status: "completed" },
+      { label: "HR Approved", status: "completed" },
+      { label: "Documents Uploaded", status: "completed" },
+      { label: "HR Verification", status: "completed" },
+      { label: "Finance Clarification Requested", status: "clarification" },
+      { label: "HR Response Pending", status: "clarification" },
+      { label: "Finance Review", status: "future" },
+      { label: "Finance Verification", status: "future" },
+      { label: "Approved for Payment", status: "future" },
+      { label: finalLabel, status: "future" }
+    ];
+  }
+
+  // 6. Default linear flow
+  const standardSteps = [
+    { label: "Request Raised", match: ['REQUEST_SUBMITTED', 'SUBMITTED', 'NEW'] },
+    { label: "HR Approved", match: ['HR_APPROVED', 'WAITING_DOCUMENT_UPLOAD'] },
+    { label: "Documents Uploaded", match: ['DOCUMENTS_SUBMITTED'] },
+    { label: "HR Verification", match: ['PENDING', 'UNDER_INTERNAL_REVIEW'] },
+    { label: "Finance Review", match: ['FINANCE_REVIEW_PENDING'] },
+    { label: "Finance Verification", match: ['FINANCE_CHECKER_PENDING'] },
+    { label: "Approved for Payment", match: ['FINANCE_APPROVED', 'APPROVED'] },
+    { label: finalLabel, match: ['PAID', 'COMPLETED', 'REIMBURSED'] }
+  ];
+
+  let activeIdx = -1;
+  for (let i = 0; i < standardSteps.length; i++) {
+    if (standardSteps[i].match.includes(s)) {
+      activeIdx = i;
+      break;
+    }
+  }
+
+  if (activeIdx === -1) {
+    if (s === 'PENDING') activeIdx = 3;
+    else activeIdx = 0;
+  }
+
+  if (['PAID', 'COMPLETED', 'REIMBURSED'].includes(s)) {
+    activeIdx = 8; // set activeIdx past standardSteps length to mark all steps as completed
+  }
+
+  return standardSteps.map((step, idx) => {
+    let status = "future";
+    if (idx < activeIdx) status = "completed";
+    else if (idx === activeIdx) status = "active";
+    return {
+      label: step.label,
+      status
+    };
+  });
+};
+
+export const ClaimTimeline = ({ status, claimType, claim = null }) => {
+  const stepsList = getSteps(status, claim);
 
   return (
-    <Box sx={{ width: '100%', py: 1 }}>
-      <Stepper activeStep={activeStep} orientation="vertical">
-        {stepsList.map((label, index) => {
-          const labelProps = {};
-          if (isError && index === errorStep) {
-            labelProps.error = true;
-            labelProps.optional = (
-              <Typography variant="caption" color="error">
-                {optionalText || "Rejected at this stage"}
+    <Box sx={{ width: '100%', py: 1.5 }}>
+      {stepsList.map((step, idx) => {
+        const { color, bgColor, icon } = getStepStyles(step.status);
+        const isLast = idx === stepsList.length - 1;
+        
+        return (
+          <Box key={idx} sx={{ display: 'flex', position: 'relative', mb: isLast ? 0 : 2.5 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mr: 2, minWidth: 24 }}>
+              <Box sx={{ 
+                display: 'flex', 
+                alignItems: 'center', 
+                justifyContent: 'center', 
+                width: 24, 
+                height: 24, 
+                borderRadius: '50%', 
+                bgcolor: step.status === 'future' ? '#ECEFF1' : bgColor 
+              }}>
+                {icon}
+              </Box>
+              {!isLast && (
+                <Box sx={{ 
+                  width: '2px', 
+                  flexGrow: 1, 
+                  bgcolor: step.status === 'completed' ? '#2ECC71' : '#ECEFF1',
+                  my: 0.5 
+                }} />
+              )}
+            </Box>
+            
+            <Box sx={{ flexGrow: 1, pb: isLast ? 0 : 0.5 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800, color: step.status === 'future' ? 'text.secondary' : '#2C3E50' }}>
+                {step.label}
               </Typography>
-            );
-          } else if (optionalText && index === optionalStep) {
-            labelProps.optional = (
-              <Typography variant="caption" sx={{ color: '#E67E22', fontWeight: 600 }}>
-                {optionalText}
-              </Typography>
-            );
-          }
-          return (
-            <Step key={label}>
-              <StepLabel {...labelProps}>{label}</StepLabel>
-            </Step>
-          );
-        })}
-      </Stepper>
+              
+              {step.details && (
+                <Box sx={{ 
+                  mt: 1, 
+                  p: 1.5, 
+                  borderRadius: 2, 
+                  bgcolor: step.status === 'rejected' ? '#FDEDEC' : step.status === 'clarification' ? '#FFF9E6' : '#F8FAFC',
+                  borderLeft: `4px solid ${color}`,
+                  border: `1px solid rgba(0,0,0,0.04)`,
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.01)'
+                }}>
+                  {Object.entries(step.details).map(([key, val]) => (
+                    <Box key={key} sx={{ mb: 0.75, '&:last-child': { mb: 0 } }}>
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ textTransform: 'uppercase', fontWeight: 700, fontSize: '0.62rem' }}>
+                        {key.replace(/_/g, ' ')}
+                      </Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600, color: '#2C3E50', whiteSpace: 'pre-wrap' }}>
+                        {val}
+                      </Typography>
+                    </Box>
+                  ))}
+                </Box>
+              )}
+            </Box>
+          </Box>
+        );
+      })}
     </Box>
   );
 };
@@ -191,37 +410,32 @@ const getLatestClarification = (history, claim) => {
     ].includes(String(h.action_type).toUpperCase())
   );
 
-  let requiredAction = "Please review the comments and submit response/documents.";
-  if (s === 'EMPLOYEE_CLARIFICATION_REQUIRED' || s === 'CLARIFICATION_REQUIRED') {
-    requiredAction = "Please upload corrected bills/documents and resubmit the claim.";
-  } else if (s === 'HR_CLARIFICATION_REQUIRED') {
-    requiredAction = "Please address Finance clarification query and forward back.";
-  } else if (s === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') {
-    requiredAction = "Please review Checker remarks and respond/forward.";
-  }
+  let requestedBy = "HR Officer";
+  let requestedRole = "HR";
+  let date = claim.uploadDate || claim.createdAt;
+  let remarks = claim.clarificationRemarks || claim.clarification_remarks || claim.remarks || "No remarks provided.";
 
   if (clarEvent) {
-    return {
-      requestedBy: clarEvent.action_role || clarEvent.action_by,
-      date: clarEvent.timestamp,
-      reason: clarEvent.remarks || claim.clarificationRemarks || claim.remarks || "No reason specified.",
-      requiredAction
-    };
-  }
-
-  // Fallback if history is not loaded yet or has no event
-  let requestedBy = "HR";
-  if (s === 'HR_CLARIFICATION_REQUIRED') {
-    requestedBy = "Finance";
-  } else if (s === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') {
-    requestedBy = "Finance Checker";
+    requestedBy = clarEvent.action_by;
+    requestedRole = clarEvent.action_role;
+    date = clarEvent.timestamp;
+    remarks = clarEvent.remarks || remarks;
+  } else {
+    // defaults based on status
+    if (s === 'HR_CLARIFICATION_REQUIRED') {
+      requestedBy = "Finance Preparer";
+      requestedRole = "FINANCE";
+    } else if (s === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') {
+      requestedBy = "Finance Checker";
+      requestedRole = "FINANCE";
+    }
   }
 
   return {
     requestedBy,
-    date: claim.uploadDate || claim.createdAt,
-    reason: claim.clarificationRemarks || claim.remarks || "No reason specified.",
-    requiredAction
+    requestedRole,
+    date,
+    remarks
   };
 };
 
@@ -256,6 +470,65 @@ export const ClaimDetailsDialog = ({ open, onClose, claim }) => {
   const isRejected = ['HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED'].includes(String(claim.rawStatus || claim.status || '').toUpperCase());
   const clarInfo = getLatestClarification(history, claim);
 
+  let rejectInfo = null;
+  if (isRejected) {
+    const rejectEvent = [...history].reverse().find(h =>
+      h && h.action_type && ['HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED'].includes(String(h.action_type).toUpperCase())
+    );
+    let rejectedBy = claim.rejectedBy || "Approver";
+    let rejectedRole = String(claim.rawStatus || '').toUpperCase().includes('HR') ? 'HR' : 'Finance';
+    let rejectionDate = claim.rejectionDate || claim.approvalDate || new Date();
+    let rejectionReason = claim.rejectionReason || claim.remarks || "No reason specified.";
+
+    if (rejectEvent) {
+      rejectedBy = rejectEvent.action_by;
+      rejectedRole = rejectEvent.action_role;
+      rejectionDate = rejectEvent.timestamp;
+      rejectionReason = rejectEvent.remarks || rejectionReason;
+    }
+
+    rejectInfo = {
+      rejectedBy,
+      rejectedRole,
+      rejectionDate,
+      rejectionReason
+    };
+  }
+
+  const formatHistoryActionLabel = (actionType) => {
+    const a = String(actionType || '').toUpperCase();
+    switch (a) {
+      case 'EMPLOYEE_CLARIFICATION_RESPONDED':
+        return 'Employee Responded to Clarification';
+      case 'EMPLOYEE_CLARIFICATION_REQUESTED':
+        return 'HR Requested Clarification';
+      case 'FINANCE_PREPARER_CLARIFICATION_REQUESTED':
+        return 'Finance Requested Clarification';
+      case 'HR_RESOLVED':
+        return 'HR Resolved Clarification';
+      case 'FINANCE_APPROVED':
+        return 'Finance Approved Claim';
+      case 'PAYMENT_RELEASED':
+        return 'Payment Released';
+      case 'SUBMITTED':
+      case 'REQUEST_SUBMITTED':
+        return 'Claim Submitted';
+      case 'HR_APPROVED':
+        return 'HR Approved Claim';
+      case 'DOCUMENTS_SUBMITTED':
+        return 'Documents Submitted';
+      case 'HR_REJECTED':
+        return 'HR Rejected Claim';
+      case 'FINANCE_REJECTED':
+        return 'Finance Rejected Claim';
+      default:
+        return a
+          .replace(/_/g, ' ')
+          .toLowerCase()
+          .replace(/\b\w/g, c => c.toUpperCase());
+    }
+  };
+
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle sx={{ bgcolor: '#0A1E36', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -263,40 +536,47 @@ export const ClaimDetailsDialog = ({ open, onClose, claim }) => {
         <IconButton size="small" onClick={onClose} sx={{ color: '#fff' }}><Close sx={{ fontSize: 18 }} /></IconButton>
       </DialogTitle>
       <DialogContent sx={{ p: 3, mt: 1.5 }}>
-        {isRejected && (
-          <Box sx={{ p: 2, bgcolor: '#FDEDEC', borderLeft: '4px solid #C0392B', borderRadius: '4px', mb: 2 }}>
-            <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#C0392B', mb: 0.5 }}>
+        {isRejected && rejectInfo && (
+          <Box sx={{ p: 2, bgcolor: '#FDEDEC', borderLeft: '4px solid #E74C3C', borderRadius: '4px', mb: 2.5, border: '1px solid rgba(231,76,60,0.12)' }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#C0392B', mb: 1.5 }}>
               Claim Rejected
             </Typography>
-            <Typography variant="body2" sx={{ color: '#7F8C8D', mb: 0.5 }}>
-              <strong>Rejected By:</strong> {claim.rejectedBy || 'Approver'}
-            </Typography>
-            <Typography variant="body2" sx={{ color: '#7F8C8D', mb: 0.5 }}>
-              <strong>Rejected On:</strong> {claim.rejectionDate ? new Date(claim.rejectionDate).toLocaleString('en-IN') : 'N/A'}
-            </Typography>
-            <Typography variant="body2" sx={{ color: '#2C3E50', fontStyle: 'italic' }}>
-              <strong>Reason:</strong> "{claim.rejectionReason || claim.remarks}"
-            </Typography>
+            <Stack spacing={1}>
+              <Typography variant="body2" sx={{ color: '#2C3E50' }}>
+                <strong>Rejected By:</strong> {rejectInfo.rejectedBy}
+              </Typography>
+              <Typography variant="body2" sx={{ color: '#2C3E50' }}>
+                <strong>Rejected Role:</strong> {rejectInfo.rejectedRole || 'Approver'}
+              </Typography>
+              <Typography variant="body2" sx={{ color: '#2C3E50' }}>
+                <strong>Rejection Date:</strong> {formatClarificationDate(rejectInfo.rejectionDate)}
+              </Typography>
+              <Typography variant="body2" sx={{ color: '#2C3E50', whiteSpace: 'pre-wrap' }}>
+                <strong>Rejection Reason:</strong> "{rejectInfo.rejectionReason}"
+              </Typography>
+            </Stack>
           </Box>
         )}
 
         {clarInfo && (
-          <Box sx={{ p: 2, bgcolor: '#FFF9E6', borderLeft: '4px solid #F39C12', borderRadius: '4px', mb: 2 }}>
-            <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#D35400', mb: 0.5 }}>
+          <Box sx={{ p: 2, bgcolor: '#FFF9E6', borderLeft: '4px solid #E67E22', borderRadius: '4px', mb: 2.5, border: '1px solid rgba(230,126,34,0.12)' }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#D35400', mb: 1.5 }}>
               Clarification Requested
             </Typography>
-            <Typography variant="body2" sx={{ color: '#7F8C8D', mb: 0.5 }}>
-              <strong>Requested By:</strong> {clarInfo.requestedBy}
-            </Typography>
-            <Typography variant="body2" sx={{ color: '#7F8C8D', mb: 0.5 }}>
-              <strong>Date:</strong> {clarInfo.date ? new Date(clarInfo.date).toLocaleString('en-IN') : 'N/A'}
-            </Typography>
-            <Typography variant="body2" sx={{ color: '#2C3E50', mb: 0.5 }}>
-              <strong>Reason:</strong> "{clarInfo.reason}"
-            </Typography>
-            <Typography variant="body2" sx={{ color: '#C0392B', mt: 1, fontWeight: 600 }}>
-              <strong>Required Action:</strong> {clarInfo.requiredAction}
-            </Typography>
+            <Stack spacing={1}>
+              <Typography variant="body2" sx={{ color: '#2C3E50' }}>
+                <strong>Requested By:</strong> {clarInfo.requestedBy}
+              </Typography>
+              <Typography variant="body2" sx={{ color: '#2C3E50' }}>
+                <strong>Requested Role:</strong> {clarInfo.requestedRole || 'Approver'}
+              </Typography>
+              <Typography variant="body2" sx={{ color: '#2C3E50' }}>
+                <strong>Clarification Date:</strong> {formatClarificationDate(clarInfo.date)}
+              </Typography>
+              <Typography variant="body2" sx={{ color: '#2C3E50', whiteSpace: 'pre-wrap' }}>
+                <strong>Clarification Remarks:</strong> "{clarInfo.remarks}"
+              </Typography>
+            </Stack>
           </Box>
         )}
 
@@ -317,7 +597,7 @@ export const ClaimDetailsDialog = ({ open, onClose, claim }) => {
               <Box>
                 <Typography variant="caption" color="text.secondary" display="block">AMOUNT</Typography>
                 <Typography variant="body2" sx={{ fontWeight: 700, color: '#C0392B' }}>
-                  {claim.claimAmount || claim.amount ? formatCurrency(claim.claimAmount || claim.amount) : 'N/A'}
+                  {claim.paymentAmount || claim.paidAmount || claim.hrRecommendedAmount || claim.admissibleAmount || claim.claimAmount || claim.amount ? formatCurrency(claim.paymentAmount || claim.paidAmount || claim.hrRecommendedAmount || claim.admissibleAmount || claim.claimAmount || claim.amount) : 'N/A'}
                 </Typography>
               </Box>
               {claim.hospitalName || claim.hospital ? (
@@ -329,7 +609,7 @@ export const ClaimDetailsDialog = ({ open, onClose, claim }) => {
               <Box>
                 <Typography variant="caption" color="text.secondary" display="block">CURRENT STATUS</Typography>
                 <Typography variant="body2" sx={{ fontWeight: 700, color: '#008080' }}>
-                  {claim.status || 'PENDING'}
+                  {getFriendlyStatusLabel(claim.rawStatus || claim.status, claim)}
                 </Typography>
               </Box>
             </Stack>
@@ -338,23 +618,7 @@ export const ClaimDetailsDialog = ({ open, onClose, claim }) => {
             <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
               Status Timeline
             </Typography>
-            <ClaimTimeline status={claim.rawStatus || claim.status} claimType={claim.claimType || claim.type} />
-            {isRejected && (
-              <Box sx={{ mt: 2, p: 1.5, border: '1px solid #E57373', borderRadius: 1, bgcolor: '#FFF5F5' }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#C0392B', mb: 1 }}>
-                  Rejection Details
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  <strong>Rejected By:</strong> {claim.rejectedBy || 'Approver'}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  <strong>Date:</strong> {claim.rejectionDate ? new Date(claim.rejectionDate).toLocaleString('en-IN') : 'N/A'}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  <strong>Reason:</strong> {claim.rejectionReason || claim.remarks}
-                </Typography>
-              </Box>
-            )}
+            <ClaimTimeline status={claim.rawStatus || claim.status} claimType={claim.claimType || claim.type} claim={claim} />
           </Grid>
           
           <Grid item xs={12}>
@@ -372,17 +636,17 @@ export const ClaimDetailsDialog = ({ open, onClose, claim }) => {
                     <Box key={h.id} sx={{ p: 1.5, bgcolor: '#F8FAFC', borderRadius: 1.5, borderLeft: '4px solid #3498DB' }}>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
                         <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
-                          {h.action_type}
+                          {formatHistoryActionLabel(h.action_type)}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          {new Date(h.timestamp).toLocaleString('en-IN')}
+                          {formatClarificationDate(h.timestamp)}
                         </Typography>
                       </Box>
                       <Typography variant="caption" display="block" sx={{ fontWeight: 600, color: '#7F8C8D', mb: 0.5 }}>
                         By: {h.action_by} ({h.action_role})
                       </Typography>
                       {h.remarks && (
-                        <Typography variant="body2" sx={{ color: '#2C3E50', mt: 0.5, fontStyle: 'italic' }}>
+                        <Typography variant="body2" sx={{ color: '#2C3E50', mt: 0.5, fontStyle: 'italic', whiteSpace: 'pre-wrap' }}>
                           "{h.remarks}"
                         </Typography>
                       )}

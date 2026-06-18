@@ -59,6 +59,23 @@ import { apiClient } from '../services/authService';
 
 const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
 
+const formatClarificationDate = (dateString) => {
+  if (!dateString) return 'N/A';
+  const date = new Date(dateString);
+  if (isNaN(date.getTime())) return 'N/A';
+  const day = String(date.getDate()).padStart(2, '0');
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const month = months[date.getMonth()];
+  const year = date.getFullYear();
+  let hours = date.getHours();
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12;
+  hours = hours ? hours : 12;
+  const hoursStr = String(hours).padStart(2, '0');
+  return `${day}-${month}-${year} ${hoursStr}:${minutes} ${ampm}`;
+};
+
 // Helper function for styling priority chips
 const getPriorityStyles = (priority) => {
   switch (priority) {
@@ -1394,7 +1411,7 @@ export const HrWaitingDocsPage = () => {
       
       // Calculate Stats
       const waitingUploadCount = ehcClaims.filter(claim => claim.rawStatus === 'WAITING_DOCUMENT_UPLOAD' || claim.status === 'WAITING_DOCUMENT_UPLOAD').length;
-      const docsSubmittedCount = ehcClaims.filter(claim => claim.rawStatus === 'DOCUMENTS_SUBMITTED' || claim.status === 'DOCUMENTS_SUBMITTED').length;
+      const docsSubmittedCount = ehcClaims.filter(claim => ['DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING'].includes(claim.rawStatus || claim.status)).length;
       const forwardedFinanceCount = ehcClaims.filter(claim => 
         ['FINANCE_REVIEW_PENDING', 'FINANCE_APPROVED', 'REIMBURSED', 'FINANCE_REJECTED'].includes(claim.rawStatus || claim.status) || 
         claim.hrRecommendation === 1
@@ -1406,10 +1423,10 @@ export const HrWaitingDocsPage = () => {
         forwardedFinance: forwardedFinanceCount
       });
 
-      // Filter claims to display in table: only WAITING_DOCUMENT_UPLOAD and DOCUMENTS_SUBMITTED
+      // Filter claims to display in table: only WAITING_DOCUMENT_UPLOAD, DOCUMENTS_SUBMITTED and HR_VERIFICATION_PENDING
       const displayClaims = ehcClaims.filter(claim => {
         const statusVal = claim.rawStatus || claim.status;
-        return statusVal === 'WAITING_DOCUMENT_UPLOAD' || statusVal === 'DOCUMENTS_SUBMITTED';
+        return ['WAITING_DOCUMENT_UPLOAD', 'DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING'].includes(statusVal);
       }).map(claim => ({
         id: String(claim.id),
         empId: claim.uploadedBy || 'N/A',
@@ -1424,6 +1441,12 @@ export const HrWaitingDocsPage = () => {
         spouseName: claim.spouseName || 'N/A',
         filepath: claim.filepath || '',
         summaryReportPath: claim.summaryReportPath || '',
+        clarificationRemarks: claim.clarificationRemarks || claim.clarification_remarks || '',
+        employee_clarification_response: claim.employee_clarification_response || '',
+        clarification_response_date: claim.clarification_response_date || null,
+        medical_bill: claim.medical_bill || claim.filepath || '',
+        summary_report: claim.summary_report || claim.summaryReportPath || '',
+        additional_documents: claim.additional_documents || [],
         employeeAcknowledgement: claim.employeeAcknowledgement || 0,
         hrRecommendation: claim.hrRecommendation || 0,
         hrRecommendationLetter: claim.hrRecommendationLetter || '',
@@ -1723,7 +1746,7 @@ export const HrWaitingDocsPage = () => {
                     <TableRow key={req.id} hover>
                       <TableCell sx={{ fontWeight: 600, color: '#2C3E50', fontSize: '0.82rem' }}>
                         <Stack direction="row" spacing={1.5} alignItems="center">
-                          <Avatar sx={{ width: 28, height: 28, fontSize: '0.72rem', fontWeight: 700, bgcolor: req.rawStatus === 'DOCUMENTS_SUBMITTED' ? '#2980B9' : '#D35400', color: '#fff' }}>
+                          <Avatar sx={{ width: 28, height: 28, fontSize: '0.72rem', fontWeight: 700, bgcolor: ['DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING'].includes(req.rawStatus) ? '#2980B9' : '#D35400', color: '#fff' }}>
                             {req.name.split(' ').map(n => n[0]).join('')}
                           </Avatar>
                           <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '0.82rem' }}>{req.name}</Typography>
@@ -1760,21 +1783,21 @@ export const HrWaitingDocsPage = () => {
                       </TableCell>
                       <TableCell>
                         <Chip
-                          label={req.rawStatus === 'DOCUMENTS_SUBMITTED' ? 'Documents Submitted' : 'Waiting for Upload'}
+                          label={req.rawStatus === 'HR_VERIFICATION_PENDING' ? 'Clarification Resubmitted' : req.rawStatus === 'DOCUMENTS_SUBMITTED' ? 'Documents Submitted' : 'Waiting for Upload'}
                           size="small"
                           sx={{
                             height: 20,
                             fontSize: '0.66rem',
                             fontWeight: 800,
-                            bgcolor: req.rawStatus === 'DOCUMENTS_SUBMITTED' ? '#EBF5FB' : '#FEF9E7',
-                            color: req.rawStatus === 'DOCUMENTS_SUBMITTED' ? '#2980B9' : '#B7770D',
+                            bgcolor: ['DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING'].includes(req.rawStatus) ? '#EBF5FB' : '#FEF9E7',
+                            color: ['DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING'].includes(req.rawStatus) ? '#2980B9' : '#B7770D',
                             borderRadius: 1.5,
-                            border: req.rawStatus === 'DOCUMENTS_SUBMITTED' ? '1px solid rgba(41,128,185,0.15)' : '1px solid rgba(183,119,13,0.1)'
+                            border: ['DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING'].includes(req.rawStatus) ? '1px solid rgba(41,128,185,0.15)' : '1px solid rgba(183,119,13,0.1)'
                           }}
                         />
                       </TableCell>
                       <TableCell align="center">
-                        {req.rawStatus === 'DOCUMENTS_SUBMITTED' ? (
+                        {['DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING'].includes(req.rawStatus) ? (
                           <Button
                             size="small"
                             variant="contained"
@@ -1839,6 +1862,27 @@ export const HrWaitingDocsPage = () => {
               </IconButton>
             </Box>
 
+            {selectedReq.rawStatus === 'HR_VERIFICATION_PENDING' && (
+              <Box sx={{ mx: 3, mt: 3, mb: -1.5 }}>
+                <Chip
+                  label="Clarification Resubmitted - Updated Files"
+                  color="warning"
+                  variant="filled"
+                  icon={<FilePresent />}
+                  sx={{
+                    fontWeight: 800,
+                    fontSize: '0.72rem',
+                    textTransform: 'uppercase',
+                    borderRadius: 1.5,
+                    px: 1,
+                    bgcolor: '#FFF5E6',
+                    color: '#D35400',
+                    border: '1px solid rgba(211,84,0,0.15)'
+                  }}
+                />
+              </Box>
+            )}
+
             {/* Content */}
             <Box sx={{ flex: 1, overflowY: 'auto', p: 3 }}>
               {/* Claim Progress Timeline */}
@@ -1892,6 +1936,34 @@ export const HrWaitingDocsPage = () => {
                 </Grid>
               </Box>
 
+              {selectedReq.clarification_response_date && (
+                <Box sx={{ p: 2.5, bgcolor: '#FFFBF0', borderLeft: '4px solid #E67E22', borderRadius: 2.5, mb: 3.5, border: '1px solid rgba(230,126,34,0.12)' }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#D35400', mb: 1.5, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    Clarification History
+                  </Typography>
+                  <Stack spacing={1.5}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" display="block">HR CLARIFICATION REQUEST</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50', fontStyle: 'italic', bgcolor: 'rgba(0,0,0,0.02)', p: 1, borderRadius: 1, whiteSpace: 'pre-wrap' }}>
+                        "{selectedReq.clarificationRemarks || 'No remarks provided.'}"
+                      </Typography>
+                    </Box>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE CLARIFICATION RESPONSE</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50', bgcolor: 'rgba(230,126,34,0.03)', p: 1, borderRadius: 1, whiteSpace: 'pre-wrap' }}>
+                        {(selectedReq.employee_clarification_response && selectedReq.employee_clarification_response.trim()) ? selectedReq.employee_clarification_response.trim() : 'No response provided'}
+                      </Typography>
+                    </Box>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" display="block">CLARIFICATION RESPONSE DATE</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
+                        {formatClarificationDate(selectedReq.clarification_response_date)}
+                      </Typography>
+                    </Box>
+                  </Stack>
+                </Box>
+              )}
+
               {/* Section 2 - Uploaded Documents */}
               <Box sx={{ mb: 3.5 }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
@@ -1909,15 +1981,15 @@ export const HrWaitingDocsPage = () => {
                           Medical Bill
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          Uploaded PDF/Image receipt
+                          Latest uploaded bill
                         </Typography>
                       </Box>
                     </Box>
                     <Button
                       variant="outlined"
                       size="small"
-                      disabled={!selectedReq.filepath}
-                      onClick={() => handleViewFile(selectedReq.filepath, 'application/pdf')}
+                      disabled={!selectedReq.medical_bill}
+                      onClick={() => handleViewFile(selectedReq.medical_bill, 'application/pdf')}
                       sx={{ textTransform: 'none', fontSize: '0.72rem' }}
                     >
                       View Medical Bill
@@ -1935,21 +2007,61 @@ export const HrWaitingDocsPage = () => {
                           Summary Report
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          Uploaded checkup summary report
+                          Latest summary report
                         </Typography>
                       </Box>
                     </Box>
                     <Button
                       variant="outlined"
                       size="small"
-                      disabled={!selectedReq.summaryReportPath}
-                      onClick={() => handleViewFile(selectedReq.summaryReportPath, 'application/pdf')}
+                      disabled={!selectedReq.summary_report}
+                      onClick={() => handleViewFile(selectedReq.summary_report, 'application/pdf')}
                       sx={{ textTransform: 'none', fontSize: '0.72rem' }}
                     >
                       View Summary Report
                     </Button>
                   </Paper>
                 </Stack>
+              </Box>
+
+              {/* Additional Supporting Documents */}
+              <Box sx={{ mb: 3.5 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
+                  Additional Supporting Documents
+                </Typography>
+                {selectedReq.additional_documents && selectedReq.additional_documents.length > 0 ? (
+                  <Stack spacing={1.5}>
+                    {selectedReq.additional_documents.map((doc, idx) => (
+                      <Paper
+                        key={doc.id || idx}
+                        variant="outlined"
+                        sx={{ p: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: 2, bgcolor: '#FFFFFF', borderColor: 'rgba(0,0,0,0.06)' }}
+                      >
+                        <Box sx={{ flex: 1, minWidth: 0, mr: 1 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }} noWrap>
+                            {doc.file_name || `Supporting Document ${idx + 1}`}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Uploaded attachment
+                          </Typography>
+                        </Box>
+                        <Button
+                          variant="outlined"
+                          size="small"
+                          color="warning"
+                          onClick={() => handleViewFile(doc.file_path, 'application/pdf')}
+                          sx={{ textTransform: 'none', fontSize: '0.72rem' }}
+                        >
+                          View
+                        </Button>
+                      </Paper>
+                    ))}
+                  </Stack>
+                ) : (
+                  <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', fontSize: '0.8rem' }}>
+                    No additional supporting documents uploaded.
+                  </Typography>
+                )}
               </Box>
 
               {/* Section 3 - HR Verification */}

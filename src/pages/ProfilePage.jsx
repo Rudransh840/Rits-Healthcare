@@ -689,6 +689,8 @@ const ProfilePage = () => {
               fullWidth
               label="Full Name"
               size="small"
+              value={currentDep.name}
+              onChange={(e) => setCurrentDep({ ...currentDep, name: e.target.value })}
             />
           </Box>
         </Grid>

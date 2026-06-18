@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import {
   Grid,
   Card,
@@ -316,7 +316,7 @@ export const EmployeeDashboard = () => {
                         <Cancel sx={{ fontSize: 16, color: '#C0392B' }} />
                       </Box>
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography variant="body2" fontWeight={800} color="#C0392B">âŒ Claim Rejected â€” {claimId}</Typography>
+                        <Typography variant="body2" fontWeight={800} color="#C0392B">Claim Rejected ” {claimId}</Typography>
                         <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', mt: 0.25 }}>
                           <Typography variant="caption" color="text.secondary"><strong>Rejected By:</strong> {claim.rejectedBy || 'Approver'}</Typography>
                           <Typography variant="caption" color="text.secondary"><strong>Date:</strong> {claim.rejectionDate ? new Date(claim.rejectionDate).toLocaleDateString('en-IN') : 'N/A'}</Typography>
@@ -352,8 +352,8 @@ export const EmployeeDashboard = () => {
                     <Box key={c.id || c._id} sx={{ display: 'flex', alignItems: 'center', gap: 2, p: 1.5, borderRadius: 1.5, bgcolor: '#F9FAFB', border: '1px solid #F0F0F0', flexWrap: 'wrap' }}>
                       <Receipt sx={{ fontSize: 18, color: '#0A3D62', flexShrink: 0 }} />
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography variant="body2" fontWeight={700} color="#2C3E50">EHC-{String(c.id || c._id).padStart(6, '0')} Â· {c.claimType || 'N/A'}</Typography>
-                        <Typography variant="caption" color="text.secondary">{c.hospitalName || 'N/A'} Â· {c.uploadDate ? new Date(c.uploadDate).toLocaleDateString('en-IN') : 'N/A'}</Typography>
+                        <Typography variant="body2" fontWeight={700} color="#2C3E50">EHC-{String(c.id || c._id).padStart(6, '0')} {c.claimType || 'N/A'}</Typography>
+                        <Typography variant="caption" color="text.secondary">{c.hospitalName || 'N/A'} {c.uploadDate ? new Date(c.uploadDate).toLocaleDateString('en-IN') : 'N/A'}</Typography>
                       </Box>
                       <Chip label={getFriendlyStatus(rawS)} size="small" sx={{ bgcolor: sBg, color: sColor, fontWeight: 700, fontSize: '0.68rem', height: 22 }} />
                       <Typography variant="body2" fontWeight={700} color="#0A3D62" sx={{ flexShrink: 0, fontSize: '0.82rem' }}>{formatCurrency(c.claimAmount || 0)}</Typography>
@@ -413,7 +413,7 @@ export const HrDashboard = () => {
           claimsRes = await apiClient.get('/api/files/all');
           const ehcClaims = (claimsRes.data || []).filter(claim => claim.claimType === 'Health Checkup' || claim.claim_type === 'Health Checkup');
           const waitingUpload = ehcClaims.filter(claim => claim.rawStatus === 'WAITING_DOCUMENT_UPLOAD' || claim.status === 'WAITING_DOCUMENT_UPLOAD').length;
-          const docsSubmitted = ehcClaims.filter(claim => claim.rawStatus === 'DOCUMENTS_SUBMITTED' || claim.status === 'DOCUMENTS_SUBMITTED').length;
+          const docsSubmitted = ehcClaims.filter(claim => ['DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING'].includes(claim.rawStatus || claim.status)).length;
           const forwardedFinance = ehcClaims.filter(claim => 
             ['FINANCE_REVIEW_PENDING', 'FINANCE_APPROVED', 'REIMBURSED', 'FINANCE_REJECTED'].includes(claim.rawStatus || claim.status) || 
             claim.hrRecommendation === 1
@@ -1068,9 +1068,6 @@ export const AdminDashboard = () => {
   );
 };
 
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-// â”€â”€ 5. OTHER ROLES FALLBACKS (HOSPITAL) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const HospitalDashboard = () => (
   <DashboardLayout title="Hospital Staff Portal">

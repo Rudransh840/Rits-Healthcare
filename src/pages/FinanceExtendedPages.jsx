@@ -31,6 +31,9 @@ import {
   Drawer,
   Avatar,
   CircularProgress,
+  Radio,
+RadioGroup,
+FormControlLabel,
   Paper,
 } from '@mui/material';
 import {
@@ -55,10 +58,48 @@ import authService, { apiClient } from '../services/authService';
 
 const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
 
-// Mock claims seed helper
-const seedFinanceClaims = () => {
-  return [];
+const getApprovedAmount = (claim) => {
+  if (!claim) return 0;
+
+  const paidAmt =
+    claim.paid_amount !== undefined
+      ? claim.paid_amount
+      : claim.paidAmount;
+
+  const admAmt =
+    claim.admissible_amount !== undefined
+      ? claim.admissible_amount
+      : claim.admissibleAmount;
+
+  const hrRec =
+    claim.hr_recommended_amount !== undefined
+      ? claim.hr_recommended_amount
+      : claim.hrRecommendedAmount;
+
+  const amt =
+    claim.amount !== undefined
+      ? claim.amount
+      : (claim.claimAmount !== undefined ? claim.claimAmount : 0);
+
+  // Highest priority: actual released payment
+  if (paidAmt !== null && paidAmt !== undefined && paidAmt !== '') {
+    return Number(paidAmt);
+  }
+
+  // Second priority: Finance approved/admissible amount
+  if (admAmt !== null && admAmt !== undefined && admAmt !== '') {
+    return Number(admAmt);
+  }
+
+  // Third priority: HR recommended amount
+  if (hrRec !== null && hrRec !== undefined && hrRec !== '') {
+    return Number(hrRec);
+  }
+
+  // Fallback: original claim amount
+  return Number(amt || 0);
 };
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ── 0. MAIN FINANCE DASHBOARD ────────────────────────────────────────────────
@@ -80,6 +121,9 @@ export const FinanceExtendedDashboard = () => {
 
   const fetchClaims = async () => {
     try {
+      const allRes = await apiClient.get('/api/files/all');
+      const filesAll = allRes.data || [];
+
       const res = await apiClient.get('/api/finance/payments');
       const mapped = res.data.map(claim => {
         const rawDbStatus = claim.claim_status || 'PENDING';
@@ -90,6 +134,13 @@ export const FinanceExtendedDashboard = () => {
           internalStatus = 'APPROVED';
         }
 
+        const matchingFile = filesAll.find(f => String(f.id) === String(claim.claim_id));
+        const enrichedClaim = {
+          ...claim,
+          hr_recommended_amount: matchingFile ? matchingFile.hrRecommendedAmount : claim.hr_recommended_amount,
+          admissible_amount: matchingFile ? matchingFile.admissibleAmount : claim.admissible_amount,
+        };
+
         return {
           id: String(claim.claim_id),
           empId: claim.employee_code || 'N/A',
@@ -97,7 +148,11 @@ export const FinanceExtendedDashboard = () => {
           designation: 'Enterprise Staff',
           type: claim.claim_type || 'MEDICAL_BILL',
           hospital: claim.sbu || 'RITES HQ Dispensary',
-          amount: isNaN(Number(claim.amount)) ? 0 : Number(claim.amount),
+          amount: getApprovedAmount(enrichedClaim),
+          requested_amount: Number(claim.amount || 0),
+          hr_recommended_amount: enrichedClaim.hr_recommended_amount,
+          admissible_amount: enrichedClaim.admissible_amount,
+          paid_amount: claim.paid_amount,
           date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
           status: internalStatus,
           rawStatus: rawDbStatus,
@@ -109,10 +164,7 @@ export const FinanceExtendedDashboard = () => {
       });
       setClaims(mapped);
 
-      // Fetch claims for specific dashboard stats
-      const allRes = await apiClient.get('/api/files/all');
-      
-      const claimsFromFile = allRes.data || [];
+      const claimsFromFile = filesAll;
       const claimsFromFinance = mapped || [];
 
       const claimMap = new Map();
@@ -139,11 +191,16 @@ export const FinanceExtendedDashboard = () => {
 
       const allClaimsCombined = Array.from(claimMap.values());
 
-      const pending = allClaimsCombined.filter(claim => claim.status === 'FINANCE_REVIEW_PENDING' || claim.status === 'HR_APPROVED').length;
-      const approved = allClaimsCombined.filter(claim => claim.status === 'FINANCE_APPROVED' || claim.status === 'PAID').length;
-      const rejected = allClaimsCombined.filter(claim => claim.status === 'FINANCE_REJECTED' || claim.status === 'REJECTED').length;
+      const pending = allClaimsCombined.filter(claim => claim.status === 'FINANCE_REVIEW_PENDING').length;
+      const approved = allClaimsCombined.filter(claim => claim.status === 'FINANCE_APPROVED').length;
+      const rejected = allClaimsCombined.filter(claim => ['REJECTED', 'FINANCE_REJECTED', 'HR_REJECTED'].includes(claim.status)).length;
+      
 
-      setEhcStats({ pending, approved, rejected });
+      const processedAmount = claimsFromFinance
+        .filter(c => c.status === 'COMPLETED' || c.rawStatus === 'PAID')
+        .reduce((sum, c) => sum + Number(c.paid_amount || c.amount || 0), 0);
+
+      setEhcStats({ pending, approved, rejected, processedAmount });
 
 
     } catch (err) {
@@ -165,7 +222,10 @@ export const FinanceExtendedDashboard = () => {
     setOpenDialog(true);
   };
 
-  const executeProcess = async (status) => {
+  const executeProcess = async (
+  status,
+  paymentDestination = 'EMPLOYEE'
+) => {
     if (!selectedClaim) return;
     try {
       await apiClient.put(`/api/files/approve/${selectedClaim.id}`, {
@@ -211,13 +271,7 @@ export const FinanceExtendedDashboard = () => {
   });
 
   // Stats Calculations
-  const approvedSum = hrApprovedClaims.reduce(
-    (sum, claim) => {
-      const amt = Number(claim.amount);
-      return sum + (isNaN(amt) ? 0 : amt);
-    },
-    0
-  );
+  const approvedSum = ehcStats.processedAmount || 0;
 
   return (
     <DashboardLayout title="Finance Bill Preparation & Payment Approval Panel">
@@ -410,8 +464,58 @@ export const FinancePendingPage = () => {
   const [toastMsg, setToastMsg] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
 
+  const fetchPendingClaims = async () => {
+    try {
+      const allRes = await apiClient.get('/api/files/all');
+      const filesAll = allRes.data || [];
+
+      const res = await apiClient.get('/api/finance/payments');
+      const mapped = res.data.map(claim => {
+        const rawDbStatus = claim.claim_status || 'PENDING';
+        let internalStatus = 'PENDING';
+        if (claim.payment_status === 'PAID') {
+          internalStatus = 'COMPLETED';
+        } else {
+          internalStatus = 'APPROVED';
+        }
+
+        const matchingFile = filesAll.find(f => String(f.id) === String(claim.claim_id));
+        const enrichedClaim = {
+          ...claim,
+          hr_recommended_amount: matchingFile ? matchingFile.hrRecommendedAmount : claim.hr_recommended_amount,
+          admissible_amount: matchingFile ? matchingFile.admissibleAmount : claim.admissible_amount,
+        };
+
+        return {
+          id: String(claim.claim_id),
+          empId: claim.employee_code || 'N/A',
+          name: claim.employee_name || 'Employee',
+          designation: 'Enterprise Staff',
+          type: claim.claim_type || 'MEDICAL_BILL',
+          hospital: claim.sbu || 'RITES HQ Dispensary',
+          amount: getApprovedAmount(enrichedClaim),
+          requested_amount: Number(claim.amount || 0),
+          hr_recommended_amount: enrichedClaim.hr_recommended_amount,
+          admissible_amount: enrichedClaim.admissible_amount,
+          paid_amount: claim.paid_amount,
+          date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
+          status: internalStatus,
+          rawStatus: rawDbStatus,
+          priority: 'MEDIUM',
+          bankAcc: '50100' + String(claim.claim_id).padStart(4, '0'),
+          ifsc: 'HDFC0000240',
+          remarks: claim.remarks || ''
+        };
+      });
+      setClaims(mapped.filter(c => c.status === 'APPROVED'));
+    } catch (err) {
+      console.error('Error fetching pending claims:', err);
+      setClaims([]);
+    }
+  };
+
   useEffect(() => {
-    setClaims(seedFinanceClaims().filter(c => c.status === 'APPROVED'));
+    fetchPendingClaims();
   }, []);
 
   const handleVerify = (id) => {
@@ -489,17 +593,79 @@ export const FinanceProcessPage = () => {
   const [claims, setClaims] = useState([]);
   const [toastMsg, setToastMsg] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
+  const [selectedClaim, setSelectedClaim] = useState(null);
+  const [openDialog, setOpenDialog] = useState(false);
+  const [paymentDestination, setPaymentDestination] = useState('EMPLOYEE');
+
+  const fetchProcessClaims = async () => {
+    try {
+      const allRes = await apiClient.get('/api/files/all');
+      const filesAll = allRes.data || [];
+
+      const res = await apiClient.get('/api/finance/payments');
+      const mapped = res.data.map(claim => {
+        const rawDbStatus = claim.claim_status || 'PENDING';
+        let internalStatus = 'PENDING';
+        if (claim.payment_status === 'PAID') {
+          internalStatus = 'COMPLETED';
+        } else {
+          internalStatus = 'APPROVED';
+        }
+
+        const matchingFile = filesAll.find(f => String(f.id) === String(claim.claim_id));
+        const enrichedClaim = {
+          ...claim,
+          hr_recommended_amount: matchingFile ? matchingFile.hrRecommendedAmount : claim.hr_recommended_amount,
+          admissible_amount: matchingFile ? matchingFile.admissibleAmount : claim.admissible_amount,
+        };
+
+        return {
+          id: String(claim.claim_id),
+          empId: claim.employee_code || 'N/A',
+          name: claim.employee_name || 'Employee',
+          designation: 'Enterprise Staff',
+          type: claim.claim_type || 'MEDICAL_BILL',
+          hospital: claim.sbu || 'RITES HQ Dispensary',
+          amount: getApprovedAmount(enrichedClaim),
+          requested_amount: Number(claim.amount || 0),
+          hr_recommended_amount: enrichedClaim.hr_recommended_amount,
+          admissible_amount: enrichedClaim.admissible_amount,
+          paid_amount: claim.paid_amount,
+          date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
+          status: internalStatus,
+          rawStatus: rawDbStatus,
+          priority: 'MEDIUM',
+          bankAcc: '50100' + String(claim.claim_id).padStart(4, '0'),
+          ifsc: 'HDFC0000240',
+          remarks: claim.remarks || ''
+        };
+      });
+      setClaims(mapped.filter(c => c.rawStatus === 'FINANCE_APPROVED'));
+    } catch (err) {
+      console.error('Error fetching process claims:', err);
+      setClaims([]);
+    }
+  };
 
   useEffect(() => {
-    setClaims(seedFinanceClaims().filter(c => c.status === 'APPROVED'));
+    fetchProcessClaims();
   }, []);
 
-  const handleAction = (id, status) => {
-    const updated = seedFinanceClaims().map(c => c.id === id ? { ...c, status } : c);
-    localStorage.setItem('hc_finance_claims', JSON.stringify(updated));
-    setClaims(updated.filter(c => c.status === 'APPROVED'));
-    setToastMsg(`Claim ${id} payment processed and marked as ${status.toLowerCase()}.`);
-    setToastOpen(true);
+  const handleAction = async (id, actionType, dest = 'EMPLOYEE') => {
+    try {
+      await apiClient.put(`/api/files/approve/${id}`, {
+        status: actionType === 'RELEASE' ? 'PAID' : 'REJECTED',
+        remarks: actionType === 'RELEASE' ? 'Payment released' : 'Payment rejected',
+        payment_destination: dest
+      });
+      setToastMsg(`Claim ${id} payment processed and marked as ${actionType === 'RELEASE' ? 'PAID' : 'REJECTED'}.`);
+      setToastOpen(true);
+      fetchProcessClaims();
+    } catch (err) {
+      console.error('Error processing claim payment:', err);
+      setToastMsg('Failed to process payment');
+      setToastOpen(true);
+    }
   };
 
   return (
@@ -532,8 +698,8 @@ export const FinanceProcessPage = () => {
                       <TableCell sx={{ fontWeight: 700 }}>{formatCurrency(row.amount)}</TableCell>
                       <TableCell align="center">
                         <Stack direction="row" spacing={1.5} justifyContent="center">
-                          <Button size="small" variant="contained" color="success" onClick={() => handleAction(row.id, 'COMPLETED')} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
-                            Mark Completed
+                          <Button size="small" variant="contained" color="success" onClick={() => { setSelectedClaim(row); setPaymentDestination('EMPLOYEE'); setOpenDialog(true); }} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
+                            Release Payment
                           </Button>
                           <Button size="small" variant="outlined" color="error" onClick={() => handleAction(row.id, 'REJECTED')} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
                             Reject Payment
@@ -554,6 +720,58 @@ export const FinanceProcessPage = () => {
           </TableContainer>
         </Card>
       </Box>
+
+      {/* Release Payment Dialog */}
+      <Dialog open={openDialog} onClose={() => setOpenDialog(false)} fullWidth maxWidth="xs">
+        {selectedClaim && (
+          <>
+            <DialogTitle sx={{ bgcolor: '#0A1E36', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Typography variant="h6" sx={{ fontWeight: 800 }}>Release Payment: {selectedClaim.id}</Typography>
+              <IconButton size="small" onClick={() => setOpenDialog(false)} sx={{ color: '#fff' }}><Close sx={{ fontSize: 18 }} /></IconButton>
+            </DialogTitle>
+            <DialogContent sx={{ p: 3, mt: 1 }}>
+              <Stack spacing={2.5}>
+                <Box>
+                  <Typography variant="caption" color="text.secondary">PAYEE TARGET</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{selectedClaim.name}</Typography>
+                </Box>
+                <Box>
+                  <Typography variant="caption" color="text.secondary">BANK DETAILS</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>Account: {selectedClaim.bankAcc}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>IFSC: {selectedClaim.ifsc}</Typography>
+                </Box>
+                <Box>
+                  <Typography variant="caption" color="text.secondary">APPROVED NET VALUE</Typography>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#C0392B' }}>{formatCurrency(selectedClaim.amount)}</Typography>
+                </Box>
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Payment Destination</Typography>
+                  <RadioGroup
+                    value={paymentDestination}
+                    onChange={(e) => setPaymentDestination(e.target.value)}
+                  >
+                    <FormControlLabel
+                      value="EMPLOYEE"
+                      control={<Radio />}
+                      label="Employee Reimbursement"
+                    />
+                    <FormControlLabel
+                      value="HOSPITAL"
+                      control={<Radio />}
+                      label="Direct Hospital Payment"
+                    />
+                  </RadioGroup>
+                </Box>
+              </Stack>
+            </DialogContent>
+            <DialogActions sx={{ p: 2, bgcolor: '#F8FAFC' }}>
+              <Button onClick={() => setOpenDialog(false)} variant="outlined" color="inherit" sx={{ textTransform: 'none' }}>Cancel</Button>
+              <Button onClick={() => { handleAction(selectedClaim.id, 'RELEASE', paymentDestination); setOpenDialog(false); }} variant="contained" color="success" sx={{ textTransform: 'none', px: 3, bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}>Release Payment</Button>
+            </DialogActions>
+          </>
+        )}
+      </Dialog>
+
       <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
         <Alert severity="success" onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>{toastMsg}</Alert>
       </Snackbar>
@@ -567,9 +785,64 @@ export const FinanceProcessPage = () => {
 export const FinanceHistoryPage = () => {
   const [history, setHistory] = useState([]);
 
+  const fetchHistoryClaims = async () => {
+    try {
+      const allRes = await apiClient.get('/api/files/all');
+      const filesAll = allRes.data || [];
+
+      const res = await apiClient.get('/api/finance/payments');
+      const mapped = res.data.map(claim => {
+        const rawDbStatus = claim.claim_status || 'PENDING';
+        let internalStatus = 'PENDING';
+        if (claim.payment_status === 'PAID') {
+          internalStatus = 'COMPLETED';
+        } else if (rawDbStatus === 'FINANCE_REJECTED' || rawDbStatus === 'REJECTED' || rawDbStatus === 'HR_REJECTED') {
+          internalStatus = 'REJECTED';
+        } else {
+          internalStatus = 'APPROVED';
+        }
+
+        const matchingFile = filesAll.find(f => String(f.id) === String(claim.claim_id));
+        const enrichedClaim = {
+          ...claim,
+          hr_recommended_amount: matchingFile ? matchingFile.hrRecommendedAmount : claim.hr_recommended_amount,
+          admissible_amount: matchingFile ? matchingFile.admissibleAmount : claim.admissible_amount,
+        };
+
+        return {
+          id: String(claim.claim_id),
+          empId: claim.employee_code || 'N/A',
+          name: claim.employee_name || 'Employee',
+          designation: 'Enterprise Staff',
+          type: claim.claim_type || 'MEDICAL_BILL',
+          hospital: claim.sbu || 'RITES HQ Dispensary',
+          amount: getApprovedAmount(enrichedClaim),
+          requested_amount: Number(claim.amount || 0),
+          hr_recommended_amount: enrichedClaim.hr_recommended_amount,
+          admissible_amount: enrichedClaim.admissible_amount,
+          paid_amount: claim.paid_amount,
+          date: claim.payment_date ? new Date(claim.payment_date).toISOString().split('T')[0] : (claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : ''),
+          status: internalStatus,
+          rawStatus: rawDbStatus,
+          priority: 'MEDIUM',
+          bankAcc: '50100' + String(claim.claim_id).padStart(4, '0'),
+          ifsc: 'HDFC0000240',
+          remarks: claim.remarks || '',
+          payment_destination: claim.payment_destination || 'EMPLOYEE',
+          paid_to_name: claim.paid_to_name || claim.employee_name || 'Employee'
+        };
+      });
+      setHistory(mapped.filter(c => c.rawStatus === 'PAID' || ['REJECTED', 'FINANCE_REJECTED', 'HR_REJECTED'].includes(c.rawStatus)));
+    } catch (err) {
+      console.error('Error fetching history claims:', err);
+      setHistory([]);
+    }
+  };
+
   useEffect(() => {
-    setHistory(seedFinanceClaims().filter(c => c.status === 'COMPLETED' || c.status === 'REJECTED'));
+    fetchHistoryClaims();
   }, []);
+
 
   return (
     <DashboardLayout title="Disbursed Funds Archive Logs">
@@ -587,6 +860,8 @@ export const FinanceHistoryPage = () => {
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Request ID</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Payee</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Hospital Particulars</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Paid To</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Payment Type</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Amount Disbursed</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Status</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Ledger Audit Notes</TableCell>
@@ -598,7 +873,9 @@ export const FinanceHistoryPage = () => {
                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
                     <TableCell sx={{ fontWeight: 600 }}>{row.name} (Code: #{row.empId})</TableCell>
                     <TableCell>{row.hospital}</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>{formatCurrency(row.amount)}</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>{row.rawStatus.includes('REJECTED') ? '-' : row.paid_to_name}</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>{row.rawStatus.includes('REJECTED') ? '-' : (row.payment_destination === 'HOSPITAL' ? 'Hospital' : 'Employee')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{formatCurrency(row.paid_amount !== null && row.paid_amount !== undefined ? row.paid_amount : row.amount)}</TableCell>
                     <TableCell>
                       <Chip
                         label={row.status}
@@ -630,7 +907,49 @@ export const FinanceHistoryPage = () => {
 // ── 4. CLAIM SETTLEMENT PAGE ─────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const FinanceSettlementPage = () => {
-  const [claims] = useState([]);
+  const [claims, setClaims] = useState([]);
+
+  const fetchSettlementClaims = async () => {
+    try {
+      const allRes = await apiClient.get('/api/files/all');
+      const filesAll = allRes.data || [];
+
+      const res = await apiClient.get('/api/finance/payments');
+      const mapped = res.data
+        .filter(claim => claim.payment_status === 'PAID')
+        .map(claim => {
+          const matchingFile = filesAll.find(f => String(f.id) === String(claim.claim_id));
+          const enrichedClaim = {
+            ...claim,
+            hr_recommended_amount: matchingFile ? matchingFile.hrRecommendedAmount : claim.hr_recommended_amount,
+            admissible_amount: matchingFile ? matchingFile.admissibleAmount : claim.admissible_amount,
+          };
+
+          const requested = Number(claim.amount || 0);
+          const HRApproved = getApprovedAmount(enrichedClaim);
+          const paid = claim.paid_amount !== null && claim.paid_amount !== undefined ? Number(claim.paid_amount) : 0;
+          return {
+            id: String(claim.claim_id),
+            name: claim.employee_name || 'Employee',
+            requested: requested,
+            HRApproved: HRApproved,
+            paid: paid,
+            date: claim.payment_date ? new Date(claim.payment_date).toISOString().split('T')[0] : (claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : ''),
+            status: 'Settled',
+            payment_destination: claim.payment_destination || 'EMPLOYEE'
+          };
+        });
+      setClaims(mapped);
+    } catch (err) {
+      console.error('Error fetching settlement claims:', err);
+      setClaims([]);
+    }
+  };
+
+  useEffect(() => {
+    fetchSettlementClaims();
+  }, []);
+
 
   return (
     <DashboardLayout title="Ledger Claims Settlement Audits">
@@ -651,6 +970,7 @@ export const FinanceSettlementPage = () => {
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>HR Approved Value</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Treasury Settled</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Variance</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Settlement Type</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Settlement Date</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Status</TableCell>
                 </TableRow>
@@ -664,7 +984,10 @@ export const FinanceSettlementPage = () => {
                     <TableCell>{formatCurrency(row.HRApproved)}</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: '#1E8449' }}>{formatCurrency(row.paid)}</TableCell>
                     <TableCell sx={{ color: '#C0392B', fontWeight: 700 }}>
-                      {formatCurrency(row.requested - row.paid)}
+                      {formatCurrency(row.HRApproved - row.paid)}
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>
+                      {row.payment_destination === 'HOSPITAL' ? 'Hospital Direct Settlement' : 'Employee Reimbursement'}
                     </TableCell>
                     <TableCell>{row.date}</TableCell>
                     <TableCell>
@@ -843,6 +1166,7 @@ export const FinanceReimbursementReviewPage = () => {
   const [financeRemarks, setFinanceRemarks] = useState('');
   const [admissibleAmount, setAdmissibleAmount] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [paymentDestination, setPaymentDestination] = useState('EMPLOYEE');
 
   // Rejection & Clarification dialog states
   const [rejectionDialogOpen, setRejectionDialogOpen] = useState(false);
@@ -863,20 +1187,20 @@ export const FinanceReimbursementReviewPage = () => {
       setLoading(true);
       setError('');
       const res = await apiClient.get('/api/files/all');
-      
       const role = currentRole || userRole || authService.getRole() || '';
+      
       const filtered = (res.data || [])
         .filter(claim => {
           const typeMatch = (claim.claimType === 'Health Checkup' || claim.claim_type === 'Health Checkup');
+          const s = String(claim.rawStatus || claim.status || '').toUpperCase();
           
           let statusMatch = false;
-          const s = String(claim.rawStatus || claim.status || '').toUpperCase();
           if (role === 'FINANCE_PREPARER') {
             statusMatch = ['FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(s);
           } else if (role === 'FINANCE_CHECKER') {
-            statusMatch = ['FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED'].includes(s);
+            statusMatch = s === 'FINANCE_CHECKER_PENDING';
           } else {
-            statusMatch = ['FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED'].includes(s);
+            statusMatch = ['FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(s);
           }
           
           return typeMatch && statusMatch;
@@ -948,15 +1272,13 @@ export const FinanceReimbursementReviewPage = () => {
     }
   };
 
-  const handleAction = async (statusType, remarksOverride = null) => {
+  const handleAction = async ( statusType,remarksOverride = null,paymentDestinationOverride = 'EMPLOYEE') => {
     if (!selectedClaim) return;
     try {
       setSubmitting(true);
       const isEditable = (userRole === 'FINANCE_PREPARER') || (userRole === 'ADMIN' && (selectedClaim.rawStatus === 'FINANCE_REVIEW_PENDING' || selectedClaim.status === 'FINANCE_REVIEW_PENDING'));
-      const payload = {
-        status: statusType,
-        remarks: remarksOverride !== null ? remarksOverride : financeRemarks
-      };
+      const payload = {status: statusType,remarks:remarksOverride !== null? remarksOverride: financeRemarks,payment_destination: paymentDestinationOverride
+};
       if (isEditable) {
         payload.admissible_amount = admissibleAmount;
       }
@@ -1085,16 +1407,20 @@ export const FinanceReimbursementReviewPage = () => {
                       </TableCell>
                       <TableCell>
                         <Chip
-                          label="Review Pending"
+                          label={
+                            claim.rawStatus === 'FINANCE_CHECKER_PENDING' ? 'Checker Pending' :
+                            claim.rawStatus === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED' ? 'Clarification Required' :
+                            'Review Pending'
+                          }
                           size="small"
                           sx={{
                             height: 20,
                             fontSize: '0.66rem',
                             fontWeight: 800,
-                            bgcolor: '#FEF9E7',
-                            color: '#B7770D',
+                            bgcolor: claim.rawStatus === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED' ? '#FDEDEC' : '#FEF9E7',
+                            color: claim.rawStatus === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED' ? '#C0392B' : '#B7770D',
                             borderRadius: 1.5,
-                            border: '1px solid rgba(183,119,13,0.15)'
+                            border: claim.rawStatus === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED' ? '1px solid rgba(192,57,43,0.15)' : '1px solid rgba(183,119,13,0.15)'
                           }}
                         />
                       </TableCell>
@@ -1426,130 +1752,151 @@ export const FinanceReimbursementReviewPage = () => {
 
             {/* Footer Actions */}
             <Box sx={{ px: 3, py: 2.5, borderTop: '1px solid rgba(0,0,0,0.06)', bgcolor: '#F9FAFB' }}>
-              {userRole === 'FINANCE_CHECKER' ? (
+              {['FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(selectedClaim.rawStatus) ? (
                 <Grid container spacing={2}>
-                  {selectedClaim.rawStatus === 'FINANCE_CHECKER_PENDING' ? (
-                    <>
-                      <Grid item xs={6}>
-                        <Button
-                          fullWidth
-                          variant="outlined"
-                          color="warning"
-                          disabled={submitting}
-                          onClick={() => {
-                            setClarificationTarget('Finance Preparer');
-                            setClarificationStatus('FINANCE_PREPARER_CLARIFICATION_REQUIRED');
-                            setClarificationDialogOpen(true);
-                          }}
-                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
-                        >
-                          Clarify (Preparer)
-                        </Button>
-                      </Grid>
-                      <Grid item xs={6}>
-                        <Button
-                          fullWidth
-                          variant="outlined"
-                          color="warning"
-                          disabled={submitting}
-                          onClick={() => {
-                            setClarificationTarget('HR');
-                            setClarificationStatus('HR_CLARIFICATION_REQUIRED');
-                            setClarificationDialogOpen(true);
-                          }}
-                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
-                        >
-                          Clarify (HR)
-                        </Button>
-                      </Grid>
-                      <Grid item xs={6}>
-                        <Button
-                          fullWidth
-                          variant="outlined"
-                          color="error"
-                          disabled={submitting}
-                          onClick={() => setRejectionDialogOpen(true)}
-                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
-                        >
-                          Reject
-                        </Button>
-                      </Grid>
-                      <Grid item xs={6}>
-                        <Button
-                          fullWidth
-                          variant="contained"
-                          color="success"
-                          disabled={submitting}
-                          onClick={() => handleAction('APPROVED')}
-                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none', bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
-                        >
-                          Approve
-                        </Button>
-                      </Grid>
-                    </>
-                  ) : selectedClaim.rawStatus === 'FINANCE_APPROVED' ? (
-                    <Grid item xs={12}>
-                      <Button
-                        fullWidth
-                        variant="contained"
-                        color="primary"
-                        disabled={submitting}
-                        onClick={() => handleAction('PAID')}
-                        sx={{ py: 1.25, fontWeight: 700, fontSize: '0.85rem', textTransform: 'none', bgcolor: '#0A3D62', '&:hover': { bgcolor: '#061E30' } }}
-                      >
-                        Release Payment
-                      </Button>
-                    </Grid>
-                  ) : null}
+                  <Grid item xs={4}>
+                    <Button
+                      fullWidth
+                      variant="outlined"
+                      color="warning"
+                      disabled={submitting}
+                      onClick={() => {
+                        setClarificationTarget('HR');
+                        setClarificationStatus('HR_CLARIFICATION_REQUIRED');
+                        setClarificationDialogOpen(true);
+                      }}
+                      sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+                    >
+                      Clarify (HR)
+                    </Button>
+                  </Grid>
+                  <Grid item xs={4}>
+                    <Button
+                      fullWidth
+                      variant="outlined"
+                      color="error"
+                      disabled={submitting}
+                      onClick={() => setRejectionDialogOpen(true)}
+                      sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+                    >
+                      Reject
+                    </Button>
+                  </Grid>
+                  <Grid item xs={4}>
+                    <Button
+                      fullWidth
+                      variant="contained"
+                      color="success"
+                      disabled={submitting}
+                      onClick={() => handleAction('APPROVED')}
+                      sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none', bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
+                    >
+                      Approve
+                    </Button>
+                  </Grid>
                 </Grid>
-              ) : (
+              ) : selectedClaim.rawStatus === 'FINANCE_CHECKER_PENDING' ? (
                 <Grid container spacing={2}>
-                  {['FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(selectedClaim.rawStatus) ? (
-                    <>
-                      <Grid item xs={4}>
-                        <Button
-                          fullWidth
-                          variant="outlined"
-                          color="warning"
-                          disabled={submitting}
-                          onClick={() => {
-                            setClarificationTarget('HR');
-                            setClarificationStatus('HR_CLARIFICATION_REQUIRED');
-                            setClarificationDialogOpen(true);
-                          }}
-                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
-                        >
-                          Clarify (HR)
-                        </Button>
-                      </Grid>
-                      <Grid item xs={4}>
-                        <Button
-                          fullWidth
-                          variant="outlined"
-                          color="error"
-                          disabled={submitting}
-                          onClick={() => setRejectionDialogOpen(true)}
-                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
-                        >
-                          Reject
-                        </Button>
-                      </Grid>
-                      <Grid item xs={4}>
-                        <Button
-                          fullWidth
-                          variant="contained"
-                          color="success"
-                          disabled={submitting}
-                          onClick={() => handleAction('FORWARD')}
-                          sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none', bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
-                        >
-                          Forward
-                        </Button>
-                      </Grid>
-                    </>
-                  ) : null}
+                  <Grid item xs={6}>
+                    <Button
+                      fullWidth
+                      variant="outlined"
+                      color="warning"
+                      disabled={submitting}
+                      onClick={() => {
+                        setClarificationTarget('Finance Preparer');
+                        setClarificationStatus('FINANCE_PREPARER_CLARIFICATION_REQUIRED');
+                        setClarificationDialogOpen(true);
+                      }}
+                      sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+                    >
+                      Clarify (Preparer)
+                    </Button>
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Button
+                      fullWidth
+                      variant="outlined"
+                      color="error"
+                      disabled={submitting}
+                      onClick={() => setRejectionDialogOpen(true)}
+                      sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+                    >
+                      Reject
+                    </Button>
+                  </Grid>
+                  <Grid item xs={12}>
+                    <Button
+                      fullWidth
+                      variant="contained"
+                      color="success"
+                      disabled={submitting}
+                      onClick={() => handleAction('APPROVED')}
+                      sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none', bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
+                    >
+                      Approve
+                    </Button>
+                  </Grid>
                 </Grid>
-              )}
+              ) : selectedClaim.rawStatus === 'FINANCE_APPROVED' ? (
+                <Grid container spacing={2}>
+                  <Grid item xs={12}>
+                    <Typography
+                      variant="subtitle2"
+                      sx={{ mb: 1, fontWeight: 600 }}
+                    >
+                      Payment Destination
+                    </Typography>
+
+                    <RadioGroup
+                      value={paymentDestination}
+                      onChange={(e) =>
+                        setPaymentDestination(e.target.value)
+                      }
+                    >
+                      <FormControlLabel
+                        value="EMPLOYEE"
+                        control={<Radio />}
+                        label="Employee Reimbursement"
+                      />
+
+                      <FormControlLabel
+                        value="HOSPITAL"
+                        control={<Radio />}
+                        label="Direct Hospital Payment"
+                      />
+                    </RadioGroup>
+                  </Grid>
+
+                  <Grid item xs={12}>
+                    <Button
+                      fullWidth
+                      variant="contained"
+                      color="primary"
+                      disabled={submitting}
+                      onClick={() =>
+                        handleAction(
+                          'PAID',
+                          null,
+                          paymentDestination
+                        )
+                      }
+                      sx={{
+                        py: 1.25,
+                        fontWeight: 700,
+                        fontSize: '0.85rem',
+                        textTransform: 'none',
+                        bgcolor: '#0A3D62',
+                        '&:hover': {
+                          bgcolor: '#061E30'
+                        }
+                      }}
+                    >
+                      Release Payment
+                    </Button>
+                  </Grid>
+                </Grid>
+              ) : null}
             </Box>
           </Box>
         )}

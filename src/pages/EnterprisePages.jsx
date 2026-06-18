@@ -1145,6 +1145,23 @@ export const UpdateHospitalRatesPage = () => {
   );
 };
 
+const formatClarificationDate = (dateString) => {
+  if (!dateString) return 'N/A';
+  const date = new Date(dateString);
+  if (isNaN(date.getTime())) return 'N/A';
+  const day = String(date.getDate()).padStart(2, '0');
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const month = months[date.getMonth()];
+  const year = date.getFullYear();
+  let hours = date.getHours();
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12;
+  hours = hours ? hours : 12;
+  const hoursStr = String(hours).padStart(2, '0');
+  return `${day}-${month}-${year} ${hoursStr}:${minutes} ${ampm}`;
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // ── 3. APPROVE/REJECT REQUEST PAGE ───────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1275,6 +1292,31 @@ export const ApproveRejectPage = () => {
     }
   };
 
+  const handleViewFile = async (filePath, fileType) => {
+    try {
+      if (!filePath) return;
+      const filename = filePath.split('/').pop();
+      setToastMsg('Opening file securely...');
+      setToastSeverity('info');
+      setToastOpen(true);
+
+      const res = await apiClient.get(`/api/files/view/${filename}`, {
+        responseType: 'blob',
+      });
+
+      const fileBlob = new Blob([res.data], {
+        type: res.headers['content-type'] || fileType || 'application/pdf',
+      });
+      const fileUrl = URL.createObjectURL(fileBlob);
+      window.open(fileUrl, '_blank');
+    } catch (err) {
+      console.error('Error viewing file:', err);
+      setToastMsg('Could not securely open file. Access denied or file missing.');
+      setToastSeverity('error');
+      setToastOpen(true);
+    }
+  };
+
   const fetchRequests = async () => {
     try {
       const res = await apiClient.get('/api/files/all');
@@ -1298,7 +1340,12 @@ export const ApproveRejectPage = () => {
           approvalDate: claim.approvalDate ? new Date(claim.approvalDate).toISOString().split('T')[0] : '',
           checkupDate: claim.checkupDate || null,
           spouseName: claim.spouseName || 'N/A',
-          clarificationRemarks: claim.clarificationRemarks || '',
+          clarificationRemarks: claim.clarificationRemarks || claim.clarification_remarks || '',
+          employee_clarification_response: claim.employee_clarification_response || '',
+          clarification_response_date: claim.clarification_response_date || null,
+          medical_bill: claim.medical_bill || claim.filepath || '',
+          summary_report: claim.summary_report || claim.summaryReportPath || '',
+          additional_documents: claim.additional_documents || [],
           rejectedBy: claim.rejectedBy || '',
           rejectionReason: claim.rejectionReason || '',
           rejectionDate: claim.rejectionDate || null
@@ -1430,13 +1477,13 @@ export const ApproveRejectPage = () => {
     if (filterStatus === 'ALL') {
       matchesStatus = true;
     } else if (filterStatus === 'PENDING') {
-      matchesStatus = r.rawStatus === 'PENDING';
+      matchesStatus = ['PENDING', 'HR_VERIFICATION_PENDING', 'DOCUMENTS_SUBMITTED'].includes(r.rawStatus);
     } else if (filterStatus === 'APPROVED') {
       matchesStatus = ['HR_APPROVED', 'FINANCE_APPROVED', 'PAID'].includes(r.rawStatus);
     } else if (filterStatus === 'REJECTED') {
       matchesStatus = ['HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED'].includes(r.rawStatus);
     } else if (filterStatus === 'UNDER REVIEW') {
-      matchesStatus = r.rawStatus === 'CLARIFICATION_REQUIRED';
+      matchesStatus = ['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(r.rawStatus);
     } else {
       matchesStatus = r.rawStatus === filterStatus;
     }
@@ -1448,7 +1495,7 @@ export const ApproveRejectPage = () => {
 
   const displayClaims = filteredRequests.filter(r => {
     if (filterStatus === 'ALL') {
-      return r.rawStatus === 'PENDING';
+      return ['PENDING', 'HR_VERIFICATION_PENDING', 'DOCUMENTS_SUBMITTED'].includes(r.rawStatus);
     }
     return true; // Use dropdown filter matchesStatus selection
   });
@@ -1997,6 +2044,27 @@ export const ApproveRejectPage = () => {
                 </IconButton>
               </Box>
 
+              {selectedReq.rawStatus === 'HR_VERIFICATION_PENDING' && (
+                <Box sx={{ mx: 3, mt: 3, mb: -1.5 }}>
+                  <Chip
+                    label="Clarification Resubmitted - Updated Files"
+                    color="warning"
+                    variant="filled"
+                    icon={<FilePresent />}
+                    sx={{
+                      fontWeight: 800,
+                      fontSize: '0.72rem',
+                      textTransform: 'uppercase',
+                      borderRadius: 1.5,
+                      px: 1,
+                      bgcolor: '#FFF5E6',
+                      color: '#D35400',
+                      border: '1px solid rgba(211,84,0,0.15)'
+                    }}
+                  />
+                </Box>
+              )}
+
               {/* Drawer Content Panel Body */}
               <Box sx={{ flex: 1, overflowY: 'auto', p: 3 }}>
 
@@ -2045,6 +2113,34 @@ export const ApproveRejectPage = () => {
                   </Box>
                 )}
 
+                {selectedReq.clarification_response_date && (
+                  <Box sx={{ p: 2, bgcolor: '#FFFBF0', borderLeft: '4px solid #E67E22', borderRadius: '4px', mt: 2.5, mb: 1 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#D35400', mb: 1.5, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      Clarification History
+                    </Typography>
+                    <Stack spacing={1.5}>
+                      <Box>
+                        <Typography variant="caption" color="text.secondary" display="block">HR CLARIFICATION REQUEST</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50', fontStyle: 'italic', bgcolor: 'rgba(0,0,0,0.02)', p: 1, borderRadius: 1, whiteSpace: 'pre-wrap' }}>
+                          "{selectedReq.clarificationRemarks || 'No remarks provided.'}"
+                        </Typography>
+                      </Box>
+                      <Box>
+                        <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE CLARIFICATION RESPONSE</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50', bgcolor: 'rgba(230,126,34,0.03)', p: 1, borderRadius: 1, whiteSpace: 'pre-wrap' }}>
+                          {(selectedReq.employee_clarification_response && selectedReq.employee_clarification_response.trim()) ? selectedReq.employee_clarification_response.trim() : 'No response provided'}
+                        </Typography>
+                      </Box>
+                      <Box>
+                        <Typography variant="caption" color="text.secondary" display="block">CLARIFICATION RESPONSE DATE</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
+                          {formatClarificationDate(selectedReq.clarification_response_date)}
+                        </Typography>
+                      </Box>
+                    </Stack>
+                  </Box>
+                )}
+
                 {/* 2. Medical Summary */}
                 <Box sx={{ mt: 3 }}>
                   <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -2089,6 +2185,101 @@ export const ApproveRejectPage = () => {
                     </Box>
                   </Box>
                 )}
+
+                {/* Uploaded Documents */}
+                <Box sx={{ mt: 3.5 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    <FilePresent sx={{ fontSize: 15, color: '#0056B3' }} /> Uploaded Documents
+                  </Typography>
+                  <Stack spacing={2}>
+                    <Paper
+                      variant="outlined"
+                      sx={{ p: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: 2.5, bgcolor: '#FFFFFF', borderColor: 'rgba(0,0,0,0.06)' }}
+                    >
+                      <Box>
+                        <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }}>
+                          Medical Bill
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Latest uploaded bill
+                        </Typography>
+                      </Box>
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        disabled={!selectedReq.medical_bill}
+                        onClick={() => handleViewFile(selectedReq.medical_bill, 'application/pdf')}
+                        sx={{ textTransform: 'none', fontSize: '0.72rem' }}
+                      >
+                        View
+                      </Button>
+                    </Paper>
+
+                    {selectedReq.summary_report && (
+                      <Paper
+                        variant="outlined"
+                        sx={{ p: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: 2.5, bgcolor: '#FFFFFF', borderColor: 'rgba(0,0,0,0.06)' }}
+                      >
+                        <Box>
+                          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }}>
+                            Summary Report
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Latest summary report
+                          </Typography>
+                        </Box>
+                        <Button
+                          variant="outlined"
+                          size="small"
+                          onClick={() => handleViewFile(selectedReq.summary_report, 'application/pdf')}
+                          sx={{ textTransform: 'none', fontSize: '0.72rem' }}
+                        >
+                          View
+                        </Button>
+                      </Paper>
+                    )}
+                  </Stack>
+                </Box>
+
+                {/* Additional Supporting Documents */}
+                <Box sx={{ mt: 3.5 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    <FilePresent sx={{ fontSize: 15, color: '#E67E22' }} /> Additional Supporting Documents
+                  </Typography>
+                  {selectedReq.additional_documents && selectedReq.additional_documents.length > 0 ? (
+                    <Stack spacing={1.5}>
+                      {selectedReq.additional_documents.map((doc, idx) => (
+                        <Paper
+                          key={doc.id || idx}
+                          variant="outlined"
+                          sx={{ p: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: 2.5, bgcolor: '#FFFFFF', borderColor: 'rgba(0,0,0,0.06)' }}
+                        >
+                          <Box sx={{ flex: 1, minWidth: 0, mr: 1 }}>
+                            <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }} noWrap>
+                              {doc.file_name || `Supporting Document ${idx + 1}`}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              Uploaded Attachment
+                            </Typography>
+                          </Box>
+                          <Button
+                            variant="outlined"
+                            size="small"
+                            color="warning"
+                            onClick={() => handleViewFile(doc.file_path, 'application/pdf')}
+                            sx={{ textTransform: 'none', fontSize: '0.72rem' }}
+                          >
+                            View
+                          </Button>
+                        </Paper>
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', fontSize: '0.8rem' }}>
+                      No additional supporting documents uploaded.
+                    </Typography>
+                  )}
+                </Box>
 
 
                 {/* 4. Review Remarks Box */}
@@ -2400,7 +2591,7 @@ export const UploadBillPage = () => {
                             <Chip label={claim.claimType} size="small" sx={{ fontSize: '0.62rem', fontWeight: 600, height: 20 }} />
                           </TableCell>
                           <TableCell sx={{ fontWeight: 700 }}>
-                            {claim.claimAmount > 0 ? formatCurrency(claim.claimAmount) : 'N/A'}
+                            {(claim.paymentAmount || claim.paidAmount || claim.hrRecommendedAmount || claim.admissibleAmount || claim.claimAmount) > 0 ? formatCurrency(claim.paymentAmount || claim.paidAmount || claim.hrRecommendedAmount || claim.admissibleAmount || claim.claimAmount) : 'N/A'}
                           </TableCell>
                           <TableCell>
                             <Chip
@@ -3206,7 +3397,15 @@ export const EmployeeClaimsPage = () => {
                             <Typography variant="body2" noWrap sx={{ fontSize: '0.78rem' }}>{c.hospitalName || 'N/A'}</Typography>
                           </TableCell>
                           <TableCell sx={{ fontSize: '0.78rem' }}>{c.claimType || 'N/A'}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{formatCurrencyLocal(c.claimAmount)}</TableCell>
+                          <TableCell sx={{fontWeight: 700,fontSize: '0.78rem', whiteSpace: 'nowrap'}}>
+                            {formatCurrencyLocal(
+                              c.paymentAmount ||
+                              c.paidAmount ||
+                              c.hrRecommendedAmount ||
+                              c.admissibleAmount ||
+                              c.claimAmount
+                            )}
+                          </TableCell>
                           <TableCell>
                             <Chip label={getFriendlyStatus(rawS)} size="small"
                               sx={{ bgcolor: bg, color, fontWeight: 700, fontSize: '0.65rem', height: 22, whiteSpace: 'nowrap' }} />
