@@ -131,7 +131,7 @@ router.post('/upload', verifyToken, upload.single('file'), async (req, res) => {
 
     // Fetch uploader's MySQL record
     const [employees] = await db.promise().query(
-      'SELECT id, department FROM employees WHERE LOWER(employee_id) = ?',
+      'SELECT id, employee_id, department FROM employees WHERE LOWER(employee_id) = ?',
       [req.user.username.toLowerCase()]
     );
 
@@ -146,7 +146,7 @@ router.post('/upload', verifyToken, upload.single('file'), async (req, res) => {
     const [claimResult] = await db.promise().query(
       'INSERT INTO claims (employee_id, claim_type, amount, status, document_url, created_by) VALUES (?, ?, ?, ?, ?, ?)',
       [
-        employee.id,
+        employee.employee_id,
         claimType || 'MEDICAL_BILL',
         claimAmount ? parseFloat(claimAmount) : 0,
         'PENDING',
@@ -195,7 +195,7 @@ router.post('/ehc-request', verifyToken, async (req, res) => {
 
     // Fetch uploader's MySQL employee record
     const [employees] = await db.promise().query(
-      'SELECT id, department FROM employees WHERE LOWER(employee_id) = ?',
+      'SELECT id, employee_id, department FROM employees WHERE LOWER(employee_id) = ?',
       [req.user.username.toLowerCase()]
     );
 
@@ -234,7 +234,7 @@ router.post('/ehc-request', verifyToken, async (req, res) => {
     const [claimResult] = await db.promise().query(
       'INSERT INTO claims (employee_id, claim_type, amount, status, document_url, created_by, hospital_id, hospital_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       [
-        employee.id,
+        employee.employee_id,
         'Health Checkup',
         8000.00,
         'PENDING',
@@ -301,7 +301,7 @@ router.get('/my-claims', verifyToken, async (req, res) => {
           ELSE 'application/octet-stream'
         END AS filetype
       FROM claims c
-      JOIN employees e ON c.employee_id = e.id
+      JOIN employees e ON c.employee_id = e.employee_id
       LEFT JOIN hospitals h ON c.hospital_id = h.id
       LEFT JOIN payments p ON c.id = p.claim_id
       LEFT JOIN (
@@ -309,9 +309,9 @@ router.get('/my-claims', verifyToken, async (req, res) => {
         FROM approvals 
         WHERE id IN (SELECT MAX(id) FROM approvals GROUP BY claim_id)
       ) app ON c.id = app.claim_id
-      WHERE e.id = ?
+      WHERE e.employee_id = ?
       ORDER BY c.created_at DESC`,
-      [req.user.id]
+      [req.user.employee_id]
     );
 
     const [approvals] = await db.promise().query(
@@ -370,7 +370,7 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FI
           ELSE 'application/octet-stream'
         END AS filetype
       FROM claims c
-      JOIN employees e ON c.employee_id = e.id
+      JOIN employees e ON c.employee_id = e.employee_id
       LEFT JOIN payments p ON c.id = p.claim_id
       LEFT JOIN (
         SELECT claim_id, remarks 
@@ -489,7 +489,9 @@ router.post('/upload-checkup-docs/:id', verifyToken, upload.fields([
     }
 
     // Verify ownership
-    if (claim.employee_id !== req.user.id) {
+    console.log("CLAIM EMPLOYEE:", claim.employee_id);
+console.log("REQ USER:", req.user);
+    if (claim.employee_id !== req.user.employee_id) {
       return res.status(403).json({ message: 'Access Denied: You do not have permissions for this action' });
     }
 
@@ -541,8 +543,8 @@ router.post('/upload-checkup-docs/:id', verifyToken, upload.fields([
     await db.promise().query(
       'INSERT INTO documents (claim_id, file_name, file_path, uploaded_by) VALUES (?, ?, ?, ?), (?, ?, ?, ?)',
       [
-        id, billFile.filename, documentUrl, claim.employee_id,
-        id, summaryFile.filename, summaryReportUrl, claim.employee_id
+        id, billFile.filename, documentUrl, req.user.id,
+        id, summaryFile.filename, summaryReportUrl, req.user.id
       ]
     );
 
@@ -566,7 +568,7 @@ router.post('/upload-checkup-docs/:id', verifyToken, upload.fields([
       const addlFile = req.files.additionalDoc[0];
       await db.promise().query(
         'INSERT INTO documents (claim_id, file_name, file_path, uploaded_by) VALUES (?, ?, ?, ?)',
-        [id, addlFile.filename, `/uploads/${addlFile.filename}`, claim.employee_id]
+        [id, addlFile.filename, `/uploads/${addlFile.filename}`, req.user.id]
       );
     }
 
@@ -699,7 +701,7 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANC
           ELSE 'application/octet-stream'
         END AS filetype
       FROM claims c
-      JOIN employees e ON c.employee_id = e.id
+      JOIN employees e ON c.employee_id = e.employee_id
       LEFT JOIN hospitals h ON c.hospital_id = h.id
       LEFT JOIN payments p ON c.id = p.claim_id
       LEFT JOIN (
@@ -758,7 +760,7 @@ router.get('/claims/:id/history', verifyToken, async (req, res) => {
     }
     
     // Authorization check: Employees can only view their own claim's history
-    if (req.user.role === 'EMPLOYEE' && claimRows[0].employee_id !== req.user.id) {
+    if (req.user.role === 'EMPLOYEE' && claimRows[0].employee_id !== req.user.employee_id) {
       return res.status(403).json({ message: 'Access denied' });
     }
 
@@ -846,7 +848,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     }
 
     const claim = claims[0];
-    const isCreator = claim.created_by === req.user.id || claim.employee_id === req.user.id;
+    const isCreator = claim.created_by ===req.user.employee_id || claim.employee_id === req.user.employee_id;
 
     if (isCreator) {
       if (effectiveRole === 'HR' || effectiveRole === 'ADMIN') {
@@ -861,7 +863,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     
     // Fetch employee name
     const [[empRow]] = await db.promise().query(
-      'SELECT name FROM employees WHERE id = ?',
+      'SELECT name FROM employees WHERE employee_id = ?',
       [claim.employee_id]
     );
     const employeeName = empRow ? empRow.name : 'Employee';
@@ -1049,7 +1051,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
 
         // Fetch employee details
         const [[employee]] = await db.promise().query(
-          'SELECT name, email, department, employee_id FROM employees WHERE id = ?',
+          'SELECT name, email, department, employee_id FROM employees WHERE employee_id = ?',
           [claim.employee_id]
         );
 
@@ -1283,7 +1285,7 @@ router.get('/view/:filename', verifyToken, async (req, res) => {
     const [rows] = await db.promise().query(
       `SELECT c.*, e.employee_id AS uploadedBy 
        FROM claims c
-       JOIN employees e ON c.employee_id = e.id
+       JOIN employees e ON c.employee_id = e.employee_id
        WHERE c.document_url LIKE ? 
           OR c.acknowledgement_url LIKE ? 
           OR c.summary_report_url LIKE ? 

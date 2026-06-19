@@ -44,7 +44,7 @@ router.get('/hr', verifyToken, authorizeRoles('HR', 'ADMIN'), async (req, res) =
     const [deptRows] = await db.promise().query(`
       SELECT e.department, COUNT(c.id) AS count
       FROM claims c
-      JOIN employees e ON c.employee_id = e.id
+      JOIN employees e ON c.employee_id = e.employee_id
       GROUP BY e.department
     `);
 

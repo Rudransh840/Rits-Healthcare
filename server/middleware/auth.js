@@ -24,18 +24,19 @@ const verifyToken = async (req, res, next) => {
     const employee = rows[0];
 
     // Map to compatible req.user object matching MongoDB user schema
-    req.user = {
-      id: employee.id,
-      _id: employee.id,
-      username: employee.employee_id,
-      role: employee.role,
-      name: employee.name,
-      email: employee.email,
-      department: employee.department,
-      first_login: employee.first_login,
-      profile_completed: employee.profile_completed,
-      active: true,
-    };
+   req.user = {
+    id: employee.id,
+    _id: employee.id,
+    employee_id: employee.employee_id,
+    username: employee.employee_id,
+    role: employee.role,
+    name: employee.name,
+    email: employee.email,
+    department: employee.department,
+    first_login: employee.first_login,
+    profile_completed: employee.profile_completed,
+    active: true
+};
     next();
   } catch (error) {
     console.error('JWT Verification Error:', error.message);

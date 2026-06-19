@@ -30,7 +30,7 @@ router.get('/payments', verifyToken, authorizeRoles('FINANCE_PREPARER', 'FINANCE
         p.payment_destination AS payment_destination,
         p.paid_to_name AS paid_to_name
       FROM claims c
-      JOIN employees e ON c.employee_id = e.id
+      JOIN employees e ON c.employee_id = e.employee_id
       LEFT JOIN payments p ON c.id = p.claim_id
     `;
     let params = [];

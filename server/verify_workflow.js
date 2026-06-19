@@ -22,7 +22,7 @@ async function runTests() {
     const [insertResult] = await db.promise().query(
       `INSERT INTO claims (employee_id, claim_type, amount, status, created_by) 
        VALUES (?, ?, ?, ?, ?)`,
-      [5, 'Health Checkup', 1500.00, 'FINANCE_CHECKER_PENDING', 5]
+      ['EMP001', 'Health Checkup', 1500.00, 'FINANCE_CHECKER_PENDING', 5]
     );
     testClaimId = insertResult.insertId;
     console.log(`[SETUP] Created test claim with ID: ${testClaimId}`);
