@@ -17,6 +17,7 @@ const hospitalRoutes = require('./routes/hospitalRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
 const voucherRoutes = require('./routes/voucherRoutes');
 const sapRoutes = require('./routes/sapRoutes');
+const ehcRoutes = require('./routes/ehcRoutes');
 //const testEmailRoute = require('./routes/testEmailRoute'); //for testing email
 
 const bcrypt = require('bcryptjs');
@@ -80,6 +81,7 @@ db.query('SELECT 1', async (err, result) => {
     console.log('MySQL Error:', err);
   } else {
     console.log('MySQL Connected Successfully');
+    console.log('Connected Database:', process.env.DB_NAME);
     await seedFinanceUsers();
   }
 });
@@ -108,6 +110,7 @@ app.use('/api/vouchers', voucherRoutes);
 app.use('/api/sap', sapRoutes);
 app.use('/api/hospitals', hospitalRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/ehc', ehcRoutes);
 //app.use('/api', testEmailRoute); // for testing email
 
 // Health check endpoint

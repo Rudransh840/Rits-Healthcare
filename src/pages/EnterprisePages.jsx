@@ -96,15 +96,19 @@ export const CheckupRequestPage = () => {
 
   // Dependants list in form loaded from backend
   const [dependants, setDependants] = useState([]);
+  const [existingRequest, setExistingRequest] = useState(null);
+  const TEST_MODE = true;
+  const isFormLocked = existingRequest && !TEST_MODE;
+  const [timeline, setTimeline] = useState([]);
 
   useEffect(() => {
     const fetchMe = async () => {
       try {
-        const res = await apiClient.get(`/api/employees/${empNo}/dependants`);
-        if (res.data && Array.isArray(res.data)) {
-          setDependants(res.data.map(d => ({
+        const res = await apiClient.get('/api/ehc/dependants');
+        if (res.data && res.data.success && Array.isArray(res.data.dependants)) {
+          setDependants(res.data.dependants.map(d => ({
             name: d.name,
-            relation: d.relationship || 'Spouse',
+            relation: d.relationship || d.relation || 'Spouse',
             dob: d.dob ? d.dob.split('T')[0] : '',
             gender: d.gender || '',
             selected: false
@@ -117,55 +121,92 @@ export const CheckupRequestPage = () => {
         setDependants([]);
       }
     };
-    if (empNo) {
-      fetchMe();
+    fetchMe();
+  }, []);
+
+  const fetchCurrentRequestAndDetails = async () => {
+    try {
+      // 1. Fetch Profile Details and active EHC request via GET /api/ehc/current
+      const currentRes = await apiClient.get('/api/ehc/current');
+      if (currentRes.data && currentRes.data.success) {
+        const emp = currentRes.data.employee;
+        if (emp) {
+          setEmpDetails({
+            name: emp.name || '',
+            empNo: emp.employee_id || '',
+            designation: emp.designation || '',
+            sbu: emp.department || '',
+            phoneNo: emp.mobile || '',
+          });
+          setMobile(emp.mobile || '');
+        }
+        if (currentRes.data.ehcRequest) {
+          setExistingRequest(currentRes.data.ehcRequest);
+        } else {
+          setExistingRequest(null);
+        }
+      }
+
+      // 2. Fetch Hospitals List
+      const hospRes = await apiClient.get('/api/hospitals');
+      if (hospRes.data && Array.isArray(hospRes.data)) {
+        setHospitalsList(hospRes.data);
+        const reqHospitalId = currentRes.data.ehcRequest?.hospital_id;
+        const matchedHosp = reqHospitalId ? hospRes.data.find(h => h.id === reqHospitalId) : null;
+
+        if (matchedHosp) {
+          setSelectedHospitalId(matchedHosp.id);
+          setHospitalName(matchedHosp.hospital_name);
+          setState(matchedHosp.stateName || '');
+          setCity(matchedHosp.cityName || '');
+        } else if (currentRes.data.hospital) {
+          const h = currentRes.data.hospital;
+          setSelectedHospitalId(h.id);
+          setHospitalName(h.hospital_name);
+          setState(h.stateName || '');
+          setCity(h.cityName || '');
+        } else if (hospRes.data.length > 0) {
+          const firstHosp = hospRes.data[0];
+          setSelectedHospitalId(firstHosp.id);
+          setHospitalName(firstHosp.hospital_name);
+          setState(firstHosp.stateName || '');
+          setCity(firstHosp.cityName || '');
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching data for EHC Form:', err);
     }
-  }, [empNo]);
+  };
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        // 1. Fetch Profile Details
-        const meRes = await apiClient.get('/api/auth/me');
-        let currentMobile = '';
-        if (meRes.data && meRes.data.employeeDetails) {
-          const det = meRes.data.employeeDetails;
-          setEmpDetails({
-            name: det.name || '',
-            empNo: det.empNo || '',
-            designation: det.designation || '',
-            sbu: det.sbu || det.department || '',
-            phoneNo: det.phoneNo || '',
-          });
-          currentMobile = det.phoneNo || '';
-          setMobile(currentMobile);
-        }
+    fetchCurrentRequestAndDetails();
+  }, []);
 
-        // 2. Fetch Hospitals List
-        const hospRes = await apiClient.get('/api/hospitals');
-        if (hospRes.data && Array.isArray(hospRes.data)) {
-          setHospitalsList(hospRes.data);
-          if (hospRes.data.length > 0) {
-            const firstHosp = hospRes.data[0];
-            setSelectedHospitalId(firstHosp.id);
-            setHospitalName(firstHosp.hospital_name);
-            setState(firstHosp.stateName || '');
-            setCity(firstHosp.cityName || '');
+  // Fetch timeline from server when request exists
+  useEffect(() => {
+    const fetchTimeline = async () => {
+      if (existingRequest && empNo) {
+        try {
+          const res = await apiClient.get(`/api/ehc/timeline/${empNo}/${existingRequest.ehc_year}`);
+          if (res.data && res.data.success) {
+            setTimeline(res.data.timeline || []);
           }
+        } catch (err) {
+          console.error('Error fetching EHC timeline:', err);
         }
-      } catch (err) {
-        console.error('Error fetching data for EHC Form:', err);
       }
     };
-    fetchData();
-  }, []);
+    fetchTimeline();
+  }, [existingRequest, empNo]);
 
   const [toastOpen, setToastOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [toastSeverity, setToastSeverity] = useState('success');
-
   const handleCheckboxChange = (idx) => {
-    setDependants(dependants.map((dep, i) => i === idx ? { ...dep, selected: !dep.selected } : dep));
+    if (isFormLocked) return; // Disable if request already exists
+    const dep = dependants[idx];
+    if (dep.relation.toLowerCase() !== 'spouse') return;
+    setDependants(dependants.map((d, i) => i === idx ? { ...d, selected: !d.selected } : d));
   };
 
   const handleHospitalChange = (e) => {
@@ -203,18 +244,28 @@ export const CheckupRequestPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!disclaimer) return;
+    if (!disclaimer || isFormLocked) return;
     try {
-      const selectedDependants = dependants.filter(d => d.selected).map(d => d.name);
-      const res = await apiClient.post('/api/files/ehc-request', {
-        hospital: hospitalName,
-        hospitalId: selectedHospitalId,
-        dependants: selectedDependants
+      const selectedDeps = dependants.filter(d => d.selected);
+      let requestScope = 'SELF';
+      if (selectedDeps.length > 0) {
+        const hasSpouse = selectedDeps.some(d => d.relation.toLowerCase() === 'spouse');
+        if (hasSpouse) {
+          requestScope = 'SELF_AND_SPOUSE';
+        }
+      }
+
+      const res = await apiClient.post('/api/ehc/request', {
+        request_scope: requestScope,
+        hospital_id: selectedHospitalId
       });
+
       setToastSeverity('success');
-      setToastMsg(res.data.message || 'Executive Health Checkup request successfully registered and routed to HR division!');
+      setToastMsg(res.data.message || 'Executive Health Checkup request successfully registered!');
       setToastOpen(true);
-      handleReset();
+      
+      // Reload request details immediately
+      await fetchCurrentRequestAndDetails();
     } catch (err) {
       console.error(err);
       setToastSeverity('error');
@@ -222,7 +273,6 @@ export const CheckupRequestPage = () => {
       setToastOpen(true);
     }
   };
-
 
   return (
     <DashboardLayout title="Executive Health Checkup Request Form">
@@ -234,6 +284,40 @@ export const CheckupRequestPage = () => {
         </Box>
         <CardContent sx={{ p: 3 }}>
           <form onSubmit={handleSubmit}>
+            {existingRequest && (
+              <Alert severity="info" sx={{ mb: 3 }}>
+                Executive Health Checkup request already exists for this year ({existingRequest.ehc_year}).
+                <br />
+                <strong>Status:</strong> {existingRequest.request_status} | <strong>Scope:</strong> {existingRequest.request_scope}
+                {existingRequest.hospital_id && hospitalName && (
+                  <>
+                    <br />
+                    <strong>Assigned Hospital:</strong> {hospitalName}
+                  </>
+                )}
+              </Alert>
+            )}
+
+            {existingRequest && timeline.length > 0 && (
+              <Box sx={{ mb: 3, p: 2, border: '1px solid #AED6F1', borderRadius: 1, bgcolor: '#EBF5FB' }}>
+                <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 1, fontWeight: 700 }}>
+                  Application Status History Timeline:
+                </Typography>
+                <Stack spacing={1}>
+                  {timeline.map((item, idx) => (
+                    <Box key={idx} sx={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        • {item.status} ({item.action_role})
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {item.remarks ? `"${item.remarks}" — ` : ''}{new Date(item.created_at).toLocaleString()}
+                      </Typography>
+                    </Box>
+                  ))}
+                </Stack>
+              </Box>
+            )}
+
             <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 1.5, fontWeight: 700, borderBottom: '1px solid #BDC3C7', pb: 0.5 }}>
               Employee Details (EmpData Master)
             </Typography>
@@ -252,7 +336,7 @@ export const CheckupRequestPage = () => {
                 <TextField label="Current Division" value={sbu} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
               </Grid>
               <Grid item xs={12} sm={6}>
-                <TextField label="Contact Mobile Number" value={mobile} onChange={(e) => setMobile(e.target.value)} fullWidth size="small" required />
+                <TextField label="Contact Mobile Number" value={mobile} onChange={(e) => setMobile(e.target.value)} fullWidth size="small" required disabled={isFormLocked} />
               </Grid>
             </Grid>
 
@@ -262,7 +346,7 @@ export const CheckupRequestPage = () => {
 
             <Grid container spacing={2} sx={{ mb: 3 }}>
               <Grid item xs={12} sm={4}>
-                <FormControl fullWidth size="small" required>
+                <FormControl fullWidth size="small" required disabled={isFormLocked}>
                   <InputLabel>Empanelled Hospital Selector</InputLabel>
                   <Select 
                     value={selectedHospitalId} 
@@ -278,10 +362,10 @@ export const CheckupRequestPage = () => {
                 </FormControl>
               </Grid>
               <Grid item xs={12} sm={4}>
-                <TextField label="State" value={state} onChange={(e) => setState(e.target.value)} fullWidth size="small" required />
+                <TextField label="State" value={state} onChange={(e) => setState(e.target.value)} fullWidth size="small" required disabled={isFormLocked} />
               </Grid>
               <Grid item xs={12} sm={4}>
-                <TextField label="City" value={city} onChange={(e) => setCity(e.target.value)} fullWidth size="small" required />
+                <TextField label="City" value={city} onChange={(e) => setCity(e.target.value)} fullWidth size="small" required disabled={isFormLocked} />
               </Grid>
             </Grid>
 
@@ -304,7 +388,7 @@ export const CheckupRequestPage = () => {
                   {dependants.map((dep, idx) => (
                     <TableRow key={idx} hover>
                       <TableCell sx={{ py: 0.5 }}>
-                        <Checkbox checked={dep.selected} onChange={() => handleCheckboxChange(idx)} size="small" />
+                        <Checkbox checked={dep.selected} onChange={() => handleCheckboxChange(idx)} size="small" disabled={isFormLocked || dep.relation.toLowerCase() !== 'spouse'} />
                       </TableCell>
                       <TableCell sx={{ py: 0.5, fontWeight: 600 }}>{dep.name}</TableCell>
                       <TableCell sx={{ py: 0.5 }}>{dep.relation}</TableCell>
@@ -317,7 +401,7 @@ export const CheckupRequestPage = () => {
             </TableContainer>
 
             <FormControlLabel
-              control={<Checkbox checked={disclaimer} onChange={(e) => setDisclaimer(e.target.checked)} required size="small" />}
+              control={<Checkbox checked={disclaimer} onChange={(e) => setDisclaimer(e.target.checked)} required={!isFormLocked} size="small" disabled={isFormLocked} />}
               label={
                 <Typography variant="caption" color="text.secondary">
                   I hereby declare that all particulars filled in this medical checkup request form are correct, and matching our master registers. False logs are subject to disciplinary action.
@@ -329,10 +413,10 @@ export const CheckupRequestPage = () => {
             <Divider sx={{ mb: 2 }} />
 
             <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
-              <Button type="button" variant="outlined" color="primary" startIcon={<Clear />} onClick={handleReset} size="small" sx={{ borderRadius: 1 }}>
+              <Button type="button" variant="outlined" color="primary" startIcon={<Clear />} onClick={handleReset} size="small" sx={{ borderRadius: 1 }} disabled={isFormLocked}>
                 Reset Form
               </Button>
-              <Button type="submit" variant="contained" color="secondary" startIcon={<AssignmentTurnedIn />} disabled={!disclaimer} size="small" sx={{ borderRadius: 1, px: 3 }}>
+              <Button type="submit" variant="contained" color="secondary" startIcon={<AssignmentTurnedIn />} disabled={!disclaimer || isFormLocked} size="small" sx={{ borderRadius: 1, px: 3 }}>
                 Submit Request
               </Button>
             </Box>

@@ -140,12 +140,12 @@ Finance Approval
 Example:
 
 ```text
-VHC-2026-200
+VCH-2026-200
 ```
 
 Where:
 
-* VHC = Voucher Prefix
+* VCH = Voucher Prefix
 * 2026 = Financial Year
 * 200 = Employee ID
 

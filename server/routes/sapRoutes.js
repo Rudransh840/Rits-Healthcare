@@ -39,7 +39,7 @@ router.post('/payment-update', async (req, res) => {
 
     // 4. Retrieve claim and employee details for email notification
     const [claimDetails] = await db.promise().query(
-      `SELECT c.id AS claim_id, e.email, e.name AS employee_name
+      `SELECT c.id AS claim_id, c.claim_type, c.employee_id, e.email, e.name AS employee_name
        FROM claims c
        JOIN employees e ON c.employee_id = e.employee_id
        WHERE c.id = ?`,
@@ -106,6 +106,20 @@ router.post('/payment-update', async (req, res) => {
         `Payment confirmed by SAP for Voucher: ${voucher_number}. Ref: ${sap_reference}`
       ]
     );
+
+    if (claimDetails && claimDetails.length > 0 && claimDetails[0].claim_type === 'Health Checkup') {
+      const claim = claimDetails[0];
+      const currentYear = new Date().getFullYear();
+      await db.promise().query(
+        `UPDATE ehc_master SET request_status = 'PAID' WHERE employee_id = ? AND (claim_id = ? OR ehc_year = ?)`,
+        [claim.employee_id, claimId, currentYear]
+      );
+      await db.promise().query(
+        `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
+         VALUES (?, ?, 'PAID', ?, 'SYSTEM', 'SYSTEM')`,
+        [claim.employee_id, currentYear, `Payment confirmed by SAP. Ref: ${sap_reference}`]
+      );
+    }
 
     // 9. Send email notification to employee
     if (claimDetails && claimDetails.length > 0) {

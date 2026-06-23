@@ -585,6 +585,19 @@ console.log("REQ USER:", req.user);
       );
     }
 
+    if (claim.claim_type === 'Health Checkup' || claim.claimType === 'Health Checkup') {
+      const currentYear = new Date().getFullYear();
+      await db.promise().query(
+        `UPDATE ehc_master SET request_status = ? WHERE employee_id = ? AND (claim_id = ? OR ehc_year = ?)`,
+        [targetStatus, claim.employee_id, id, currentYear]
+      );
+      await db.promise().query(
+        `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [claim.employee_id, currentYear, targetStatus, `Documents uploaded. Status: ${targetStatus}`, req.user.employee_id || req.user.username || 'Employee', 'EMPLOYEE']
+      );
+    }
+
     res.json({ message: 'Documents successfully uploaded and submitted for HR verification!' });
   } catch (error) {
     console.error('Checkup Docs Upload Error:', error);
@@ -660,6 +673,19 @@ router.post('/forward-to-finance/:id', verifyToken, authorizeRoles('HR', 'ADMIN'
         'FINANCE_REVIEW_PENDING'
       ]
     );
+
+    if (claim.claim_type === 'Health Checkup' || claim.claimType === 'Health Checkup') {
+      const currentYear = new Date().getFullYear();
+      await db.promise().query(
+        `UPDATE ehc_master SET request_status = 'FINANCE_REVIEW_PENDING' WHERE employee_id = ? AND (claim_id = ? OR ehc_year = ?)`,
+        [claim.employee_id, id, currentYear]
+      );
+      await db.promise().query(
+        `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
+         VALUES (?, ?, 'FINANCE_REVIEW_PENDING', ?, ?, ?)`,
+        [claim.employee_id, currentYear, remarks || 'Forwarded to Finance with recommendation letter.', req.user.username || 'HR', req.user.role]
+      );
+    }
 
     res.json({ message: 'Claim successfully verified and forwarded to Finance!' });
   } catch (error) {
@@ -1010,12 +1036,12 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         voucherNumber = existingVouchers[0].voucher_number;
         voucherId = existingVouchers[0].id;
       } else {
-        // Generate voucher number dynamically using new format VHC-YYYY-EMPLOYEE_ID
+        // Generate voucher number dynamically using new format VCH-YYYY-EMPLOYEE_ID
         const year = new Date().getFullYear();
         if (!claim.employee_id) {
           return res.status(400).json({ message: 'Employee ID missing while generating voucher' });
         }
-        const voucherNumberProposed = `VHC-${year}-${claim.employee_id}`;
+        const voucherNumberProposed = `VCH-${year}-${claim.employee_id}`;
 
         // Ensure employee does not already have a voucher for this year
         const [existingYearVoucher] = await db.promise().query(
@@ -1341,6 +1367,29 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
             paymentDest,
             paidToName
           ]
+        );
+      }
+    }
+
+    if (claim.claim_type === 'Health Checkup' || claim.claimType === 'Health Checkup') {
+      const validEhcStatuses = [
+        'PENDING',
+        'WAITING_DOCUMENT_UPLOAD',
+        'HR_REJECTED',
+        'EMPLOYEE_CLARIFICATION_REQUIRED',
+        'VOUCHER_GENERATED',
+        'PAID'
+      ];
+      if (validEhcStatuses.includes(newDbStatus)) {
+        const currentYear = new Date().getFullYear();
+        await db.promise().query(
+          `UPDATE ehc_master SET request_status = ? WHERE employee_id = ? AND (claim_id = ? OR ehc_year = ?)`,
+          [newDbStatus, claim.employee_id, id, currentYear]
+        );
+        await db.promise().query(
+          `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [claim.employee_id, currentYear, newDbStatus, approvalRemarks || `Status updated to ${newDbStatus}`, req.user.username || 'HR', req.user.role]
         );
       }
     }

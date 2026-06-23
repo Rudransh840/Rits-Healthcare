@@ -4,7 +4,7 @@ const db = mysql.createPool({
     host: 'localhost',
     user: 'root',
     password: '#Neeru@#2000',
-    database: 'rites_healthcare'
+    database: process.env.DB_NAME || 'rites_healthcare'
 });
 
 module.exports = db;

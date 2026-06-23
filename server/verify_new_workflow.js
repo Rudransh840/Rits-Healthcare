@@ -23,7 +23,7 @@ async function runTests() {
     const [insertResult] = await db.promise().query(
       `INSERT INTO claims (employee_id, claim_type, amount, status, created_by) 
        VALUES (?, ?, ?, ?, ?)`,
-      ['EMP001', 'Health Checkup', 8000.00, 'FINANCE_REVIEW_PENDING', 5]
+      ['EMP001', 'MEDICAL_BILL', 8000.00, 'FINANCE_REVIEW_PENDING', 5]
     );
     testClaimId = insertResult.insertId;
     console.log(`[SETUP] Created test claim with ID: ${testClaimId}`);
@@ -72,7 +72,7 @@ async function runTests() {
     assert.strictEqual(voucher.voucher_number, claimAfterApprove.voucher_number, 'Voucher number in vouchers table and claims table must match');
     
     const currentYear = new Date().getFullYear();
-    const expectedVoucherNumber = `VHC-${currentYear}-EMP001`;
+    const expectedVoucherNumber = `VCH-${currentYear}-EMP001`;
     assert.strictEqual(voucher.voucher_number, expectedVoucherNumber, `Voucher number should match format: ${expectedVoucherNumber}`);
     assert.strictEqual(parseFloat(voucher.voucher_amount), 8000.00, 'Voucher amount should be 8000.00');
 
