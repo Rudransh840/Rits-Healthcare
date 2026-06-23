@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Grid,
   Card,
@@ -80,6 +80,8 @@ const getFriendlyStatus = (rawStatus) => {
     'FINANCE_CHECKER_PENDING': 'Finance Verification',
     'FINANCE_APPROVED': 'Approved for Payment',
     'APPROVED': 'Approved for Payment',
+    'VOUCHER_GENERATED': 'Voucher Generated',
+    'SENT_TO_SAP': 'Sent to SAP',
     'PAID': 'Payment Released',
     'COMPLETED': 'Payment Released',
     'REIMBURSED': 'Payment Released',
@@ -1053,7 +1055,6 @@ export const AdminDashboard = () => {
               <MenuItem value="EMPLOYEE">EMPLOYEE</MenuItem>
               <MenuItem value="HR">HR MANAGER</MenuItem>
               <MenuItem value="FINANCE_PREPARER">FINANCE PREPARER</MenuItem>
-              <MenuItem value="FINANCE_CHECKER">FINANCE CHECKER</MenuItem>
               <MenuItem value="ADMIN">ADMINISTRATOR</MenuItem>
               <MenuItem value="HOSPITAL">HOSPITAL STAFF</MenuItem>
             </Select>

@@ -128,8 +128,10 @@ export const FinanceExtendedDashboard = () => {
       const mapped = res.data.map(claim => {
         const rawDbStatus = claim.claim_status || 'PENDING';
         let internalStatus = 'PENDING';
-        if (claim.payment_status === 'PAID') {
+        if (claim.payment_status === 'PAID' || rawDbStatus === 'PAID') {
           internalStatus = 'COMPLETED';
+        } else if (['REJECTED', 'FINANCE_REJECTED', 'HR_REJECTED'].includes(rawDbStatus)) {
+          internalStatus = 'REJECTED';
         } else {
           internalStatus = 'APPROVED';
         }
@@ -191,16 +193,21 @@ export const FinanceExtendedDashboard = () => {
 
       const allClaimsCombined = Array.from(claimMap.values());
 
-      const pending = allClaimsCombined.filter(claim => claim.status === 'FINANCE_REVIEW_PENDING').length;
-      const approved = allClaimsCombined.filter(claim => claim.status === 'FINANCE_APPROVED').length;
-      const rejected = allClaimsCombined.filter(claim => ['REJECTED', 'FINANCE_REJECTED', 'HR_REJECTED'].includes(claim.status)).length;
-      
+      const pendingReview = allClaimsCombined.filter(claim => 
+        ['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(claim.status)
+      ).length;
+      const voucherGenerated = allClaimsCombined.filter(claim => 
+        ['VOUCHER_GENERATED', 'SENT_TO_SAP'].includes(claim.status)
+      ).length;
+      const paymentReleased = allClaimsCombined.filter(claim => 
+        ['PAID', 'COMPLETED'].includes(claim.status)
+      ).length;
 
       const processedAmount = claimsFromFinance
         .filter(c => c.status === 'COMPLETED' || c.rawStatus === 'PAID')
         .reduce((sum, c) => sum + Number(c.paid_amount || c.amount || 0), 0);
 
-      setEhcStats({ pending, approved, rejected, processedAmount });
+      setEhcStats({ pendingReview, voucherGenerated, paymentReleased, processedAmount });
 
 
     } catch (err) {
@@ -228,9 +235,22 @@ export const FinanceExtendedDashboard = () => {
 ) => {
     if (!selectedClaim) return;
     try {
+      const role = authService.getRole() || '';
+      let apiStatus = 'APPROVED';
+      if (status === 'REJECTED') {
+        apiStatus = 'REJECTED';
+      } else if (status === 'COMPLETED') {
+        if (role === 'FINANCE_PREPARER') {
+          apiStatus = 'APPROVED';
+        } else {
+          apiStatus = 'PAID';
+        }
+      }
+
       await apiClient.put(`/api/files/approve/${selectedClaim.id}`, {
-        status: status === 'COMPLETED' ? 'APPROVED' : 'REJECTED',
-        remarks: actionRemarks
+        status: apiStatus,
+        remarks: actionRemarks,
+        payment_destination: paymentDestination
       });
 
       // Audit Logging as requested by Task 10
@@ -285,10 +305,10 @@ export const FinanceExtendedDashboard = () => {
         {/* Statistics Cards */}
         <Grid container spacing={3}>
           {[
-            { title: 'Total Processed Amount', value: formatCurrency(approvedSum), icon: <AccountBalanceWallet sx={{ fontSize: 24, color: '#008080' }} />, color: '#E0F2F1', border: 'rgba(0,128,128,0.15)' },
-            { title: 'Pending Reimbursements', value: ehcStats.pending, icon: <HourglassEmpty sx={{ fontSize: 24, color: '#D35400' }} />, color: '#FEF9E7', border: 'rgba(211,84,0,0.15)' },
-            { title: 'Approved Reimbursements', value: ehcStats.approved, icon: <CheckCircle sx={{ fontSize: 24, color: '#27AE60' }} />, color: '#E8F8F5', border: 'rgba(39,174,96,0.15)' },
-            { title: 'Rejected Reimbursements', value: ehcStats.rejected, icon: <Cancel sx={{ fontSize: 24, color: '#C0392B' }} />, color: '#FDEDEC', border: 'rgba(192,57,43,0.15)' }
+            { title: 'Total Processed Amount', value: formatCurrency(ehcStats.processedAmount || 0), icon: <AccountBalanceWallet sx={{ fontSize: 24, color: '#008080' }} />, color: '#E0F2F1', border: 'rgba(0,128,128,0.15)' },
+            { title: 'Pending Review', value: ehcStats.pendingReview || 0, icon: <HourglassEmpty sx={{ fontSize: 24, color: '#D35400' }} />, color: '#FEF9E7', border: 'rgba(211,84,0,0.15)' },
+            { title: 'Voucher Generated', value: ehcStats.voucherGenerated || 0, icon: <CheckCircle sx={{ fontSize: 24, color: '#27AE60' }} />, color: '#E8F8F5', border: 'rgba(39,174,96,0.15)' },
+            { title: 'Payment Released', value: ehcStats.paymentReleased || 0, icon: <CheckCircle sx={{ fontSize: 24, color: '#2980B9' }} />, color: '#EAF2F8', border: 'rgba(41,128,185,0.15)' }
           ].map((item, idx) => (
             <Grid item xs={12} sm={6} md={3} key={idx}>
               <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', boxShadow: '0 2px 10px rgba(0,0,0,0.01)' }}>
@@ -640,7 +660,7 @@ export const FinanceProcessPage = () => {
           remarks: claim.remarks || ''
         };
       });
-      setClaims(mapped.filter(c => c.rawStatus === 'FINANCE_APPROVED'));
+      setClaims(mapped.filter(c => c.rawStatus === 'VOUCHER_GENERATED' || c.rawStatus === 'FINANCE_APPROVED'));
     } catch (err) {
       console.error('Error fetching process claims:', err);
       setClaims([]);
@@ -1191,19 +1211,16 @@ export const FinanceReimbursementReviewPage = () => {
       
       const filtered = (res.data || [])
         .filter(claim => {
-          const typeMatch = (claim.claimType === 'Health Checkup' || claim.claim_type === 'Health Checkup');
           const s = String(claim.rawStatus || claim.status || '').toUpperCase();
           
           let statusMatch = false;
           if (role === 'FINANCE_PREPARER') {
-            statusMatch = ['FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(s);
-          } else if (role === 'FINANCE_CHECKER') {
-            statusMatch = s === 'FINANCE_CHECKER_PENDING';
+            statusMatch = ['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'VOUCHER_GENERATED', 'FINANCE_APPROVED'].includes(s);
           } else {
-            statusMatch = ['FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(s);
+            statusMatch = ['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'VOUCHER_GENERATED', 'FINANCE_APPROVED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(s);
           }
           
-          return typeMatch && statusMatch;
+          return statusMatch;
         })
         .map(claim => ({
           id: String(claim.id),
@@ -1228,7 +1245,8 @@ export const FinanceReimbursementReviewPage = () => {
           clarificationRemarks: claim.clarificationRemarks || '',
           rejectedBy: claim.rejectedBy || '',
           rejectionReason: claim.rejectionReason || '',
-          rejectionDate: claim.rejectionDate || null
+          rejectionDate: claim.rejectionDate || null,
+          voucherNumber: claim.voucherNumber || claim.voucher_number || null
         }));
       
       setClaims(filtered);
@@ -1292,6 +1310,29 @@ export const FinanceReimbursementReviewPage = () => {
     } catch (err) {
       console.error('Error processing finance action:', err);
       const errMsg = err.response?.data?.message || 'Server error processing action';
+      setToastMsg(errMsg);
+      setToastSeverity('error');
+      setToastOpen(true);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGenerateVoucher = async () => {
+    if (!selectedClaim) return;
+    try {
+      setSubmitting(true);
+      const res = await apiClient.post(`/api/vouchers/generate/${selectedClaim.id}`, {
+        remarks: financeRemarks
+      });
+      setToastMsg(`Voucher ${res.data.voucher_number} generated successfully!`);
+      setToastSeverity('success');
+      setToastOpen(true);
+      setSelectedClaim(null);
+      fetchClaims(userRole);
+    } catch (err) {
+      console.error('Error generating voucher:', err);
+      const errMsg = err.response?.data?.message || 'Server error generating voucher';
       setToastMsg(errMsg);
       setToastSeverity('error');
       setToastOpen(true);
@@ -1542,6 +1583,12 @@ export const FinanceReimbursementReviewPage = () => {
                       {selectedClaim.checkupDate ? new Date(selectedClaim.checkupDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A'}
                     </Typography>
                   </Grid>
+                  {selectedClaim.voucherNumber && (
+                    <Grid item xs={6}>
+                      <Typography variant="caption" color="text.secondary" display="block">VOUCHER NUMBER</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 800, color: '#0A3D62' }}>{selectedClaim.voucherNumber}</Typography>
+                    </Grid>
+                  )}
                 </Grid>
               </Box>
 
@@ -1751,150 +1798,168 @@ export const FinanceReimbursementReviewPage = () => {
             </Box>
 
             {/* Footer Actions */}
+            {/* Footer Actions */}
             <Box sx={{ px: 3, py: 2.5, borderTop: '1px solid rgba(0,0,0,0.06)', bgcolor: '#F9FAFB' }}>
-              {['FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(selectedClaim.rawStatus) ? (
-                <Grid container spacing={2}>
-                  <Grid item xs={4}>
-                    <Button
-                      fullWidth
-                      variant="outlined"
-                      color="warning"
-                      disabled={submitting}
-                      onClick={() => {
-                        setClarificationTarget('HR');
-                        setClarificationStatus('HR_CLARIFICATION_REQUIRED');
-                        setClarificationDialogOpen(true);
-                      }}
-                      sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
-                    >
-                      Clarify (HR)
-                    </Button>
+              {(() => {
+                console.log("[DEBUG DRAW]", {
+                  claimId: selectedClaim?.id,
+                  status: selectedClaim?.status,
+                  rawStatus: selectedClaim?.rawStatus,
+                  role: userRole
+                });
+                return null;
+              })()}
+              {['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(selectedClaim.rawStatus) ? (
+                (userRole === 'FINANCE_PREPARER' || userRole === 'ADMIN') ? (
+                  <Grid container spacing={2}>
+                    <Grid item xs={4}>
+                      <Button
+                        fullWidth
+                        variant="outlined"
+                        color="warning"
+                        disabled={submitting}
+                        onClick={() => {
+                          setClarificationTarget('HR');
+                          setClarificationStatus('HR_CLARIFICATION_REQUIRED');
+                          setClarificationDialogOpen(true);
+                        }}
+                        sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+                      >
+                        Clarify (HR)
+                      </Button>
+                    </Grid>
+                    <Grid item xs={4}>
+                      <Button
+                        fullWidth
+                        variant="outlined"
+                        color="error"
+                        disabled={submitting}
+                        onClick={() => setRejectionDialogOpen(true)}
+                        sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+                      >
+                        Reject
+                      </Button>
+                    </Grid>
+                    <Grid item xs={4}>
+                      <Button
+                        fullWidth
+                        variant="contained"
+                        color="success"
+                        disabled={submitting}
+                        onClick={() => handleAction('APPROVED')}
+                        sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none', bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
+                      >
+                        Approve
+                      </Button>
+                    </Grid>
                   </Grid>
-                  <Grid item xs={4}>
-                    <Button
-                      fullWidth
-                      variant="outlined"
-                      color="error"
-                      disabled={submitting}
-                      onClick={() => setRejectionDialogOpen(true)}
-                      sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
-                    >
-                      Reject
-                    </Button>
-                  </Grid>
-                  <Grid item xs={4}>
-                    <Button
-                      fullWidth
-                      variant="contained"
-                      color="success"
-                      disabled={submitting}
-                      onClick={() => handleAction('APPROVED')}
-                      sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none', bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
-                    >
-                      Approve
-                    </Button>
-                  </Grid>
-                </Grid>
+                ) : null
               ) : selectedClaim.rawStatus === 'FINANCE_CHECKER_PENDING' ? (
+                (userRole === 'FINANCE_CHECKER' || userRole === 'ADMIN') ? (
+                  <Grid container spacing={2}>
+                    <Grid item xs={6}>
+                      <Button
+                        fullWidth
+                        variant="outlined"
+                        color="warning"
+                        disabled={submitting}
+                        onClick={() => {
+                          setClarificationTarget('Finance Preparer');
+                          setClarificationStatus('FINANCE_PREPARER_CLARIFICATION_REQUIRED');
+                          setClarificationDialogOpen(true);
+                        }}
+                        sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+                      >
+                        Clarify (Preparer)
+                      </Button>
+                    </Grid>
+                    <Grid item xs={6}>
+                      <Button
+                        fullWidth
+                        variant="outlined"
+                        color="error"
+                        disabled={submitting}
+                        onClick={() => setRejectionDialogOpen(true)}
+                        sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+                      >
+                        Reject
+                      </Button>
+                    </Grid>
+                    <Grid item xs={12}>
+                      <Button
+                        fullWidth
+                        variant="contained"
+                        color="success"
+                        disabled={submitting}
+                        onClick={() => handleAction('APPROVED')}
+                        sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none', bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
+                      >
+                        Approve
+                      </Button>
+                    </Grid>
+                  </Grid>
+                ) : null
+              ) : (selectedClaim.rawStatus === 'VOUCHER_GENERATED' || selectedClaim.rawStatus === 'FINANCE_APPROVED') ? (
                 <Grid container spacing={2}>
-                  <Grid item xs={6}>
-                    <Button
-                      fullWidth
-                      variant="outlined"
-                      color="warning"
-                      disabled={submitting}
-                      onClick={() => {
-                        setClarificationTarget('Finance Preparer');
-                        setClarificationStatus('FINANCE_PREPARER_CLARIFICATION_REQUIRED');
-                        setClarificationDialogOpen(true);
-                      }}
-                      sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
-                    >
-                      Clarify (Preparer)
-                    </Button>
-                  </Grid>
-                  <Grid item xs={6}>
-                    <Button
-                      fullWidth
-                      variant="outlined"
-                      color="error"
-                      disabled={submitting}
-                      onClick={() => setRejectionDialogOpen(true)}
-                      sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
-                    >
-                      Reject
-                    </Button>
-                  </Grid>
-                  <Grid item xs={12}>
-                    <Button
-                      fullWidth
-                      variant="contained"
-                      color="success"
-                      disabled={submitting}
-                      onClick={() => handleAction('APPROVED')}
-                      sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none', bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
-                    >
-                      Approve
-                    </Button>
-                  </Grid>
-                </Grid>
-              ) : selectedClaim.rawStatus === 'FINANCE_APPROVED' ? (
-                <Grid container spacing={2}>
-                  <Grid item xs={12}>
-                    <Typography
-                      variant="subtitle2"
-                      sx={{ mb: 1, fontWeight: 600 }}
-                    >
-                      Payment Destination
-                    </Typography>
+                  {(userRole === 'FINANCE_PREPARER' || userRole === 'ADMIN') && (
+                    <>
+                      <Grid item xs={12}>
+                        <Typography
+                          variant="subtitle2"
+                          sx={{ mb: 1, fontWeight: 600 }}
+                        >
+                          Payment Destination
+                        </Typography>
 
-                    <RadioGroup
-                      value={paymentDestination}
-                      onChange={(e) =>
-                        setPaymentDestination(e.target.value)
-                      }
-                    >
-                      <FormControlLabel
-                        value="EMPLOYEE"
-                        control={<Radio />}
-                        label="Employee Reimbursement"
-                      />
+                        <RadioGroup
+                          value={paymentDestination}
+                          onChange={(e) =>
+                            setPaymentDestination(e.target.value)
+                          }
+                        >
+                          <FormControlLabel
+                            value="EMPLOYEE"
+                            control={<Radio />}
+                            label="Employee Reimbursement"
+                          />
 
-                      <FormControlLabel
-                        value="HOSPITAL"
-                        control={<Radio />}
-                        label="Direct Hospital Payment"
-                      />
-                    </RadioGroup>
-                  </Grid>
+                          <FormControlLabel
+                            value="HOSPITAL"
+                            control={<Radio />}
+                            label="Direct Hospital Payment"
+                          />
+                        </RadioGroup>
+                      </Grid>
 
-                  <Grid item xs={12}>
-                    <Button
-                      fullWidth
-                      variant="contained"
-                      color="primary"
-                      disabled={submitting}
-                      onClick={() =>
-                        handleAction(
-                          'PAID',
-                          null,
-                          paymentDestination
-                        )
-                      }
-                      sx={{
-                        py: 1.25,
-                        fontWeight: 700,
-                        fontSize: '0.85rem',
-                        textTransform: 'none',
-                        bgcolor: '#0A3D62',
-                        '&:hover': {
-                          bgcolor: '#061E30'
-                        }
-                      }}
-                    >
-                      Release Payment
-                    </Button>
-                  </Grid>
+                      <Grid item xs={12}>
+                        <Button
+                          fullWidth
+                          variant="contained"
+                          color="primary"
+                          disabled={submitting}
+                          onClick={() =>
+                            handleAction(
+                              'PAID',
+                              null,
+                              paymentDestination
+                            )
+                          }
+                          sx={{
+                            py: 1.25,
+                            fontWeight: 700,
+                            fontSize: '0.85rem',
+                            textTransform: 'none',
+                            bgcolor: '#27AE60',
+                            '&:hover': {
+                              bgcolor: '#219653'
+                            }
+                          }}
+                        >
+                          Release Payment
+                        </Button>
+                      </Grid>
+                    </>
+                  )}
                 </Grid>
               ) : null}
             </Box>
@@ -1926,6 +1991,379 @@ export const FinanceReimbursementReviewPage = () => {
         <Alert severity={toastSeverity} onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>{toastMsg}</Alert>
       </Snackbar>
 
+    </DashboardLayout>
+  );
+};
+
+export const FinanceVouchersPage = () => {
+  const [vouchers, setVouchers] = useState([]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [selectedVoucher, setSelectedVoucher] = useState(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [toastOpen, setToastOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastSeverity, setToastSeverity] = useState('success');
+
+  const fetchVouchers = async () => {
+    try {
+      const res = await apiClient.get('/api/vouchers', {
+        params: {
+          status: statusFilter,
+          search: search
+        }
+      });
+      console.log('Voucher API Response', res.data);
+      setVouchers(res.data || []);
+    } catch (err) {
+      console.error('Error fetching vouchers:', err);
+      setVouchers([]);
+    }
+  };
+
+  useEffect(() => {
+    fetchVouchers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFilter, search]);
+
+  const handleSendToSap = async (voucherId) => {
+    try {
+      setSubmitting(true);
+      const res = await apiClient.post(`/api/vouchers/send-to-sap/${voucherId}`);
+      setToastMsg(res.data.message || 'Voucher sent to SAP successfully!');
+      setToastSeverity('success');
+      setToastOpen(true);
+      
+      // Update selected voucher if open
+      if (selectedVoucher && selectedVoucher.id === voucherId) {
+        setSelectedVoucher(prev => ({ ...prev, status: 'SENT_TO_SAP' }));
+      }
+      
+      fetchVouchers();
+    } catch (err) {
+      console.error('Error sending voucher to SAP:', err);
+      const errMsg = err.response?.data?.message || 'Server error transmitting voucher';
+      setToastMsg(errMsg);
+      setToastSeverity('error');
+      setToastOpen(true);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOpenDetails = (voucher) => {
+    setSelectedVoucher(voucher);
+    setDetailsOpen(true);
+  };
+
+  const handleCloseDetails = () => {
+    setSelectedVoucher(null);
+    setDetailsOpen(false);
+  };
+
+  const getStatusChipStyles = (status) => {
+    switch (status) {
+      case 'GENERATED':
+        return { bgcolor: '#FEF9E7', color: '#B7950B' };
+      case 'SENT_TO_SAP':
+        return { bgcolor: '#EAF2F8', color: '#2471A3' };
+      case 'PAID':
+        return { bgcolor: '#E8F8F5', color: '#1E8449' };
+      default:
+        return { bgcolor: '#F2F3F4', color: '#5D6D7E' };
+    }
+  };
+
+  return (
+    <DashboardLayout title="Voucher Management">
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
+        {/* Banner */}
+        <Box sx={{ background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', borderRadius: 3, p: 3, color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.08)' }}>
+          <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>Voucher Management</Typography>
+          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>
+            Monitor and transmit payment vouchers generated for checker-approved claims to SAP. Track external payment status.
+          </Typography>
+        </Box>
+
+        {/* Filters */}
+        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', p: 2.5, bgcolor: '#FFFFFF' }}>
+          <Grid container spacing={2} alignItems="center">
+            <Grid item xs={12} md={6}>
+              <TextField
+                fullWidth
+                placeholder="Search by Voucher Number, Claim ID, or Payee..."
+                size="small"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                InputProps={{
+                  startAdornment: <Search sx={{ color: 'text.secondary', mr: 1, fontSize: 20 }} />,
+                }}
+              />
+            </Grid>
+            <Grid item xs={12} md={6}>
+              <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}>
+                <FormControl size="small" sx={{ minWidth: 200 }}>
+                  <InputLabel>Status Filter</InputLabel>
+                  <Select
+                    value={statusFilter}
+                    label="Status Filter"
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                  >
+                    <MenuItem value="ALL">All Statuses</MenuItem>
+                    <MenuItem value="GENERATED">Generated</MenuItem>
+                    <MenuItem value="SENT_TO_SAP">Sent to SAP</MenuItem>
+                    <MenuItem value="PAID">Paid</MenuItem>
+                  </Select>
+                </FormControl>
+              </Box>
+            </Grid>
+          </Grid>
+        </Card>
+
+        {/* Vouchers Table */}
+        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', overflow: 'hidden' }}>
+          <TableContainer>
+            <Table size="medium">
+              <TableHead sx={{ bgcolor: '#0A1E36' }}>
+                <TableRow>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Voucher Number</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Claim ID</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Payee Name</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Destination</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Voucher Amount</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Status</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Generated Date</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Actions</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {vouchers.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8} align="center" sx={{ py: 6, color: 'text.secondary' }}>
+                      No vouchers found matching criteria.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  vouchers.map((row) => (
+                    <TableRow key={row.id} hover>
+                      <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.voucher_number}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>#{row.claim_id}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{row.payee_name}</TableCell>
+                      <TableCell sx={{ textTransform: 'capitalize' }}>
+                        {row.payment_destination === 'HOSPITAL' ? 'Hospital' : 'Employee'}
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: 700 }}>{formatCurrency(row.amount)}</TableCell>
+                      <TableCell>
+                        <Chip
+                          label={row.status}
+                          size="small"
+                          sx={{
+                            height: 20,
+                            fontSize: '0.64rem',
+                            fontWeight: 800,
+                            ...getStatusChipStyles(row.status)
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell sx={{ fontSize: '0.85rem' }}>
+                        {row.generated_date ? new Date(row.generated_date).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric'
+                        }) : '-'}
+                      </TableCell>
+                      <TableCell>
+                        <Stack direction="row" spacing={1}>
+                          <Tooltip title="View Details">
+                            <IconButton size="small" onClick={() => handleOpenDetails(row)} sx={{ color: '#0A3D62' }}>
+                              <Visibility fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          {row.status === 'GENERATED' && (
+                            <Button
+                              variant="contained"
+                              size="small"
+                              disabled={submitting}
+                              onClick={() => handleSendToSap(row.id)}
+                              sx={{
+                                fontSize: '0.7rem',
+                                py: 0.25,
+                                px: 1,
+                                fontWeight: 700,
+                                textTransform: 'none',
+                                bgcolor: '#0A3D62',
+                                '&:hover': { bgcolor: '#061E30' }
+                              }}
+                            >
+                              Send to SAP
+                            </Button>
+                          )}
+                          {row.status === 'SENT_TO_SAP' && (
+                            <Typography variant="caption" sx={{ fontStyle: 'italic', color: 'text.secondary', fontWeight: 600, alignSelf: 'center' }}>
+                              Waiting For SAP Response
+                            </Typography>
+                          )}
+                        </Stack>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Card>
+      </Box>
+
+      {/* Voucher Details Dialog */}
+      <Dialog open={detailsOpen} onClose={handleCloseDetails} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', bgcolor: '#0A1E36', color: '#fff', px: 3, py: 2 }}>
+          <Typography variant="h6" sx={{ fontWeight: 700 }}>Voucher Details</Typography>
+          <IconButton size="small" onClick={handleCloseDetails} sx={{ color: '#fff' }}>
+            <Close fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent sx={{ p: 3, mt: 1 }}>
+          {selectedVoucher && (
+            <Grid container spacing={2.5}>
+              <Grid item xs={6}>
+                <Typography variant="caption" color="text.secondary" display="block">VOUCHER NUMBER</Typography>
+                <Typography variant="body1" sx={{ fontWeight: 700, color: '#0A3D62' }}>{selectedVoucher.voucher_number}</Typography>
+              </Grid>
+              <Grid item xs={6}>
+                <Typography variant="caption" color="text.secondary" display="block">CLAIM ID</Typography>
+                <Typography variant="body1" sx={{ fontWeight: 700 }}>#{selectedVoucher.claim_id}</Typography>
+              </Grid>
+              {selectedVoucher.employee_id && (
+                <Grid item xs={6}>
+                  <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE ID</Typography>
+                  <Typography variant="body1" sx={{ fontWeight: 600 }}>{selectedVoucher.employee_id}</Typography>
+                </Grid>
+              )}
+              {selectedVoucher.employee_name && (
+                <Grid item xs={6}>
+                  <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE NAME</Typography>
+                  <Typography variant="body1" sx={{ fontWeight: 600 }}>{selectedVoucher.employee_name}</Typography>
+                </Grid>
+              )}
+              {selectedVoucher.sbu && (
+                <Grid item xs={6}>
+                  <Typography variant="caption" color="text.secondary" display="block">DEPARTMENT / SBU</Typography>
+                  <Typography variant="body1" sx={{ fontWeight: 600 }}>{selectedVoucher.sbu}</Typography>
+                </Grid>
+              )}
+              {selectedVoucher.claim_type && (
+                <Grid item xs={6}>
+                  <Typography variant="caption" color="text.secondary" display="block">CLAIM TYPE</Typography>
+                  <Typography variant="body1" sx={{ fontWeight: 600 }}>{selectedVoucher.claim_type}</Typography>
+                </Grid>
+              )}
+              {selectedVoucher.claim_amount !== undefined && selectedVoucher.claim_amount !== null && (
+                <Grid item xs={6}>
+                  <Typography variant="caption" color="text.secondary" display="block">CLAIM AMOUNT</Typography>
+                  <Typography variant="body1" sx={{ fontWeight: 600 }}>{formatCurrency(selectedVoucher.claim_amount)}</Typography>
+                </Grid>
+              )}
+              <Grid item xs={6}>
+                <Typography variant="caption" color="text.secondary" display="block">PAYEE NAME</Typography>
+                <Typography variant="body1" sx={{ fontWeight: 600 }}>{selectedVoucher.payee_name}</Typography>
+              </Grid>
+              <Grid item xs={6}>
+                <Typography variant="caption" color="text.secondary" display="block">PAYMENT DESTINATION</Typography>
+                <Typography variant="body1" sx={{ textTransform: 'capitalize' }}>
+                  {selectedVoucher.payment_destination === 'HOSPITAL' ? 'Hospital' : 'Employee'}
+                </Typography>
+              </Grid>
+              <Grid item xs={6}>
+                <Typography variant="caption" color="text.secondary" display="block">VOUCHER AMOUNT</Typography>
+                <Typography variant="body1" sx={{ fontWeight: 700, color: '#27AE60' }}>{formatCurrency(selectedVoucher.amount)}</Typography>
+              </Grid>
+              <Grid item xs={6}>
+                <Typography variant="caption" color="text.secondary" display="block">STATUS</Typography>
+                <Box>
+                  <Chip
+                    label={selectedVoucher.status}
+                    size="small"
+                    sx={{
+                      height: 20,
+                      fontSize: '0.64rem',
+                      fontWeight: 800,
+                      mt: 0.5,
+                      ...getStatusChipStyles(selectedVoucher.status)
+                    }}
+                  />
+                </Box>
+              </Grid>
+              <Grid item xs={6}>
+                <Typography variant="caption" color="text.secondary" display="block">GENERATED DATE</Typography>
+                <Typography variant="body2">
+                  {selectedVoucher.generated_date ? new Date(selectedVoucher.generated_date).toLocaleString('en-IN') : '-'}
+                </Typography>
+              </Grid>
+              <Grid item xs={6}>
+                <Typography variant="caption" color="text.secondary" display="block">REMARKS</Typography>
+                <Typography variant="body2" sx={{ fontStyle: selectedVoucher.remarks ? 'normal' : 'italic' }}>
+                  {selectedVoucher.remarks || 'No remarks provided.'}
+                </Typography>
+              </Grid>
+              {selectedVoucher.sap_reference && (
+                <Grid item xs={6}>
+                  <Typography variant="caption" color="text.secondary" display="block">SAP REFERENCE</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, color: '#2980B9' }}>{selectedVoucher.sap_reference}</Typography>
+                </Grid>
+              )}
+              {selectedVoucher.payment_date && (
+                <Grid item xs={6}>
+                  <Typography variant="caption" color="text.secondary" display="block">PAYMENT CONFIRMATION DATE</Typography>
+                  <Typography variant="body2">
+                    {new Date(selectedVoucher.payment_date).toLocaleDateString('en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric'
+                    })}
+                  </Typography>
+                </Grid>
+              )}
+            </Grid>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid rgba(0,0,0,0.06)' }}>
+          <Button variant="outlined" onClick={handleCloseDetails} sx={{ textTransform: 'none', fontWeight: 600 }}>
+            Close
+          </Button>
+          {selectedVoucher && selectedVoucher.status === 'GENERATED' && (
+            <Button
+              variant="contained"
+              disabled={submitting}
+              onClick={() => handleSendToSap(selectedVoucher.id)}
+              sx={{
+                textTransform: 'none',
+                fontWeight: 600,
+                bgcolor: '#0A3D62',
+                '&:hover': { bgcolor: '#061E30' }
+              }}
+            >
+              Send to SAP
+            </Button>
+          )}
+          {selectedVoucher && selectedVoucher.status === 'SENT_TO_SAP' && (
+            <Button
+              variant="contained"
+              disabled
+              sx={{
+                textTransform: 'none',
+                fontWeight: 600,
+              }}
+            >
+              Waiting For SAP Response
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar open={toastOpen} autoHideDuration={5000} onClose={() => setToastOpen(false)}>
+        <Alert severity={toastSeverity} onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>{toastMsg}</Alert>
+      </Snackbar>
     </DashboardLayout>
   );
 };

@@ -262,12 +262,6 @@ export const CheckupRequestPage = () => {
 
             <Grid container spacing={2} sx={{ mb: 3 }}>
               <Grid item xs={12} sm={4}>
-                <TextField label="State" value={state} onChange={(e) => setState(e.target.value)} fullWidth size="small" required />
-              </Grid>
-              <Grid item xs={12} sm={4}>
-                <TextField label="City" value={city} onChange={(e) => setCity(e.target.value)} fullWidth size="small" required />
-              </Grid>
-              <Grid item xs={12} sm={4}>
                 <FormControl fullWidth size="small" required>
                   <InputLabel>Empanelled Hospital Selector</InputLabel>
                   <Select 
@@ -282,6 +276,12 @@ export const CheckupRequestPage = () => {
                     ))}
                   </Select>
                 </FormControl>
+              </Grid>
+              <Grid item xs={12} sm={4}>
+                <TextField label="State" value={state} onChange={(e) => setState(e.target.value)} fullWidth size="small" required />
+              </Grid>
+              <Grid item xs={12} sm={4}>
+                <TextField label="City" value={city} onChange={(e) => setCity(e.target.value)} fullWidth size="small" required />
               </Grid>
             </Grid>
 
@@ -3255,7 +3255,10 @@ const getFriendlyStatus = (rawStatus) => {
     'HR_CLARIFICATION_REQUIRED': 'Under Internal Review', 'FINANCE_REVIEW_PENDING': 'Finance Review',
     'FINANCE_PREPARER_CLARIFICATION_REQUIRED': 'Finance Clarification Pending',
     'FINANCE_CHECKER_PENDING': 'Finance Verification', 'FINANCE_APPROVED': 'Approved for Payment',
-    'APPROVED': 'Approved for Payment', 'PAID': 'Payment Released', 'COMPLETED': 'Payment Released',
+    'APPROVED': 'Approved for Payment', 
+    'VOUCHER_GENERATED': 'Voucher Generated',
+    'SENT_TO_SAP': 'Sent to SAP',
+    'PAID': 'Payment Released', 'COMPLETED': 'Payment Released',
     'REIMBURSED': 'Payment Released', 'HR_REJECTED': 'Rejected', 'FINANCE_REJECTED': 'Rejected', 'REJECTED': 'Rejected',
   };
   return map[s] || rawStatus || 'Pending';

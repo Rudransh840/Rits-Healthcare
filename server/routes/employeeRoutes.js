@@ -10,7 +10,7 @@ const router = express.Router();
  * @desc    Get all employees with filtering & search
  * @access  Private (HR, FINANCE, ADMIN)
  */
-router.get('/', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'), async (req, res) => {
+router.get('/', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'), async (req, res) => {
   const { sbu, designation, search } = req.query;
   let sql = 'SELECT * FROM employees WHERE 1=1';
   let params = [];
@@ -58,7 +58,7 @@ router.get('/', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANCE_C
  * @desc    Get dashboard statistics for HR/Finance/Admin
  * @access  Private (HR, FINANCE, ADMIN)
  */
-router.get('/stats', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'), async (req, res) => {
+router.get('/stats', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'), async (req, res) => {
   try {
     const [totalRows] = await db.promise().query('SELECT COUNT(*) AS total FROM employees');
     const totalEmployees = totalRows[0].total;

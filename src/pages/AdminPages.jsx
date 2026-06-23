@@ -183,7 +183,6 @@ export const EmployeeDirectoryPage = () => {
               <MenuItem value="EMPLOYEE">Employees</MenuItem>
               <MenuItem value="HR">HR Admin</MenuItem>
               <MenuItem value="FINANCE_PREPARER">Finance Preparer</MenuItem>
-              <MenuItem value="FINANCE_CHECKER">Finance Checker</MenuItem>
               <MenuItem value="HOSPITAL">Hospitals Staff</MenuItem>
               <MenuItem value="ADMIN">System Admins</MenuItem>
             </Select>
@@ -374,7 +373,6 @@ export const EmployeeDirectoryPage = () => {
                   <MenuItem value="EMPLOYEE">Regular Employee</MenuItem>
                   <MenuItem value="HR">HR Coordinator</MenuItem>
                   <MenuItem value="FINANCE_PREPARER">Finance Preparer</MenuItem>
-                  <MenuItem value="FINANCE_CHECKER">Finance Checker</MenuItem>
                   <MenuItem value="HOSPITAL">Approved Hospital Staff</MenuItem>
                   <MenuItem value="ADMIN">System Administrator</MenuItem>
                 </Select>

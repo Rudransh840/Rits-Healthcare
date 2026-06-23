@@ -112,7 +112,11 @@ const mapClaim = (row, userRole, claimApprovals = [], claimDocs = []) => {
     paymentDestination: row.paymentDestination || 'EMPLOYEE',
     payment_destination: row.paymentDestination || 'EMPLOYEE',
     paidToName: row.paidToName || null,
-    paid_to_name: row.paidToName || null
+    paid_to_name: row.paidToName || null,
+    voucherNumber: row.voucherNumber || null,
+    voucherStatus: row.voucherStatus || null,
+    sapReference: row.sapReference || null,
+    paymentDate: row.paymentDate || null
   };
 };
 
@@ -293,6 +297,10 @@ router.get('/my-claims', verifyToken, async (req, res) => {
         c.payment_destination AS paymentDestination,
         c.paid_to_name AS paidToName,
         p.paid_amount AS paidAmount,
+        c.voucher_number AS voucherNumber,
+        v.status AS voucherStatus,
+        v.sap_reference AS sapReference,
+        v.payment_date AS paymentDate,
         SUBSTRING_INDEX(c.document_url, '/', -1) AS filename,
         CASE 
           WHEN c.document_url LIKE '%.pdf' THEN 'application/pdf'
@@ -304,6 +312,7 @@ router.get('/my-claims', verifyToken, async (req, res) => {
       JOIN employees e ON c.employee_id = e.employee_id
       LEFT JOIN hospitals h ON c.hospital_id = h.id
       LEFT JOIN payments p ON c.id = p.claim_id
+      LEFT JOIN vouchers v ON c.id = v.claim_id
       LEFT JOIN (
         SELECT claim_id, remarks, approved_at 
         FROM approvals 
@@ -336,9 +345,9 @@ router.get('/my-claims', verifyToken, async (req, res) => {
 /**
  * @route   GET /api/files/pending
  * @desc    Get all pending claims based on role (sequential pipeline visibility)
- * @access  Private (HR, FINANCE, ADMIN, SBU)
+ * @access  Private (HR, FINANCE, ADMIN)
  */
-router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'), async (req, res) => {
+router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'), async (req, res) => {
   try {
     let query = `
       SELECT 
@@ -362,6 +371,10 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FI
         c.payment_destination AS paymentDestination,
         c.paid_to_name AS paidToName,
         p.paid_amount AS paidAmount,
+        c.voucher_number AS voucherNumber,
+        v.status AS voucherStatus,
+        v.sap_reference AS sapReference,
+        v.payment_date AS paymentDate,
         SUBSTRING_INDEX(c.document_url, '/', -1) AS filename,
         CASE 
           WHEN c.document_url LIKE '%.pdf' THEN 'application/pdf'
@@ -372,6 +385,7 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FI
       FROM claims c
       JOIN employees e ON c.employee_id = e.employee_id
       LEFT JOIN payments p ON c.id = p.claim_id
+      LEFT JOIN vouchers v ON c.id = v.claim_id
       LEFT JOIN (
         SELECT claim_id, remarks 
         FROM approvals 
@@ -382,16 +396,15 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FI
     let params = [];
     if (req.user.role === 'ADMIN') {
       // Admins see all non-finalized, non-rejected claims
-      query += " WHERE c.status IN ('PENDING', 'HR_VERIFICATION_PENDING', 'HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'FINANCE_CHECKER_PENDING')";
+      query += " WHERE c.status IN ('PENDING', 'HR_VERIFICATION_PENDING', 'HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'VOUCHER_GENERATED')";
     } else if (req.user.role === 'HR') {
       // HR sees PENDING and HR_VERIFICATION_PENDING claims
-      query += " WHERE c.status IN ('PENDING', 'HR_VERIFICATION_PENDING')";
+      query += " WHERE c.status IN ('PENDING', 'HR_VERIFICATION_PENDING') AND c.created_by != ?";
+      params.push(req.user.id);
     } else if (req.user.role === 'FINANCE_PREPARER') {
-      // Finance Preparer sees claims waiting for preparer review
-      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED')";
-    } else if (req.user.role === 'FINANCE_CHECKER') {
-      // Finance Checker sees claims waiting for checker approval
-      query += " WHERE c.status = 'FINANCE_CHECKER_PENDING'";
+      // Finance Preparer sees claims waiting for preparer review, checker approved, and voucher generated/sent to SAP
+      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'VOUCHER_GENERATED', 'FINANCE_APPROVED') AND c.created_by != ?";
+      params.push(req.user.id);
     }
 
     query += ' ORDER BY c.created_at ASC';
@@ -660,7 +673,7 @@ router.post('/forward-to-finance/:id', verifyToken, authorizeRoles('HR', 'ADMIN'
  * @desc    Get all claims (approved, rejected, pending)
  * @access  Private (HR, FINANCE, ADMIN, SBU)
  */
-router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'), async (req, res) => {
+router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'), async (req, res) => {
   try {
     let query = `
       SELECT 
@@ -693,6 +706,10 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANC
         c.payment_destination AS paymentDestination,
         c.paid_to_name AS paidToName,
         p.paid_amount AS paidAmount,
+        c.voucher_number AS voucherNumber,
+        v.status AS voucherStatus,
+        v.sap_reference AS sapReference,
+        v.payment_date AS paymentDate,
         SUBSTRING_INDEX(c.document_url, '/', -1) AS filename,
         CASE 
           WHEN c.document_url LIKE '%.pdf' THEN 'application/pdf'
@@ -704,6 +721,7 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANC
       JOIN employees e ON c.employee_id = e.employee_id
       LEFT JOIN hospitals h ON c.hospital_id = h.id
       LEFT JOIN payments p ON c.id = p.claim_id
+      LEFT JOIN vouchers v ON c.id = v.claim_id
       LEFT JOIN (
         SELECT claim_id, remarks, approved_at 
         FROM approvals 
@@ -713,10 +731,10 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANC
 
     let params = [];
     if (req.user.role === 'HR') {
-      // HR sees PENDING, CLARIFICATION_REQUIRED, EMPLOYEE_CLARIFICATION_REQUIRED, HR_CLARIFICATION_REQUIRED, FINANCE_PREPARER_CLARIFICATION_REQUIRED, WAITING_DOCUMENT_UPLOAD, DOCUMENTS_SUBMITTED, HR_VERIFICATION_PENDING, FINANCE_REVIEW_PENDING, and approved/rejected statuses
-      query += " WHERE c.status IN ('PENDING', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'WAITING_DOCUMENT_UPLOAD', 'DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING', 'FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'HR_APPROVED', 'PAID', 'HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED')";
-    } else if (['FINANCE_PREPARER', 'FINANCE_CHECKER'].includes(req.user.role)) {
-      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'HR_VERIFICATION_PENDING', 'REJECTED')";
+      // HR sees PENDING, CLARIFICATION_REQUIRED, EMPLOYEE_CLARIFICATION_REQUIRED, HR_CLARIFICATION_REQUIRED, FINANCE_PREPARER_CLARIFICATION_REQUIRED, WAITING_DOCUMENT_UPLOAD, DOCUMENTS_SUBMITTED, HR_VERIFICATION_PENDING, FINANCE_REVIEW_PENDING, and approved/rejected/voucher statuses
+      query += " WHERE c.status IN ('PENDING', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'WAITING_DOCUMENT_UPLOAD', 'DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING', 'FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'HR_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID', 'HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED')";
+    } else if (req.user.role === 'FINANCE_PREPARER') {
+      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'HR_VERIFICATION_PENDING', 'REJECTED')";
     }
 
     console.log("SQL:", query);
@@ -794,7 +812,7 @@ router.get('/claims/:id/history', verifyToken, async (req, res) => {
  * @desc    Approve or Reject reimbursement claim / document (multi-stage pipeline)
  * @access  Private (HR, FINANCE, ADMIN, SBU)
  */
-router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'), async (req, res) => {
+router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'), async (req, res) => {
   const { id } = req.params;
   const { status, remarks } = req.body;
   const effectiveRole = (req.body.role === 'EMPLOYEE' && ['HR', 'ADMIN'].includes(req.user.role)) ? 'EMPLOYEE' : req.user.role;
@@ -805,13 +823,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     });
   }
 
-  if (effectiveRole === 'FINANCE_CHECKER' && ['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(status.toUpperCase())) {
-    return res.status(403).json({
-      message: 'Finance Checker must route clarification through Finance Preparer'
-    });
-  }
-
-  const allowedStatuses = ['APPROVED', 'REJECTED', 'CLARIFICATION_REQUIRED', 'FORWARD', 'RETURN_TO_PREPARER', 'PAID', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_CHECKER_PENDING', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'FINANCE_REVIEW_PENDING', 'HR_VERIFICATION_PENDING', 'HR_REJECTED', 'FINANCE_REJECTED'];
+  const allowedStatuses = ['APPROVED', 'REJECTED', 'CLARIFICATION_REQUIRED', 'FORWARD', 'RETURN_TO_PREPARER', 'PAID', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_CHECKER_PENDING', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'FINANCE_REVIEW_PENDING', 'HR_VERIFICATION_PENDING', 'HR_REJECTED', 'FINANCE_REJECTED', 'VOUCHER_GENERATED'];
   if (!allowedStatuses.includes(status.toUpperCase())) {
     return res.status(400).json({
       message: 'Invalid status update.'
@@ -848,7 +860,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     }
 
     const claim = claims[0];
-    const isCreator = claim.created_by ===req.user.employee_id || claim.employee_id === req.user.employee_id;
+    const isCreator =claim.created_by === req.user.id ||claim.employee_id === req.user.employee_id;
 
     if (isCreator) {
       if (effectiveRole === 'HR' || effectiveRole === 'ADMIN') {
@@ -896,7 +908,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     let auditAction = status.toUpperCase();
 
     if (effectiveRole === 'FINANCE_PREPARER') {
-      if (!['FORWARD', 'APPROVED', 'FINANCE_APPROVED', 'HR_CLARIFICATION_REQUIRED', 'REJECTED', 'FINANCE_REJECTED'].includes(status.toUpperCase())) {
+      if (!['FORWARD', 'APPROVED', 'FINANCE_APPROVED', 'HR_CLARIFICATION_REQUIRED', 'REJECTED', 'FINANCE_REJECTED', 'PAID'].includes(status.toUpperCase())) {
         return res.status(403).json({ message: 'Forbidden: Finance Preparer cannot perform this action.' });
       }
       if (status.toUpperCase() === 'HR_CLARIFICATION_REQUIRED') {
@@ -905,41 +917,15 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
       } else if (['REJECTED', 'FINANCE_REJECTED'].includes(status.toUpperCase())) {
         newDbStatus = 'FINANCE_REJECTED';
         auditAction = 'FINANCE_REJECTED';
-      } else if (status.toUpperCase() === 'FORWARD') {
-        newDbStatus = 'FINANCE_CHECKER_PENDING';
-        auditAction = 'FINANCE_PREPARER_APPROVED';
-      } else if (status.toUpperCase() === 'APPROVED') {
-        newDbStatus = 'FINANCE_CHECKER_PENDING';
-        auditAction = 'FINANCE_PREPARER_APPROVED';
-      } else if (status.toUpperCase() === 'FINANCE_APPROVED') {
-        newDbStatus = 'FINANCE_APPROVED';
-        auditAction = 'FINANCE_PREPARER_APPROVED';
-      } else {
-        newDbStatus = 'FINANCE_CHECKER_PENDING';
-        auditAction = 'FINANCE_PREPARER_RESOLVED';
-      }
-    }
-    else if (effectiveRole === 'FINANCE_CHECKER') {
-      if (status.toUpperCase() === 'APPROVED' || status.toUpperCase() === 'FINANCE_APPROVED') {
-        newDbStatus = 'FINANCE_APPROVED';
-        auditAction = 'FINANCE_CHECKER_APPROVED';
-      } else if (['REJECTED', 'FINANCE_REJECTED'].includes(status.toUpperCase())) {
-        newDbStatus = 'FINANCE_REJECTED';
-        auditAction = 'FINANCE_REJECTED';
-      } else if (status.toUpperCase() === 'RETURN_TO_PREPARER') {
-        newDbStatus = 'FINANCE_REVIEW_PENDING';
-        auditAction = 'RETURN_TO_PREPARER';
       } else if (status.toUpperCase() === 'PAID') {
+        if (!['VOUCHER_GENERATED', 'FINANCE_APPROVED'].includes(claim.status)) {
+          return res.status(400).json({ message: 'Payment can only be released for claims in VOUCHER_GENERATED or FINANCE_APPROVED status.' });
+        }
         newDbStatus = 'PAID';
-        auditAction = paymentDest === 'HOSPITAL' ? 'PAYMENT_RELEASED_TO_HOSPITAL' : 'PAYMENT_RELEASED_TO_EMPLOYEE';
-      } else if (status.toUpperCase() === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') {
-        newDbStatus = 'FINANCE_PREPARER_CLARIFICATION_REQUIRED';
-        auditAction = 'FINANCE_CHECKER_CLARIFICATION_REQUESTED';
-      } else if (status.toUpperCase() === 'HR_CLARIFICATION_REQUIRED') {
-        newDbStatus = 'HR_CLARIFICATION_REQUIRED';
-        auditAction = 'FINANCE_CHECKER_CLARIFICATION_REQUESTED';
+        auditAction = 'PAYMENT_RELEASED';
       } else {
-        return res.status(400).json({ message: 'Invalid action for Finance Checker.' });
+        newDbStatus = 'VOUCHER_GENERATED';
+        auditAction = 'FINANCE_PREPARER_APPROVED';
       }
     }
     else if (effectiveRole === 'HR' || effectiveRole === 'ADMIN') {
@@ -954,17 +940,17 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         newDbStatus = 'FINANCE_APPROVED';
         auditAction = 'FINANCE_APPROVED';
       } else if (status.toUpperCase() === 'PAID') {
+        if (!['VOUCHER_GENERATED', 'FINANCE_APPROVED'].includes(claim.status)) {
+          return res.status(400).json({ message: 'Payment can only be released for claims in VOUCHER_GENERATED or FINANCE_APPROVED status.' });
+        }
         newDbStatus = 'PAID';
-        auditAction = paymentDest === 'HOSPITAL' ? 'PAYMENT_RELEASED_TO_HOSPITAL' : 'PAYMENT_RELEASED_TO_EMPLOYEE';
+        auditAction = 'PAYMENT_RELEASED';
       } else if (['REJECTED', 'HR_REJECTED'].includes(status.toUpperCase())) {
         newDbStatus = 'HR_REJECTED';
         auditAction = 'HR_REJECTED';
       } else if (status.toUpperCase() === 'FINANCE_REVIEW_PENDING') {
         newDbStatus = 'FINANCE_REVIEW_PENDING';
         auditAction = 'HR_RESOLVED';
-      } else if (status.toUpperCase() === 'FINANCE_CHECKER_PENDING') {
-        newDbStatus = 'FINANCE_CHECKER_PENDING';
-        auditAction = 'HR_RETURNED_TO_FINANCE';
       } else if (['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(status.toUpperCase())) {
         newDbStatus = 'EMPLOYEE_CLARIFICATION_REQUIRED';
         auditAction = 'EMPLOYEE_CLARIFICATION_REQUESTED';
@@ -974,7 +960,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     }
     else {
       // Catch-all or Employee mock resubmit
-      if (['FINANCE_CHECKER_PENDING', 'HR_VERIFICATION_PENDING'].includes(status.toUpperCase())) {
+      if (['HR_VERIFICATION_PENDING'].includes(status.toUpperCase())) {
         newDbStatus = status.toUpperCase();
         auditAction = 'EMPLOYEE_CLARIFICATION_RESPONDED';
       } else {
@@ -998,7 +984,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     if (effectiveRole === 'HR' || effectiveRole === 'ADMIN') {
       updateQuery += ', hr_verified_by = ?';
       updateParams.push(req.user.id);
-    } else if (['FINANCE_PREPARER', 'FINANCE_CHECKER'].includes(effectiveRole)) {
+    } else if (['FINANCE_PREPARER'].includes(effectiveRole)) {
       updateQuery += ', finance_verified_by = ?';
       updateParams.push(req.user.id);
     }
@@ -1009,10 +995,86 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
       updateParams.push(admAmt, remarks || '');
     }
 
+    // AUTOMATIC VOUCHER GENERATION LOGIC
+    let voucherNumber = null;
+    let voucherId = null;
+    if (newDbStatus === 'VOUCHER_GENERATED') {
+      // 1. Check whether the claim already has a voucher
+      const [existingVouchers] = await db.promise().query(
+        'SELECT id, voucher_number FROM vouchers WHERE claim_id = ?',
+        [id]
+      );
+
+      if (existingVouchers && existingVouchers.length > 0) {
+        // Reuse existing voucher
+        voucherNumber = existingVouchers[0].voucher_number;
+        voucherId = existingVouchers[0].id;
+      } else {
+        // Generate voucher number dynamically using new format VHC-YYYY-EMPLOYEE_ID
+        const year = new Date().getFullYear();
+        if (!claim.employee_id) {
+          return res.status(400).json({ message: 'Employee ID missing while generating voucher' });
+        }
+        const voucherNumberProposed = `VHC-${year}-${claim.employee_id}`;
+
+        // Ensure employee does not already have a voucher for this year
+        const [existingYearVoucher] = await db.promise().query(
+          'SELECT id, voucher_number FROM vouchers WHERE voucher_number = ?',
+          [voucherNumberProposed]
+        );
+
+        if (existingYearVoucher && existingYearVoucher.length > 0) {
+          // Reuse the existing voucher instead of creating a new one
+          voucherNumber = existingYearVoucher[0].voucher_number;
+          voucherId = existingYearVoucher[0].id;
+        } else {
+          voucherNumber = voucherNumberProposed;
+
+          // Get details
+          const admAmt = req.body.admissible_amount !== undefined && req.body.admissible_amount !== null ? parseFloat(req.body.admissible_amount) : null;
+          const amount = admAmt !== null ? admAmt : (claim.admissible_amount || claim.hr_recommended_amount || claim.amount || 0);
+          
+          // Payee name
+          let payeeName = req.body.paid_to_name || claim.paid_to_name;
+          if (!payeeName) {
+            const [[empRow]] = await db.promise().query(
+              'SELECT name FROM employees WHERE employee_id = ?',
+              [claim.employee_id]
+            );
+            const employeeName = empRow ? empRow.name : 'Employee';
+            
+            let hospitalName = claim.hospital_name;
+            if (!hospitalName && claim.hospital_id) {
+              const [[hospRow]] = await db.promise().query(
+                'SELECT hospital_name FROM hospitals WHERE id = ?',
+                [claim.hospital_id]
+              );
+              if (hospRow) hospitalName = hospRow.hospital_name;
+            }
+            if (!hospitalName) hospitalName = 'Hospital';
+            payeeName = paymentDest === 'HOSPITAL' ? hospitalName : employeeName;
+          }
+
+          // Create voucher record in DB with status = GENERATED
+          const [voucherInsert] = await db.promise().query(
+            `INSERT INTO vouchers (claim_id, voucher_number, voucher_amount, payment_destination, payee_name, status, generated_by, remarks) 
+             VALUES (?, ?, ?, ?, ?, 'GENERATED', ?, ?)`,
+            [id, voucherNumber, amount, paymentDest, payeeName, req.user.id, remarks || 'Voucher automatically generated.']
+          );
+          voucherId = voucherInsert.insertId;
+        }
+      }
+    }
+
+    if (voucherNumber) {
+      updateQuery += ', voucher_number = ?';
+      updateParams.push(voucherNumber);
+    }
+
     let nextOwner = 'HR'; // default
     if (['EMPLOYEE_CLARIFICATION_REQUIRED', 'CLARIFICATION_REQUIRED', 'WAITING_DOCUMENT_UPLOAD'].includes(newDbStatus)) {
       nextOwner = 'EMPLOYEE';
-    } else if (['FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'HR_APPROVED'].includes(newDbStatus)) {
+    } else if (['FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'HR_APPROVED', 'VOUCHER_GENERATED'].includes(newDbStatus)) {
       nextOwner = 'FINANCE';
     } else if (['HR_CLARIFICATION_REQUIRED', 'HR_VERIFICATION_PENDING', 'PENDING', 'DOCUMENTS_SUBMITTED'].includes(newDbStatus)) {
       nextOwner = 'HR';
@@ -1191,7 +1253,23 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         console.error('[EHC] Email/PDF notification error (approval still succeeded):', emailErr.message);
       }
     }
-    // ─────────────────────────────────────────────────────────────────────────────
+    // Update voucher status when payment is released
+    let vId = null;
+    let vNum = null;
+    if (newDbStatus === 'PAID') {
+      const [voucherRows] = await db.promise().query(
+        'SELECT id, voucher_number FROM vouchers WHERE claim_id = ?',
+        [id]
+      );
+      if (voucherRows && voucherRows.length > 0) {
+        vId = voucherRows[0].id;
+        vNum = voucherRows[0].voucher_number;
+        await db.promise().query(
+          "UPDATE vouchers SET status = 'PAYMENT_RELEASED', payment_date = CURRENT_TIMESTAMP WHERE id = ?",
+          [vId]
+        );
+      }
+    }
 
     let approvalRemarks = remarks || '';
     let auditLogDescription = remarks || `Action ${auditAction} performed by ${req.user.role}`;
@@ -1205,6 +1283,17 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
       const structuredMsg = `Verification Approved. Submitted: ₹${submittedAmt}, Admissible: ₹${admissibleAmt}, Deduction: ₹${deductionAmt}. Remarks: ${remarks || ''}`;
       approvalRemarks = structuredMsg;
       auditLogDescription = structuredMsg;
+    }
+
+    // Format detailed audit logs/remarks for voucher generation and payment release
+    if (newDbStatus === 'VOUCHER_GENERATED') {
+      const structuredRemarks = `Voucher Generated. Voucher ID: ${voucherId}, Voucher Number: ${voucherNumber}, Released By: ${req.user.username}, Destination: ${paymentDest}, Timestamp: ${new Date().toISOString()}`;
+      approvalRemarks = structuredRemarks;
+      auditLogDescription = structuredRemarks;
+    } else if (newDbStatus === 'PAID') {
+      const structuredRemarks = `Payment Released. Voucher ID: ${vId || 'N/A'}, Voucher Number: ${vNum || 'N/A'}, Released By: ${req.user.username}, Destination: ${paymentDest}, Timestamp: ${new Date().toISOString()}`;
+      approvalRemarks = structuredRemarks;
+      auditLogDescription = structuredRemarks;
     }
 
     // Insert approval record in MySQL
@@ -1234,22 +1323,26 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     );
 
     // Payments Integration: If payment is released, record the payment transaction details
-    if (
-      (['FINANCE_CHECKER', 'ADMIN'].includes(req.user.role) && (newDbStatus === 'PAID' || status.toUpperCase() === 'PAID' || ['PAYMENT_RELEASED', 'PAYMENT_RELEASED_TO_EMPLOYEE', 'PAYMENT_RELEASED_TO_HOSPITAL'].includes(auditAction)))
-    ) {
-      const transactionRef = 'TXN' + Math.floor(100000 + Math.random() * 900000);
-      const paidAmount = claim.hr_recommended_amount || claim.admissible_amount || claim.amount || 0;
-      await db.promise().query(
-        'INSERT INTO payments (claim_id, paid_amount, payment_status, transaction_ref, payment_destination, paid_to_name) VALUES (?, ?, ?, ?, ?, ?)',
-        [
-          id,
-          paidAmount,
-          'PAID',
-          transactionRef,
-          paymentDest,
-          paidToName
-        ]
+    if (newDbStatus === 'PAID') {
+      const [existingPayments] = await db.promise().query(
+        'SELECT id FROM payments WHERE claim_id = ?',
+        [id]
       );
+      if (!existingPayments || existingPayments.length === 0) {
+        const transactionRef = 'TXN' + Math.floor(100000 + Math.random() * 900000);
+        const paidAmount = claim.hr_recommended_amount || claim.admissible_amount || claim.amount || 0;
+        await db.promise().query(
+          'INSERT INTO payments (claim_id, paid_amount, payment_status, transaction_ref, payment_destination, paid_to_name) VALUES (?, ?, ?, ?, ?, ?)',
+          [
+            id,
+            paidAmount,
+            'PAID',
+            transactionRef,
+            paymentDest,
+            paidToName
+          ]
+        );
+      }
     }
 
     res.json({

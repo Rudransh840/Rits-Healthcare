@@ -49,9 +49,9 @@ const getFriendlyStatusLabel = (status, claim = null) => {
     case 'FINANCE_PREPARER_CLARIFICATION_REQUIRED':
       return 'Finance Clarification Requested';
     case 'FINANCE_REVIEW_PENDING':
-      return 'Under Finance Review';
     case 'FINANCE_CHECKER_PENDING':
-      return 'Awaiting Finance Verification';
+    case 'FINANCE_APPROVED':
+      return 'Under Finance Review';
     case 'PENDING':
     case 'NEW':
       return 'Awaiting HR Review';
@@ -66,8 +66,11 @@ const getFriendlyStatusLabel = (status, claim = null) => {
     case 'REJECTED':
       return 'Rejected by Finance';
     case 'APPROVED':
-    case 'FINANCE_APPROVED':
       return 'Approved for Payment';
+    case 'VOUCHER_GENERATED':
+      return 'Voucher Generated';
+    case 'SENT_TO_SAP':
+      return 'Sent to SAP';
     case 'PAID':
     case 'COMPLETED': {
       const dest = claim ? (claim.payment_destination || claim.paymentDestination || 'EMPLOYEE') : 'EMPLOYEE';
@@ -127,7 +130,7 @@ const getSteps = (rawStatus, claim) => {
 
   // Clarification details helper
   const clarificationDetails = {
-    Requested_By: s === 'HR_CLARIFICATION_REQUIRED' ? 'Finance Preparer' : s === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED' ? 'Finance Checker' : 'HR Officer',
+    Requested_By: s === 'HR_CLARIFICATION_REQUIRED' ? 'Finance Preparer' : s === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED' ? 'Finance Preparer' : 'HR Officer',
     Request_Date: claimData.uploadDate || claimData.createdAt ? formatClarificationDate(claimData.uploadDate || claimData.createdAt) : 'N/A',
     Clarification_Remarks: claimData.clarificationRemarks || claimData.clarification_remarks || 'No remarks provided.'
   };
@@ -167,12 +170,10 @@ const getSteps = (rawStatus, claim) => {
       { label: "Request Raised", status: "completed" },
       { label: "HR Approved", status: "completed" },
       { label: "Documents Uploaded", status: "completed" },
-      { label: "Clarification Requested by HR", status: "clarification" },
-      { label: "Employee Response Pending", status: "clarification" },
-      { label: "HR Verification", status: "future" },
+      { label: "Clarification Requested by HR", status: "clarification", details: clarificationDetails },
+      { label: "Employee Response Pending", status: "active" },
       { label: "Finance Review", status: "future" },
-      { label: "Finance Verification", status: "future" },
-      { label: "Approved for Payment", status: "future" },
+      { label: "Voucher Generated", status: "future" },
       { label: finalLabel, status: "future" }
     ];
   }
@@ -183,58 +184,38 @@ const getSteps = (rawStatus, claim) => {
       { label: "Request Raised", status: "completed" },
       { label: "HR Approved", status: "completed" },
       { label: "Documents Uploaded", status: "completed" },
-      { label: "Clarification Requested by HR", status: "completed" },
-      { label: "Employee Responded", status: "completed" },
+      { label: "Clarification Requested by HR", status: "completed", details: clarificationDetails },
+      { label: "Employee Responded", status: "completed", details: responseDetails },
       { label: "HR Re-Verification", status: "active" },
       { label: "Finance Review", status: "future" },
-      { label: "Finance Verification", status: "future" },
-      { label: "Approved for Payment", status: "future" },
+      { label: "Voucher Generated", status: "future" },
       { label: finalLabel, status: "future" }
     ];
   }
 
-  // 4. FINANCE_PREPARER_CLARIFICATION_REQUIRED
-  if (s === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') {
+  // 4. FINANCE_PREPARER_CLARIFICATION_REQUIRED or HR_CLARIFICATION_REQUIRED (Finance Clarification)
+  if (['FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED'].includes(s)) {
     return [
       { label: "Request Raised", status: "completed" },
       { label: "HR Approved", status: "completed" },
       { label: "Documents Uploaded", status: "completed" },
       { label: "HR Verification", status: "completed" },
-      { label: "Finance Clarification Requested", status: "clarification" },
-      { label: "HR Response Pending", status: "clarification" },
-      { label: "Finance Review", status: "future" },
-      { label: "Finance Verification", status: "future" },
-      { label: "Approved for Payment", status: "future" },
+      { label: "Finance Clarification Requested", status: "clarification", details: clarificationDetails },
+      { label: "HR Response Pending", status: "active" },
+      { label: "Voucher Generated", status: "future" },
       { label: finalLabel, status: "future" }
     ];
   }
 
-  // 5. HR_CLARIFICATION_REQUIRED
-  if (s === 'HR_CLARIFICATION_REQUIRED') {
-    return [
-      { label: "Request Raised", status: "completed" },
-      { label: "HR Approved", status: "completed" },
-      { label: "Documents Uploaded", status: "completed" },
-      { label: "HR Verification", status: "completed" },
-      { label: "Finance Clarification Requested", status: "clarification" },
-      { label: "HR Response Pending", status: "clarification" },
-      { label: "Finance Review", status: "future" },
-      { label: "Finance Verification", status: "future" },
-      { label: "Approved for Payment", status: "future" },
-      { label: finalLabel, status: "future" }
-    ];
-  }
-
-  // 6. Default linear flow
+  // 5. Default 7-step linear flow
   const standardSteps = [
-    { label: "Request Raised", match: ['REQUEST_SUBMITTED', 'SUBMITTED', 'NEW'] },
+    { label: "Request Raised", match: ['PENDING', 'NEW', 'SUBMITTED'] },
     { label: "HR Approved", match: ['HR_APPROVED', 'WAITING_DOCUMENT_UPLOAD'] },
     { label: "Documents Uploaded", match: ['DOCUMENTS_SUBMITTED'] },
-    { label: "HR Verification", match: ['PENDING', 'UNDER_INTERNAL_REVIEW'] },
-    { label: "Finance Review", match: ['FINANCE_REVIEW_PENDING'] },
-    { label: "Finance Verification", match: ['FINANCE_CHECKER_PENDING'] },
-    { label: "Approved for Payment", match: ['FINANCE_APPROVED', 'APPROVED'] },
-    { label: finalLabel, match: ['PAID', 'COMPLETED', 'REIMBURSED'] }
+    { label: "HR Verification", match: ['HR_VERIFICATION_PENDING'] },
+    { label: "Finance Review", match: ['FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED'] },
+    { label: "Voucher Generated", match: ['VOUCHER_GENERATED', 'SENT_TO_SAP'] },
+    { label: "Payment Released", match: ['PAID', 'COMPLETED', 'REIMBURSED'] }
   ];
 
   let activeIdx = -1;
@@ -246,12 +227,11 @@ const getSteps = (rawStatus, claim) => {
   }
 
   if (activeIdx === -1) {
-    if (s === 'PENDING') activeIdx = 3;
-    else activeIdx = 0;
+    activeIdx = 0;
   }
 
   if (['PAID', 'COMPLETED', 'REIMBURSED'].includes(s)) {
-    activeIdx = 8; // set activeIdx past standardSteps length to mark all steps as completed
+    activeIdx = standardSteps.length; // set activeIdx past standardSteps length to mark all steps as completed
   }
 
   return standardSteps.map((step, idx) => {
@@ -612,6 +592,38 @@ export const ClaimDetailsDialog = ({ open, onClose, claim }) => {
                   {getFriendlyStatusLabel(claim.rawStatus || claim.status, claim)}
                 </Typography>
               </Box>
+              {claim.voucherNumber && (
+                <>
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" display="block">VOUCHER NUMBER</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>{claim.voucherNumber}</Typography>
+                  </Box>
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" display="block">VOUCHER STATUS</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>{claim.voucherStatus || 'GENERATED'}</Typography>
+                  </Box>
+                  {claim.sapReference && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" display="block">SAP REFERENCE</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>{claim.sapReference}</Typography>
+                    </Box>
+                  )}
+                  {claim.paymentDate && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" display="block">PAYMENT DATE</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                        {new Date(claim.paymentDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      </Typography>
+                    </Box>
+                  )}
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" display="block">PAYMENT DESTINATION</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                      {(claim.paymentDestination || claim.payment_destination) === 'HOSPITAL' ? 'Direct Hospital Payment' : 'Employee Reimbursement'}
+                    </Typography>
+                  </Box>
+                </>
+              )}
             </Stack>
           </Grid>
           <Grid item xs={12} md={6}>

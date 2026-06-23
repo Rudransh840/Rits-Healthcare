@@ -557,7 +557,7 @@ export const HrClarificationRequestsPage = () => {
           empId: claim.uploadedBy || 'N/A',
           name: claim.employeeName || 'Employee',
           type: claim.claimType || 'Health Checkup',
-          clarificationRemarks: claim.clarificationRemarks || claim.remarks || 'Finance Checker requested clarification.',
+          clarificationRemarks: claim.clarificationRemarks || claim.remarks || 'Finance requested clarification.',
           rawStatus: claim.rawStatus
         }));
         
@@ -643,7 +643,7 @@ export const HrClarificationRequestsPage = () => {
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
         <Box sx={{ background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', borderRadius: 3, p: 3, color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.08)' }}>
           <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>Clarification Audit Center</Typography>
-          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>Manage pending checker clarification requests internally or query the employee directly.</Typography>
+          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>Manage pending Finance clarification requests internally or query the employee directly.</Typography>
         </Box>
 
         {/* SECTION 1: HR Clarification Required (Awaiting HR Action) */}
@@ -665,7 +665,7 @@ export const HrClarificationRequestsPage = () => {
                   <TableCell sx={{ fontWeight: 700 }}>Claim ID</TableCell>
                   <TableCell sx={{ fontWeight: 700 }}>Employee</TableCell>
                   <TableCell sx={{ fontWeight: 700 }}>Category</TableCell>
-                  <TableCell sx={{ fontWeight: 700 }}>Checker Remarks</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>Finance Remarks</TableCell>
                   <TableCell align="center" sx={{ fontWeight: 700 }}>Actions</TableCell>
                 </TableRow>
               </TableHead>
@@ -800,7 +800,7 @@ export const HrClarificationRequestsPage = () => {
         <DialogContent sx={{ p: 3, mt: 1.5 }}>
           <Typography variant="body2" sx={{ mb: 2, color: 'text.secondary' }}>
             {dialogAction === 'RESOLVE'
-              ? 'Please input remarks documenting how the query was resolved internally. The claim will be sent back to the Finance Checker queue.'
+              ? 'Please input remarks documenting how the query was resolved internally. The claim will be sent back to the Finance Review queue.'
               : 'Please enter details on what clarification is required from the employee. This request will be sent to the employees queue.'}
           </Typography>
           <TextField

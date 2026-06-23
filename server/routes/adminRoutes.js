@@ -50,7 +50,7 @@ router.put('/users/:id/role', async (req, res) => {
   const { id } = req.params;
   const { role } = req.body;
 
-  if (!role || !['EMPLOYEE', 'HR', 'ADMIN', 'HOSPITAL', 'FINANCE_PREPARER', 'FINANCE_CHECKER'].includes(role.toUpperCase())) {
+  if (!role || !['EMPLOYEE', 'HR', 'ADMIN', 'HOSPITAL', 'FINANCE_PREPARER'].includes(role.toUpperCase())) {
     return res.status(400).json({ message: 'Invalid role' });
   }
 

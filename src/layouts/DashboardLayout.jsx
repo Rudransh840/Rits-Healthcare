@@ -282,9 +282,9 @@ const DashboardLayout = ({ children, title }) => {
   const r = role.toUpperCase();
   const isHospital = r === 'HOSPITAL';
   const isAdmin = r === 'ADMIN';
-  const isEmployee = ['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'].includes(r);
+  const isEmployee = ['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN'].includes(r);
   const isHr = r === 'HR' || r === 'ADMIN';
-  const isFinance = ['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'].includes(r);
+  const isFinance = ['FINANCE_PREPARER', 'ADMIN'].includes(r);
 
   const sidebarContent = (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#0A3D62', borderRight: '1px solid #BDC3C7' }}>
@@ -425,11 +425,12 @@ const DashboardLayout = ({ children, title }) => {
                       {renderItem('Finance Dashboard', '/finance-dashboard', <Dashboard sx={{ fontSize: 18 }} />, true)}
                       {renderItem('Reimbursement Review', '/finance/reimbursement-review', <FactCheck sx={{ fontSize: 18 }} />, true)}
                       {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Pending Reimbursements', '/finance/pending', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
-                      {['FINANCE_CHECKER', 'ADMIN'].includes(r) && renderItem('Process Payments', '/finance/process', <AccountBalanceWallet sx={{ fontSize: 18 }} />, true)}
-                      {['FINANCE_CHECKER', 'ADMIN'].includes(r) && renderItem('Payment History', '/finance/history', <History sx={{ fontSize: 18 }} />, true)}
-                      {['FINANCE_CHECKER', 'ADMIN'].includes(r) && renderItem('Claim Settlement', '/finance/settlement', <Assignment sx={{ fontSize: 18 }} />, true)}
-                      {['FINANCE_CHECKER', 'ADMIN'].includes(r) && renderItem('Financial Reports', '/finance/reports', <Analytics sx={{ fontSize: 18 }} />, true)}
-                      {['FINANCE_CHECKER', 'ADMIN'].includes(r) && renderItem('Export Ledger', '/finance/export', <FileDownload sx={{ fontSize: 18 }} />, true)}
+                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Voucher Management', '/finance/vouchers', <Assignment sx={{ fontSize: 18 }} />, true)}
+                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Process Payments', '/finance/process', <AccountBalanceWallet sx={{ fontSize: 18 }} />, true)}
+                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Payment History', '/finance/history', <History sx={{ fontSize: 18 }} />, true)}
+                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Claim Settlement', '/finance/settlement', <Assignment sx={{ fontSize: 18 }} />, true)}
+                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Financial Reports', '/finance/reports', <Analytics sx={{ fontSize: 18 }} />, true)}
+                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Export Ledger', '/finance/export', <FileDownload sx={{ fontSize: 18 }} />, true)}
                     </List>
                   </Collapse>
                 </>
