@@ -675,16 +675,26 @@ router.post('/forward-to-finance/:id', verifyToken, authorizeRoles('HR', 'ADMIN'
     );
 
     if (claim.claim_type === 'Health Checkup' || claim.claimType === 'Health Checkup') {
-      const currentYear = new Date().getFullYear();
-      await db.promise().query(
-        `UPDATE ehc_master SET request_status = 'FINANCE_REVIEW_PENDING' WHERE employee_id = ? AND (claim_id = ? OR ehc_year = ?)`,
-        [claim.employee_id, id, currentYear]
+      const [[ehcMaster]] = await db.promise().query(
+        'SELECT employee_id, ehc_year FROM ehc_master WHERE claim_id = ?',
+        [id]
       );
-      await db.promise().query(
-        `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
-         VALUES (?, ?, 'FINANCE_REVIEW_PENDING', ?, ?, ?)`,
-        [claim.employee_id, currentYear, remarks || 'Forwarded to Finance with recommendation letter.', req.user.username || 'HR', req.user.role]
-      );
+      if (ehcMaster) {
+        await db.promise().query(
+          `UPDATE ehc_master SET request_status = 'FINANCE_REVIEW_PENDING' WHERE claim_id = ?`,
+          [id]
+        );
+        await db.promise().query(
+          `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
+           VALUES (?, ?, 'HR_DOCUMENT_VERIFIED', 'HR verified uploaded documents', ?, ?)`,
+          [ehcMaster.employee_id, ehcMaster.ehc_year, req.user.username || 'HR', req.user.role]
+        );
+        await db.promise().query(
+          `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
+           VALUES (?, ?, 'FINANCE_REVIEW_PENDING', ?, ?, ?)`,
+          [ehcMaster.employee_id, ehcMaster.ehc_year, remarks || 'Forwarded to Finance with recommendation letter.', req.user.username || 'HR', req.user.role]
+        );
+      }
     }
 
     res.json({ message: 'Claim successfully verified and forwarded to Finance!' });
@@ -1373,24 +1383,59 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
 
     if (claim.claim_type === 'Health Checkup' || claim.claimType === 'Health Checkup') {
       const validEhcStatuses = [
-        'PENDING',
+        'REQUEST_RAISED',
+        'HR_APPROVED',
         'WAITING_DOCUMENT_UPLOAD',
-        'HR_REJECTED',
-        'EMPLOYEE_CLARIFICATION_REQUIRED',
+        'DOCUMENTS_SUBMITTED',
+        'HR_DOCUMENT_VERIFIED',
+        'FINANCE_REVIEW_PENDING',
         'VOUCHER_GENERATED',
-        'PAID'
+        'SENT_TO_SAP',
+        'PAID',
+        'HR_REJECTED',
+        'EMPLOYEE_CLARIFICATION_REQUIRED'
       ];
       if (validEhcStatuses.includes(newDbStatus)) {
-        const currentYear = new Date().getFullYear();
-        await db.promise().query(
-          `UPDATE ehc_master SET request_status = ? WHERE employee_id = ? AND (claim_id = ? OR ehc_year = ?)`,
-          [newDbStatus, claim.employee_id, id, currentYear]
+        const [[ehcMaster]] = await db.promise().query(
+          'SELECT employee_id, ehc_year, request_status FROM ehc_master WHERE claim_id = ?',
+          [id]
         );
-        await db.promise().query(
-          `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [claim.employee_id, currentYear, newDbStatus, approvalRemarks || `Status updated to ${newDbStatus}`, req.user.username || 'HR', req.user.role]
-        );
+        if (ehcMaster) {
+          if (ehcMaster.request_status !== newDbStatus) {
+            await db.promise().query(
+              `UPDATE ehc_master SET request_status = ? WHERE claim_id = ?`,
+              [newDbStatus, id]
+            );
+          }
+
+          let shouldInsert = true;
+          let timelineRemarks = approvalRemarks || `Status updated to ${newDbStatus}`;
+
+          if (newDbStatus === 'WAITING_DOCUMENT_UPLOAD') {
+            await db.promise().query(
+              `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
+               VALUES (?, ?, 'HR_APPROVED', 'HR approved EHC request', ?, ?)`,
+              [ehcMaster.employee_id, ehcMaster.ehc_year, req.user.username || 'HR', req.user.role]
+            );
+          } else if (newDbStatus === 'PAID') {
+            timelineRemarks = 'Payment released successfully';
+            const [existingPaid] = await db.promise().query(
+              "SELECT id FROM ehc_status_history WHERE employee_id = ? AND ehc_year = ? AND status = 'PAID'",
+              [ehcMaster.employee_id, ehcMaster.ehc_year]
+            );
+            if (existingPaid.length > 0) {
+              shouldInsert = false;
+            }
+          }
+
+          if (shouldInsert) {
+            await db.promise().query(
+              `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
+               VALUES (?, ?, ?, ?, ?, ?)`,
+              [ehcMaster.employee_id, ehcMaster.ehc_year, newDbStatus, timelineRemarks, req.user.username || 'HR', req.user.role]
+            );
+          }
+        }
       }
     }
 

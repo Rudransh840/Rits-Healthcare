@@ -40,6 +40,7 @@ import {
   EmployeeDirectoryPage,
   AccessControlPage,
   FirstLoginWizardPage,
+  EHCReportsPage,
 } from './pages/AdminPages';
 import {
   HrIssueLetterPage,
@@ -144,6 +145,7 @@ function App() {
           <Route path="/admin/directory"      element={<ProtectedRoute allowedRoles={['ADMIN']}><EmployeeDirectoryPage /></ProtectedRoute>} />
           <Route path="/admin/access-control" element={<ProtectedRoute allowedRoles={['ADMIN']}><AccessControlPage /></ProtectedRoute>} />
           <Route path="/admin/city-master"    element={<ProtectedRoute allowedRoles={['ADMIN']}><CityMasterPage /></ProtectedRoute>} />
+          <Route path="/admin/ehc-reports"    element={<ProtectedRoute allowedRoles={['ADMIN']}><EHCReportsPage /></ProtectedRoute>} />
 
           {/* First Login Security & Reset Flow */}
           <Route path="/first-login" element={<ProtectedRoute><FirstLoginWizardPage /></ProtectedRoute>} />

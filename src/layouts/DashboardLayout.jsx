@@ -357,6 +357,8 @@ const DashboardLayout = ({ children, title }) => {
                       {renderItem('Access Control & Roles', '/admin/access-control', null, true)}
                     </List>
                   </Collapse>
+
+                  {renderItem('EHC Reports & Exports', '/admin/ehc-reports', <Analytics sx={{ fontSize: 18 }} />)}
                 </>
               )}
 

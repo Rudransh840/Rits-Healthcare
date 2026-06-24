@@ -197,6 +197,40 @@ router.post('/send-to-sap/:voucherId', verifyToken, authorizeRoles('FINANCE_PREP
       [req.user.id, 'SENT_TO_SAP', 'CLAIM', voucher.claim_id, `Voucher ${voucher.voucher_number} marked as transmitted to SAP.`]
     );
 
+    const [[claim]] = await db.promise().query(
+      'SELECT claim_type, employee_id FROM claims WHERE id = ?',
+      [voucher.claim_id]
+    );
+
+    if (claim && (claim.claim_type === 'Health Checkup' || claim.claimType === 'Health Checkup')) {
+      const [[ehcMaster]] = await db.promise().query(
+        'SELECT employee_id, ehc_year, request_status FROM ehc_master WHERE claim_id = ?',
+        [voucher.claim_id]
+      );
+      if (ehcMaster) {
+        if (ehcMaster.request_status !== 'SENT_TO_SAP') {
+          await db.promise().query(
+            "UPDATE ehc_master SET request_status = 'SENT_TO_SAP' WHERE claim_id = ?",
+            [voucher.claim_id]
+          );
+        }
+
+        const [latestTimeline] = await db.promise().query(
+          'SELECT status FROM ehc_status_history WHERE employee_id = ? AND ehc_year = ? ORDER BY id DESC LIMIT 1',
+          [ehcMaster.employee_id, ehcMaster.ehc_year]
+        );
+        const isAlreadySent = latestTimeline && latestTimeline.length > 0 && latestTimeline[0].status === 'SENT_TO_SAP';
+
+        if (!isAlreadySent) {
+          await db.promise().query(
+            `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
+             VALUES (?, ?, 'SENT_TO_SAP', 'Voucher transmitted to SAP', ?, ?)`,
+            [ehcMaster.employee_id, ehcMaster.ehc_year, req.user.username || 'FINANCE', req.user.role]
+          );
+        }
+      }
+    }
+
     return res.json({ message: 'Voucher successfully transmitted to SAP!', status: 'SENT_TO_SAP' });
 
   } catch (error) {

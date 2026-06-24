@@ -133,8 +133,9 @@ async function runTests() {
       'SELECT * FROM ehc_status_history WHERE employee_id = ? AND ehc_year = ? ORDER BY created_at ASC',
       [employeeId, currentYear]
     );
-    assert.strictEqual(timeline2.length, 2);
-    assert.strictEqual(timeline2[1].status, 'WAITING_DOCUMENT_UPLOAD');
+    assert.strictEqual(timeline2.length, 3);
+    assert.strictEqual(timeline2[1].status, 'HR_APPROVED');
+    assert.strictEqual(timeline2[2].status, 'WAITING_DOCUMENT_UPLOAD');
 
     console.log('✓ Step 2 Successful: HR approval synchronized to WAITING_DOCUMENT_UPLOAD.');
 
@@ -169,8 +170,8 @@ async function runTests() {
       'SELECT * FROM ehc_status_history WHERE employee_id = ? AND ehc_year = ? ORDER BY created_at ASC',
       [employeeId, currentYear]
     );
-    assert.strictEqual(timeline3.length, 3);
-    assert.strictEqual(timeline3[2].status, 'DOCUMENTS_SUBMITTED');
+    assert.strictEqual(timeline3.length, 4);
+    assert.strictEqual(timeline3[3].status, 'DOCUMENTS_SUBMITTED');
 
     console.log('✓ Step 3 Successful: Document upload synchronized to DOCUMENTS_SUBMITTED.');
 
@@ -205,22 +206,14 @@ async function runTests() {
       'SELECT * FROM ehc_status_history WHERE employee_id = ? AND ehc_year = ? ORDER BY created_at ASC',
       [employeeId, currentYear]
     );
-    assert.strictEqual(timeline4.length, 4);
-    assert.strictEqual(timeline4[3].status, 'FINANCE_REVIEW_PENDING');
+    assert.strictEqual(timeline4.length, 6);
+    assert.strictEqual(timeline4[4].status, 'HR_DOCUMENT_VERIFIED');
+    assert.strictEqual(timeline4[5].status, 'FINANCE_REVIEW_PENDING');
 
     console.log('✓ Step 4 Successful: Forward-to-finance synchronized to FINANCE_REVIEW_PENDING.');
 
     // --- STEP 5: Finance Voucher Generation ---
     console.log('\n[STEP 5] Finance Review & Voucher Generation...');
-    // In our system, the Finance Preparer can generate a voucher after checking or directly approving.
-    // Wait, the claim must be in FINANCE_APPROVED status to generate a voucher via POST /api/vouchers/generate/:claimId.
-    // So let's first approve the claim as FINANCE_PREPARER to set it to FINANCE_APPROVED (or check if PUT /api/files/approve/:id does it).
-    // Let's approve the claim using PUT /api/files/approve/:id with status 'FORWARD' (which sets status to FINANCE_APPROVED or similar).
-    // Let's look at the approval logic for FINANCE_PREPARER:
-    // If effectiveRole === 'FINANCE_PREPARER': if status.toUpperCase() !== 'FORWARD' ... newDbStatus = 'VOUCHER_GENERATED' (or if we do FORWARD/APPROVED, it can generate it).
-    // Let's look at fileRoutes.js line 927:
-    // else { newDbStatus = 'VOUCHER_GENERATED'; auditAction = 'FINANCE_PREPARER_APPROVED'; }
-    // Wait, let's call PUT /api/files/approve/:id as FINANCE_PREPARER with status 'APPROVED' or 'FORWARD' to generate a voucher!
     res = await fetch(`http://localhost:8090/api/files/approve/${claimId}`, {
       method: 'PUT',
       headers: {
@@ -249,10 +242,42 @@ async function runTests() {
       'SELECT * FROM ehc_status_history WHERE employee_id = ? AND ehc_year = ? ORDER BY created_at ASC',
       [employeeId, currentYear]
     );
-    assert.strictEqual(timeline5.length, 5);
-    assert.strictEqual(timeline5[4].status, 'VOUCHER_GENERATED');
+    assert.strictEqual(timeline5.length, 7);
+    assert.strictEqual(timeline5[6].status, 'VOUCHER_GENERATED');
 
     console.log('✓ Step 5 Successful: Voucher generation synchronized to VOUCHER_GENERATED.');
+
+    // --- STEP 5.5: Send to SAP ---
+    console.log('\n[STEP 5.5] Sending Voucher to SAP...');
+    const [[voucherDb]] = await db.promise().query('SELECT id FROM vouchers WHERE claim_id = ?', [claimId]);
+    assert.ok(voucherDb, 'Voucher record must exist');
+    res = await fetch(`http://localhost:8090/api/vouchers/send-to-sap/${voucherDb.id}`, {
+      method: 'POST',
+      headers: financeHeaders
+    });
+    assert.strictEqual(res.status, 200, 'Send to SAP should succeed');
+
+    // Send a second time to verify idempotency (it should return 400 because voucher is not in GENERATED state, but EHC timeline should not get duplicates)
+    await fetch(`http://localhost:8090/api/vouchers/send-to-sap/${voucherDb.id}`, {
+      method: 'POST',
+      headers: financeHeaders
+    });
+
+    const [[ehcMaster5_5]] = await db.promise().query(
+      'SELECT * FROM ehc_master WHERE employee_id = ? AND ehc_year = ?',
+      [employeeId, currentYear]
+    );
+    const [[claim5_5]] = await db.promise().query('SELECT * FROM claims WHERE id = ?', [claimId]);
+    assert.strictEqual(claim5_5.status, 'SENT_TO_SAP');
+    assert.strictEqual(ehcMaster5_5.request_status, 'SENT_TO_SAP');
+
+    const [timeline5_5] = await db.promise().query(
+      'SELECT * FROM ehc_status_history WHERE employee_id = ? AND ehc_year = ? ORDER BY created_at ASC',
+      [employeeId, currentYear]
+    );
+    assert.strictEqual(timeline5_5.length, 8);
+    assert.strictEqual(timeline5_5[7].status, 'SENT_TO_SAP');
+    console.log('✓ Step 5.5 Successful: Send to SAP synchronized to SENT_TO_SAP.');
 
     // --- STEP 6: SAP Payment Confirm Callback ---
     console.log('\n[STEP 6] Simulating SAP Payment Callback...');
@@ -271,6 +296,21 @@ async function runTests() {
 
     assert.strictEqual(res.status, 200, 'SAP Callback update should succeed');
 
+    // Call a second time to verify callback idempotency and duplicate prevention
+    res = await fetch('http://localhost:8090/api/sap/payment-update', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        voucher_number: claim5.voucher_number,
+        sap_reference: 'SAP999888777',
+        status: 'PAID',
+        payment_date: new Date().toISOString()
+      })
+    });
+    assert.strictEqual(res.status, 200, 'Duplicate SAP Callback update should succeed');
+
     // Verify final states
     const [[ehcMaster6]] = await db.promise().query(
       'SELECT * FROM ehc_master WHERE employee_id = ? AND ehc_year = ?',
@@ -285,8 +325,8 @@ async function runTests() {
       'SELECT * FROM ehc_status_history WHERE employee_id = ? AND ehc_year = ? ORDER BY created_at ASC',
       [employeeId, currentYear]
     );
-    assert.strictEqual(timeline6.length, 6);
-    assert.strictEqual(timeline6[5].status, 'PAID');
+    assert.strictEqual(timeline6.length, 9);
+    assert.strictEqual(timeline6[8].status, 'PAID');
 
     console.log('✓ Step 6 Successful: SAP Payment status synchronized to PAID.');
 

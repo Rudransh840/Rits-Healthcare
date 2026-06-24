@@ -41,11 +41,14 @@ import {
   Shield,
   VpnKey,
   AdminPanelSettings,
+  FileDownload,
+  Analytics,
+  ChevronRight,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../layouts/DashboardLayout';
 import CompanyLogo from '../components/CompanyLogo';
-import authService from '../services/authService';
+import authService, { apiClient } from '../services/authService';
 
 
 
@@ -1033,5 +1036,351 @@ export const FirstLoginWizardPage = () => {
         </Alert>
       </Snackbar>
     </Box>
+  );
+};
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ── 7. EHC REPORTS & EXPORTS PAGE ────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+export const EHCReportsPage = () => {
+  const [filterYear, setFilterYear] = useState('');
+  const [filterEmpId, setFilterEmpId] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
+
+  // Active filters applied to the preview and query
+  const [activeYear, setActiveYear] = useState('');
+  const [activeEmpId, setActiveEmpId] = useState('');
+  const [activeStatus, setActiveStatus] = useState('');
+
+  const [stats, setStats] = useState({ total: 0, pending: 0, approved: 0, sentToSap: 0, paid: 0 });
+  const [previewRecords, setPreviewRecords] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [toast, setToast] = useState({ open: false, msg: '', severity: 'success' });
+
+  const fetchReportData = async (y, emp, stat) => {
+    setLoading(true);
+    try {
+      const params = {};
+      if (y) params.year = y;
+      if (emp) params.employeeId = emp;
+      if (stat) params.status = stat;
+
+      const [statsRes, previewRes] = await Promise.all([
+        apiClient.get('/api/admin/reports/ehc-summary-stats', { params }),
+        apiClient.get('/api/admin/reports/ehc-preview', { params })
+      ]);
+
+      setStats(statsRes.data);
+      setPreviewRecords(previewRes.data);
+    } catch (err) {
+      console.error('Error fetching EHC report data:', err);
+      setToast({ open: true, msg: 'Error loading report preview and statistics.', severity: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Load initial data on mount (no filters applied yet)
+  useEffect(() => {
+    fetchReportData('', '', '');
+  }, []);
+
+  const handleApplyFilters = () => {
+    setActiveYear(filterYear);
+    setActiveEmpId(filterEmpId);
+    setActiveStatus(filterStatus);
+    fetchReportData(filterYear, filterEmpId, filterStatus);
+    setToast({ open: true, msg: 'Filters successfully applied to preview data.', severity: 'success' });
+  };
+
+  const handleDownloadExcel = async () => {
+    setExporting(true);
+    try {
+      const params = {};
+      if (activeYear) params.year = activeYear;
+      if (activeEmpId) params.employeeId = activeEmpId;
+      if (activeStatus) params.status = activeStatus;
+
+      const response = await apiClient.get('/api/admin/reports/ehc-export', {
+        params,
+        responseType: 'blob',
+      });
+
+      let filename = '';
+      const disposition = response.headers['content-disposition'];
+      if (disposition && disposition.indexOf('attachment') !== -1) {
+        const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/;
+        const matches = filenameRegex.exec(disposition);
+        if (matches != null && matches[1]) {
+          filename = matches[1].replace(/['"]/g, '');
+        }
+      }
+
+      if (!filename) {
+        const d = new Date();
+        const YYYY = d.getFullYear();
+        const MM = String(d.getMonth() + 1).padStart(2, '0');
+        const DD = String(d.getDate()).padStart(2, '0');
+        const HH = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        const SS = String(d.getSeconds()).padStart(2, '0');
+        filename = `EHC_Report_${YYYY}${MM}${DD}_${HH}${mm}${SS}.xlsx`;
+      }
+
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      setToast({ open: true, msg: 'Excel report downloaded successfully!', severity: 'success' });
+    } catch (err) {
+      console.error('Download EHC Excel Error:', err);
+      setToast({ open: true, msg: 'Failed to generate and download Excel export.', severity: 'error' });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const getFriendlyEhcStatus = (rawStatus) => {
+    const s = String(rawStatus || '').toUpperCase();
+    const map = {
+      'REQUEST_RAISED': 'Request Raised',
+      'HR_APPROVED': 'HR Approved',
+      'WAITING_DOCUMENT_UPLOAD': 'Awaiting Document Upload',
+      'DOCUMENTS_SUBMITTED': 'Documents Submitted',
+      'HR_DOCUMENT_VERIFIED': 'HR Document Verified',
+      'FINANCE_REVIEW_PENDING': 'Finance Review Pending',
+      'VOUCHER_GENERATED': 'Voucher Generated',
+      'SENT_TO_SAP': 'Sent to SAP',
+      'PAID': 'Paid',
+      'HR_REJECTED': 'HR Rejected',
+      'EMPLOYEE_CLARIFICATION_REQUIRED': 'Clarification Required'
+    };
+    return map[s] || rawStatus;
+  };
+
+  const getStatusChipColor = (rawStatus) => {
+    const s = String(rawStatus || '').toUpperCase();
+    if (s === 'PAID') return { bg: '#E8F8F5', color: '#117A65' };
+    if (s === 'SENT_TO_SAP') return { bg: '#EAF2F8', color: '#2471A3' };
+    if (s === 'HR_REJECTED') return { bg: '#FDEDEC', color: '#C0392B' };
+    if (s === 'VOUCHER_GENERATED' || s === 'HR_APPROVED' || s === 'APPROVED') return { bg: '#FEF9E7', color: '#D4AC0D' };
+    return { bg: '#F2F4F4', color: '#5D6D7E' };
+  };
+
+  return (
+    <DashboardLayout title="Administrative Reports & Utilities">
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
+        
+        {/* Page Header banner block */}
+        <Box sx={{ background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', borderRadius: 3, p: 3.5, color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.08)' }}>
+          <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>Administrative Reports & Utilities</Typography>
+          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>
+            Generate, filter and export Executive Health Checkup reports. Adjust filters below to inspect summary metrics and audit records before downloading the spreadsheet.
+          </Typography>
+        </Box>
+
+        {/* Filters Panel Card */}
+        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', p: 3, background: '#fff' }}>
+          <Grid container spacing={3} alignItems="center">
+            <Grid item xs={12} sm={3}>
+              <FormControl fullWidth size="small">
+                <InputLabel>EHC Year</InputLabel>
+                <Select
+                  value={filterYear}
+                  label="EHC Year"
+                  onChange={(e) => setFilterYear(e.target.value)}
+                >
+                  <MenuItem value="">All Years</MenuItem>
+                  <MenuItem value="2024">2024</MenuItem>
+                  <MenuItem value="2025">2025</MenuItem>
+                  <MenuItem value="2026">2026</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+
+            <Grid item xs={12} sm={3}>
+              <FormControl fullWidth size="small">
+                <InputLabel>Latest Status</InputLabel>
+                <Select
+                  value={filterStatus}
+                  label="Latest Status"
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                >
+                  <MenuItem value="">All Statuses</MenuItem>
+                  <MenuItem value="REQUEST_RAISED">Request Raised</MenuItem>
+                  <MenuItem value="HR_APPROVED">HR Approved</MenuItem>
+                  <MenuItem value="WAITING_DOCUMENT_UPLOAD">Waiting Document Upload</MenuItem>
+                  <MenuItem value="DOCUMENTS_SUBMITTED">Documents Submitted</MenuItem>
+                  <MenuItem value="HR_DOCUMENT_VERIFIED">HR Document Verified</MenuItem>
+                  <MenuItem value="FINANCE_REVIEW_PENDING">Finance Review Pending</MenuItem>
+                  <MenuItem value="VOUCHER_GENERATED">Voucher Generated</MenuItem>
+                  <MenuItem value="SENT_TO_SAP">Sent to SAP</MenuItem>
+                  <MenuItem value="PAID">Paid</MenuItem>
+                  <MenuItem value="HR_REJECTED">HR Rejected</MenuItem>
+                  <MenuItem value="EMPLOYEE_CLARIFICATION_REQUIRED">Clarification Required</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+
+            <Grid item xs={12} sm={3}>
+              <TextField
+                fullWidth
+                size="small"
+                label="Employee ID"
+                placeholder="e.g. EMP001"
+                value={filterEmpId}
+                onChange={(e) => setFilterEmpId(e.target.value)}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={3}>
+              <Button
+                fullWidth
+                variant="contained"
+                onClick={handleApplyFilters}
+                disabled={loading}
+                sx={{ 
+                  bgcolor: '#1E8449', 
+                  '&:hover': { bgcolor: '#196F3D' }, 
+                  textTransform: 'none', 
+                  fontWeight: 700, 
+                  py: 1,
+                  borderRadius: 2
+                }}
+              >
+                Apply Filters
+              </Button>
+            </Grid>
+          </Grid>
+        </Card>
+
+        {/* Summary Preview Section */}
+        <Box>
+          <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36', mb: 2 }}>
+            Summary Preview
+          </Typography>
+          <Grid container spacing={2.5}>
+            {[
+              { label: 'Total Requests', count: stats.total, border: '#0A3D62' },
+              { label: 'Pending', count: stats.pending, border: '#D4AC0D' },
+              { label: 'Approved', count: stats.approved, border: '#2980B9' },
+              { label: 'Sent To SAP', count: stats.sentToSap, border: '#2471A3' },
+              { label: 'Paid', count: stats.paid, border: '#117A65' }
+            ].map((card, i) => (
+              <Grid item xs={12} sm={2.4} key={i}>
+                <Card variant="outlined" sx={{ borderRadius: 2.5, borderLeft: `5px solid ${card.border}`, borderColor: 'rgba(0,0,0,0.06)' }}>
+                  <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase' }}>
+                      {card.label}
+                    </Typography>
+                    <Typography variant="h5" sx={{ fontWeight: 800, color: card.border, mt: 0.5 }}>
+                      {loading ? <CircularProgress size={20} color="inherit" /> : card.count}
+                    </Typography>
+                  </CardContent>
+                </Card>
+              </Grid>
+            ))}
+          </Grid>
+        </Box>
+
+        {/* Recent Matching Records Table */}
+        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', background: '#fff', p: 3 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36', mb: 2 }}>
+            Recent Matching Records
+          </Typography>
+
+          <TableContainer component={Paper} elevation={0} sx={{ border: '1px solid #E5E7EB', borderRadius: 2.5 }}>
+            <Table>
+              <TableHead sx={{ bgcolor: '#F9FAFB' }}>
+                <TableRow>
+                  <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Employee ID</TableCell>
+                  <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Employee Name</TableCell>
+                  <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Claim ID</TableCell>
+                  <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Current Status</TableCell>
+                  <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Last Updated</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={5} align="center" sx={{ py: 6 }}>
+                      <CircularProgress size={24} sx={{ mr: 1.5 }} /> Loading preview rows...
+                    </TableCell>
+                  </TableRow>
+                ) : previewRecords.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} align="center" sx={{ py: 6, color: 'text.secondary' }}>
+                      No matching records found.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  previewRecords.map((row, idx) => {
+                    const statusChip = getStatusChipColor(row.request_status);
+                    return (
+                      <TableRow key={idx} hover>
+                        <TableCell sx={{ fontWeight: 700, color: '#2C3E50' }}>{row.employee_id.toUpperCase()}</TableCell>
+                        <TableCell sx={{ fontWeight: 600 }}>{row.employee_name}</TableCell>
+                        <TableCell sx={{ fontWeight: 500 }}>{row.claim_id || 'N/A'}</TableCell>
+                        <TableCell>
+                          <Chip 
+                            label={getFriendlyEhcStatus(row.request_status)} 
+                            size="small" 
+                            sx={{ bgcolor: statusChip.bg, color: statusChip.color, fontWeight: 700 }} 
+                          />
+                        </TableCell>
+                        <TableCell>
+                          {row.updated_at ? new Date(row.updated_at).toLocaleString('en-GB', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: false
+                          }).replace(',', '') : 'N/A'}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+
+          {/* Download Button container */}
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 3.5 }}>
+            <Button
+              variant="contained"
+              disabled={exporting || loading}
+              onClick={handleDownloadExcel}
+              startIcon={exporting ? <CircularProgress size={18} color="inherit" /> : <FileDownload />}
+              sx={{ 
+                bgcolor: '#0A3D62', 
+                '&:hover': { bgcolor: '#072b47' }, 
+                textTransform: 'none', 
+                fontWeight: 700, 
+                px: 4,
+                py: 1.2,
+                borderRadius: 2
+              }}
+            >
+              {exporting ? 'Generating Report...' : 'Download EHC Excel'}
+            </Button>
+          </Box>
+        </Card>
+
+      </Box>
+
+      {/* Snackbar feedback */}
+      <Snackbar open={toast.open} autoHideDuration={5000} onClose={() => setToast({ ...toast, open: false })}>
+        <Alert severity={toast.severity} onClose={() => setToast({ ...toast, open: false })} sx={{ borderRadius: 2, boxShadow: '0 4px 15px rgba(0,0,0,0.15)' }}>
+          {toast.msg}
+        </Alert>
+      </Snackbar>
+    </DashboardLayout>
   );
 };

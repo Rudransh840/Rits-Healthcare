@@ -108,17 +108,30 @@ router.post('/payment-update', async (req, res) => {
     );
 
     if (claimDetails && claimDetails.length > 0 && claimDetails[0].claim_type === 'Health Checkup') {
-      const claim = claimDetails[0];
-      const currentYear = new Date().getFullYear();
-      await db.promise().query(
-        `UPDATE ehc_master SET request_status = 'PAID' WHERE employee_id = ? AND (claim_id = ? OR ehc_year = ?)`,
-        [claim.employee_id, claimId, currentYear]
+      const [[ehcMaster]] = await db.promise().query(
+        'SELECT employee_id, ehc_year, request_status FROM ehc_master WHERE claim_id = ?',
+        [claimId]
       );
-      await db.promise().query(
-        `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
-         VALUES (?, ?, 'PAID', ?, 'SYSTEM', 'SYSTEM')`,
-        [claim.employee_id, currentYear, `Payment confirmed by SAP. Ref: ${sap_reference}`]
-      );
+      if (ehcMaster) {
+        if (ehcMaster.request_status !== 'PAID') {
+          await db.promise().query(
+            "UPDATE ehc_master SET request_status = 'PAID' WHERE claim_id = ?",
+            [claimId]
+          );
+        }
+
+        const [existingPaid] = await db.promise().query(
+          "SELECT id FROM ehc_status_history WHERE employee_id = ? AND ehc_year = ? AND status = 'PAID'",
+          [ehcMaster.employee_id, ehcMaster.ehc_year]
+        );
+        if (existingPaid.length === 0) {
+          await db.promise().query(
+            `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
+             VALUES (?, ?, 'PAID', 'Payment released successfully', 'SYSTEM', 'SYSTEM')`,
+            [ehcMaster.employee_id, ehcMaster.ehc_year]
+          );
+        }
+      }
     }
 
     // 9. Send email notification to employee
