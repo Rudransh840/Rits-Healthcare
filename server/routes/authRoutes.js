@@ -118,7 +118,7 @@ router.get('/me', verifyToken, async (req, res) => {
 
     // Fetch dependants list from database (only active dependants)
     const [depRows] = await db.promise().query(
-      'SELECT id, name, relationship AS relation, DATE_FORMAT(dob, "%Y-%m-%d") AS dob, gender, blood_group, mobile FROM dependants WHERE employee_id = ? AND active = TRUE',
+      'SELECT id, name, relationship AS relation, DATE_FORMAT(dob, "%Y-%m-%d") AS dob, gender, blood_group, mobile FROM dependents WHERE employee_id = ? AND active = TRUE',
       [employee.employee_id]
     );
 
@@ -215,7 +215,7 @@ router.post('/complete-first-login', verifyToken, async (req, res) => {
       for (const dep of dependants) {
         if (!dep.name) continue;
         await db.promise().query(
-          `INSERT INTO dependants (employee_id, name, relationship, dob, gender)
+          `INSERT INTO dependents (employee_id, name, relationship, dob, gender)
            VALUES (?, ?, ?, ?, ?)`,
           [
             username,

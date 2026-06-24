@@ -4,9 +4,9 @@
 export const ROLE_ROUTES = {
   EMPLOYEE: '/employee-dashboard',
   HR: '/approve-reject',
-  FINANCE: '/finance-dashboard',
-  FINANCE_PREPARER: '/finance-dashboard',
-  FINANCE_CHECKER: '/finance-dashboard',
+  FINANCE: '/finance/reimbursement-review',
+  FINANCE_PREPARER: '/finance/reimbursement-review',
+  FINANCE_CHECKER: '/finance/reimbursement-review',
   ADMIN: '/admin-dashboard',
   HOSPITAL: '/hospital/dashboard',
 };

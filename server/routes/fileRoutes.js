@@ -8,6 +8,8 @@ const db = require('../config/db');
 // const File = require('../models/File'); // Backup
 // const Employee = require('../models/Employee'); // Backup
 const { verifyToken, authorizeRoles } = require('../middleware/auth');
+const { assignNextFinance } = require('../services/assignmentService');
+const { verifyClaimOwnership } = require('../middleware/claimOwnership');
 
 const router = express.Router();
 
@@ -116,7 +118,9 @@ const mapClaim = (row, userRole, claimApprovals = [], claimDocs = []) => {
     voucherNumber: row.voucherNumber || null,
     voucherStatus: row.voucherStatus || null,
     sapReference: row.sapReference || null,
-    paymentDate: row.paymentDate || null
+    paymentDate: row.paymentDate || null,
+    assigned_hr_id: row.assigned_hr_id || null,
+    assigned_finance_id: row.assigned_finance_id || null
   };
 };
 
@@ -302,6 +306,8 @@ router.get('/my-claims', verifyToken, async (req, res) => {
         v.sap_reference AS sapReference,
         v.payment_date AS paymentDate,
         SUBSTRING_INDEX(c.document_url, '/', -1) AS filename,
+        m.assigned_hr_id AS assigned_hr_id,
+        m.assigned_finance_id AS assigned_finance_id,
         CASE 
           WHEN c.document_url LIKE '%.pdf' THEN 'application/pdf'
           WHEN c.document_url LIKE '%.png' THEN 'image/png'
@@ -313,6 +319,7 @@ router.get('/my-claims', verifyToken, async (req, res) => {
       LEFT JOIN hospitals h ON c.hospital_id = h.id
       LEFT JOIN payments p ON c.id = p.claim_id
       LEFT JOIN vouchers v ON c.id = v.claim_id
+      LEFT JOIN ehc_master m ON c.id = m.claim_id
       LEFT JOIN (
         SELECT claim_id, remarks, approved_at 
         FROM approvals 
@@ -322,6 +329,10 @@ router.get('/my-claims', verifyToken, async (req, res) => {
       ORDER BY c.created_at DESC`,
       [req.user.employee_id]
     );
+
+    console.log("JWT User:", req.user);
+    console.log("Employee ID Used:", req.user.employee_id);
+    console.log("Claims Found:", rows.length);
 
     const [approvals] = await db.promise().query(
       `SELECT claim_id, remarks, approved_at 
@@ -376,6 +387,8 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'AD
         v.sap_reference AS sapReference,
         v.payment_date AS paymentDate,
         SUBSTRING_INDEX(c.document_url, '/', -1) AS filename,
+        m.assigned_hr_id AS assigned_hr_id,
+        m.assigned_finance_id AS assigned_finance_id,
         CASE 
           WHEN c.document_url LIKE '%.pdf' THEN 'application/pdf'
           WHEN c.document_url LIKE '%.png' THEN 'image/png'
@@ -386,6 +399,7 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'AD
       JOIN employees e ON c.employee_id = e.employee_id
       LEFT JOIN payments p ON c.id = p.claim_id
       LEFT JOIN vouchers v ON c.id = v.claim_id
+      LEFT JOIN ehc_master m ON c.id = m.claim_id
       LEFT JOIN (
         SELECT claim_id, remarks 
         FROM approvals 
@@ -398,13 +412,13 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'AD
       // Admins see all non-finalized, non-rejected claims
       query += " WHERE c.status IN ('PENDING', 'HR_VERIFICATION_PENDING', 'HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'VOUCHER_GENERATED')";
     } else if (req.user.role === 'HR') {
-      // HR sees PENDING and HR_VERIFICATION_PENDING claims
-      query += " WHERE c.status IN ('PENDING', 'HR_VERIFICATION_PENDING') AND c.created_by != ?";
-      params.push(req.user.id);
+      // HR sees PENDING and HR_VERIFICATION_PENDING claims (EHC assigned strictly to logged in HR)
+      query += " WHERE c.status IN ('PENDING', 'HR_VERIFICATION_PENDING') AND c.created_by != ? AND (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?)";
+      params.push(req.user.id, req.user.employee_id);
     } else if (req.user.role === 'FINANCE_PREPARER') {
-      // Finance Preparer sees claims waiting for preparer review, checker approved, and voucher generated/sent to SAP
-      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'VOUCHER_GENERATED', 'FINANCE_APPROVED') AND c.created_by != ?";
-      params.push(req.user.id);
+      // Finance Preparer sees claims assigned to them
+      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'VOUCHER_GENERATED', 'FINANCE_APPROVED') AND c.created_by != ? AND (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?)";
+      params.push(req.user.id, req.user.employee_id);
     }
 
     query += ' ORDER BY c.created_at ASC';
@@ -437,26 +451,58 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'AD
  */
 router.get('/hr-dashboard-stats', verifyToken, authorizeRoles('HR', 'ADMIN'), async (req, res) => {
   try {
-    const [countsRows] = await db.promise().query(`
+    let queryCounts = `
       SELECT 
-        COALESCE(SUM(CASE WHEN status IN ('PENDING', 'HR_VERIFICATION_PENDING', 'DOCUMENTS_SUBMITTED') THEN 1 ELSE 0 END), 0) as pendingCount,
-        COALESCE(SUM(CASE WHEN status IN ('HR_APPROVED', 'PAID') THEN 1 ELSE 0 END), 0) as approvedCount,
-        COALESCE(SUM(CASE WHEN status IN ('HR_REJECTED', 'REJECTED') THEN 1 ELSE 0 END), 0) as rejectedCount
-      FROM claims
-    `);
-    const counts = countsRows[0];
+        COALESCE(SUM(CASE WHEN c.status IN ('PENDING', 'HR_VERIFICATION_PENDING', 'DOCUMENTS_SUBMITTED') THEN 1 ELSE 0 END), 0) as pendingCount,
+        COALESCE(SUM(CASE WHEN c.status IN ('HR_APPROVED', 'PAID') THEN 1 ELSE 0 END), 0) as approvedCount,
+        COALESCE(SUM(CASE WHEN c.status IN ('HR_REJECTED', 'REJECTED') THEN 1 ELSE 0 END), 0) as rejectedCount
+      FROM claims c
+    `;
 
-    const [valueRows] = await db.promise().query(`
-      SELECT COALESCE(SUM(amount), 0) AS claimsValueToday
-      FROM claims
-      WHERE status IN ('HR_APPROVED', 'FINANCE_APPROVED', 'APPROVED', 'PAID')
-        AND id IN (
+    let queryValue = `
+      SELECT COALESCE(SUM(c.amount), 0) AS claimsValueToday
+      FROM claims c
+      WHERE c.status IN ('HR_APPROVED', 'FINANCE_APPROVED', 'APPROVED', 'PAID')
+        AND c.id IN (
           SELECT DISTINCT claim_id 
           FROM approvals 
           WHERE action_taken = 'APPROVED' 
             AND DATE(approved_at) = CURDATE()
         )
-    `);
+    `;
+
+    let params = [];
+    if (req.user.role === 'HR') {
+      queryCounts = `
+        SELECT 
+          COALESCE(SUM(CASE WHEN c.status IN ('PENDING', 'HR_VERIFICATION_PENDING', 'DOCUMENTS_SUBMITTED') THEN 1 ELSE 0 END), 0) as pendingCount,
+          COALESCE(SUM(CASE WHEN c.status IN ('HR_APPROVED', 'PAID') THEN 1 ELSE 0 END), 0) as approvedCount,
+          COALESCE(SUM(CASE WHEN c.status IN ('HR_REJECTED', 'REJECTED') THEN 1 ELSE 0 END), 0) as rejectedCount
+        FROM claims c
+        LEFT JOIN ehc_master m ON c.id = m.claim_id
+        WHERE (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?)
+      `;
+
+      queryValue = `
+        SELECT COALESCE(SUM(c.amount), 0) AS claimsValueToday
+        FROM claims c
+        LEFT JOIN ehc_master m ON c.id = m.claim_id
+        WHERE c.status IN ('HR_APPROVED', 'FINANCE_APPROVED', 'APPROVED', 'PAID')
+          AND (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?)
+          AND c.id IN (
+            SELECT DISTINCT claim_id 
+            FROM approvals 
+            WHERE action_taken = 'APPROVED' 
+              AND DATE(approved_at) = CURDATE()
+          )
+      `;
+      params = [req.user.employee_id];
+    }
+
+    const [countsRows] = await db.promise().query(queryCounts, params);
+    const counts = countsRows[0];
+
+    const [valueRows] = await db.promise().query(queryValue, params);
     const totalClaimsValue = valueRows[0].claimsValueToday;
 
     res.json({
@@ -610,7 +656,7 @@ console.log("REQ USER:", req.user);
  * @desc    Verify and forward EHC documents to Finance
  * @access  Private (HR, ADMIN)
  */
-router.post('/forward-to-finance/:id', verifyToken, authorizeRoles('HR', 'ADMIN'), upload.single('recommendationLetter'), async (req, res) => {
+router.post('/forward-to-finance/:id', verifyToken, authorizeRoles('HR', 'ADMIN'), verifyClaimOwnership, upload.single('recommendationLetter'), async (req, res) => {
   const { id } = req.params;
   const { employeeAcknowledgement, hrRecommendation, recommendationAmount, remarks } = req.body;
 
@@ -680,9 +726,11 @@ router.post('/forward-to-finance/:id', verifyToken, authorizeRoles('HR', 'ADMIN'
         [id]
       );
       if (ehcMaster) {
+        const assignedFinanceId = await assignNextFinance(ehcMaster.employee_id);
+
         await db.promise().query(
-          `UPDATE ehc_master SET request_status = 'FINANCE_REVIEW_PENDING' WHERE claim_id = ?`,
-          [id]
+          `UPDATE ehc_master SET request_status = 'FINANCE_REVIEW_PENDING', assigned_finance_id = ? WHERE claim_id = ?`,
+          [assignedFinanceId, id]
         );
         await db.promise().query(
           `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
@@ -747,6 +795,8 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'
         v.sap_reference AS sapReference,
         v.payment_date AS paymentDate,
         SUBSTRING_INDEX(c.document_url, '/', -1) AS filename,
+        m.assigned_hr_id AS assigned_hr_id,
+        m.assigned_finance_id AS assigned_finance_id,
         CASE 
           WHEN c.document_url LIKE '%.pdf' THEN 'application/pdf'
           WHEN c.document_url LIKE '%.png' THEN 'image/png'
@@ -758,6 +808,7 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'
       LEFT JOIN hospitals h ON c.hospital_id = h.id
       LEFT JOIN payments p ON c.id = p.claim_id
       LEFT JOIN vouchers v ON c.id = v.claim_id
+      LEFT JOIN ehc_master m ON c.id = m.claim_id
       LEFT JOIN (
         SELECT claim_id, remarks, approved_at 
         FROM approvals 
@@ -768,9 +819,11 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'
     let params = [];
     if (req.user.role === 'HR') {
       // HR sees PENDING, CLARIFICATION_REQUIRED, EMPLOYEE_CLARIFICATION_REQUIRED, HR_CLARIFICATION_REQUIRED, FINANCE_PREPARER_CLARIFICATION_REQUIRED, WAITING_DOCUMENT_UPLOAD, DOCUMENTS_SUBMITTED, HR_VERIFICATION_PENDING, FINANCE_REVIEW_PENDING, and approved/rejected/voucher statuses
-      query += " WHERE c.status IN ('PENDING', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'WAITING_DOCUMENT_UPLOAD', 'DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING', 'FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'HR_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID', 'HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED')";
+      query += " WHERE c.status IN ('PENDING', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'WAITING_DOCUMENT_UPLOAD', 'DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING', 'FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'HR_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID', 'HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED') AND (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?)";
+      params.push(req.user.employee_id);
     } else if (req.user.role === 'FINANCE_PREPARER') {
-      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'HR_VERIFICATION_PENDING', 'REJECTED')";
+      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'HR_VERIFICATION_PENDING', 'REJECTED') AND (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?)";
+      params.push(req.user.employee_id);
     }
 
     console.log("SQL:", query);
@@ -848,7 +901,7 @@ router.get('/claims/:id/history', verifyToken, async (req, res) => {
  * @desc    Approve or Reject reimbursement claim / document (multi-stage pipeline)
  * @access  Private (HR, FINANCE, ADMIN, SBU)
  */
-router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'), async (req, res) => {
+router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'), verifyClaimOwnership, async (req, res) => {
   const { id } = req.params;
   const { status, remarks } = req.body;
   const effectiveRole = (req.body.role === 'EMPLOYEE' && ['HR', 'ADMIN'].includes(req.user.role)) ? 'EMPLOYEE' : req.user.role;

@@ -55,7 +55,7 @@ import {
   CloudUpload,
 } from '@mui/icons-material';
 import DashboardLayout from '../layouts/DashboardLayout';
-import { apiClient } from '../services/authService';
+import authService, { apiClient } from '../services/authService';
 
 const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
 
@@ -1451,7 +1451,9 @@ export const HrWaitingDocsPage = () => {
         hrRecommendation: claim.hrRecommendation || 0,
         hrRecommendationLetter: claim.hrRecommendationLetter || '',
         hrRecommendedAmount: claim.hrRecommendedAmount || null,
-        hrRemarks: claim.hrRemarks || ''
+        hrRemarks: claim.hrRemarks || '',
+        assigned_hr_id: claim.assigned_hr_id || null,
+        assigned_finance_id: claim.assigned_finance_id || null
       }));
 
       setRequests(displayClaims);
@@ -2160,22 +2162,35 @@ export const HrWaitingDocsPage = () => {
             </Box>
 
             {/* Footer Actions */}
+
             <Box sx={{ px: 3, py: 2.5, borderTop: '1px solid rgba(0,0,0,0.06)', bgcolor: '#F9FAFB' }}>
-              <Button
-                fullWidth
-                variant="contained"
-                disabled={!isValid || submitting}
-                onClick={handleForwardToFinance}
-                sx={{
-                  py: 1.2,
-                  bgcolor: '#27AE60',
-                  '&:hover': { bgcolor: '#219653' },
-                  fontWeight: 700,
-                  textTransform: 'none'
-                }}
-              >
-                {submitting ? <CircularProgress size={20} sx={{ color: '#fff' }} /> : 'Forward to Finance'}
-              </Button>
+              {(() => {
+                console.log("Logged HR:", authService.getEmpNo());
+                console.log("Assigned HR:", selectedReq.assigned_hr_id);
+                console.log("Selected Request:", selectedReq);
+                return null;
+              })()}
+              {selectedReq.assigned_hr_id?.toUpperCase() === authService.getEmpNo()?.toUpperCase() ? (
+                <Button
+                  fullWidth
+                  variant="contained"
+                  disabled={!isValid || submitting}
+                  onClick={handleForwardToFinance}
+                  sx={{
+                    py: 1.2,
+                    bgcolor: '#27AE60',
+                    '&:hover': { bgcolor: '#219653' },
+                    fontWeight: 700,
+                    textTransform: 'none'
+                  }}
+                >
+                  {submitting ? <CircularProgress size={20} sx={{ color: '#fff' }} /> : 'Forward to Finance'}
+                </Button>
+              ) : (
+                <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', fontStyle: 'italic', fontWeight: 600 }}>
+                  This request is assigned to another HR. You cannot perform actions on it.
+                </Typography>
+              )}
             </Box>
           </Box>
         )}

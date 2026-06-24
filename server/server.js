@@ -15,6 +15,7 @@ const notificationRoutes = require('./routes/notificationRoutes');
 const financeRoutes = require('./routes/financeRoutes');
 const hospitalRoutes = require('./routes/hospitalRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
+const dashboardRoutes = require('./routes/dashboardRoutes');
 const voucherRoutes = require('./routes/voucherRoutes');
 const sapRoutes = require('./routes/sapRoutes');
 const ehcRoutes = require('./routes/ehcRoutes');
@@ -110,6 +111,7 @@ app.use('/api/vouchers', voucherRoutes);
 app.use('/api/sap', sapRoutes);
 app.use('/api/hospitals', hospitalRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ehc', ehcRoutes);
 //app.use('/api', testEmailRoute); // for testing email
 

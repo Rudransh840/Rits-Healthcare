@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../config/db');
 const { verifyToken } = require('../middleware/auth');
+const { assignNextHR } = require('../services/assignmentService');
 
 const router = express.Router();
 
@@ -96,14 +97,18 @@ router.post('/request', verifyToken, async (req, res) => {
     const category = req.body.category || null;
     const hospitalId = req.body.hospitalId || req.body.hospital_id || null;
 
+    // Assign next HR in Round Robin, excluding the request creator
+    const assignedHrId = await assignNextHR(resolvedId);
+
+
     try {
       // Insert into ehc_master
       await db.promise().query(
         `INSERT INTO ehc_master (
           employee_id, ehc_year, employee_name, gender, dob, age, blood_group, mobile, email, 
           address, designation, department, employment_placement, category, eligibility_status, 
-          request_status, requested_by, request_scope, hospital_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ELIGIBLE', 'REQUEST_RAISED', ?, ?, ?)`,
+          request_status, requested_by, request_scope, hospital_id, assigned_hr_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ELIGIBLE', 'REQUEST_RAISED', ?, ?, ?, ?)`,
         [
           resolvedId,
           currentYear,
@@ -121,7 +126,8 @@ router.post('/request', verifyToken, async (req, res) => {
           category,
           resolvedId,
           requestScope,
-          hospitalId
+          hospitalId,
+          assignedHrId
         ]
       );
     } catch (dbErr) {
@@ -259,7 +265,7 @@ router.get('/dependants', verifyToken, async (req, res) => {
       const [rows] = await db.promise().query(
         `SELECT id, employee_id, name, relationship, DATE_FORMAT(dob, "%Y-%m-%d") AS dob, 
                 gender, blood_group, mobile, active 
-         FROM dependants WHERE employee_id = ? AND active = 1`,
+         FROM dependents WHERE employee_id = ? AND active = 1`,
         [resolvedId]
       );
       dependantsList = rows;

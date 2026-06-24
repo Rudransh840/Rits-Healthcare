@@ -220,7 +220,7 @@ router.get('/:employeeId/dependants', verifyToken, async (req, res) => {
     const { employeeId } = req.params;
 
     const [rows] = await db.promise().query(
-      'SELECT id, name, relationship, DATE_FORMAT(dob, "%Y-%m-%d") AS dob, gender, blood_group, mobile FROM dependants WHERE employee_id = ? AND active = TRUE',
+      'SELECT id, name, relationship, DATE_FORMAT(dob, "%Y-%m-%d") AS dob, gender, blood_group, mobile FROM dependents WHERE employee_id = ? AND active = TRUE',
       [employeeId]
     );
 
@@ -249,7 +249,7 @@ router.post('/dependants', verifyToken, async (req, res) => {
     } = req.body;
 
     await db.promise().query(
-      `INSERT INTO dependants
+      `INSERT INTO dependents
       (employee_id, name, relationship, dob, gender, blood_group, mobile, active)
       VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)`,
       [
@@ -283,7 +283,7 @@ router.put('/dependants/:id', verifyToken, async (req, res) => {
     const { name, relationship, dob, gender, blood_group, mobile } = req.body;
 
     await db.promise().query(
-      `UPDATE dependants SET 
+      `UPDATE dependents SET 
         name = ?, 
         relationship = ?, 
         dob = ?, 
@@ -319,7 +319,7 @@ router.delete('/dependants/:id', verifyToken, async (req, res) => {
     const { id } = req.params;
 
     await db.promise().query(
-      'UPDATE dependants SET active = FALSE WHERE id = ?',
+      'UPDATE dependents SET active = FALSE WHERE id = ?',
       [id]
     );
 

@@ -1432,7 +1432,9 @@ export const ApproveRejectPage = () => {
           additional_documents: claim.additional_documents || [],
           rejectedBy: claim.rejectedBy || '',
           rejectionReason: claim.rejectionReason || '',
-          rejectionDate: claim.rejectionDate || null
+          rejectionDate: claim.rejectionDate || null,
+          assigned_hr_id: claim.assigned_hr_id || null,
+          assigned_finance_id: claim.assigned_finance_id || null
         };
       });
       setRequests(mapped);
@@ -2388,73 +2390,81 @@ export const ApproveRejectPage = () => {
               </Box>
 
               {/* Drawer Action Bottom Section Bar */}
-              <Box sx={{ px: 3, py: 2.5, borderTop: '1px solid rgba(0,0,0,0.06)', bgcolor: '#F9FAFB' }}>
-                <Grid container spacing={2}>
+              {['PENDING', 'HR_VERIFICATION_PENDING', 'DOCUMENTS_SUBMITTED'].includes(selectedReq.rawStatus) && (
+                <Box sx={{ px: 3, py: 2.5, borderTop: '1px solid rgba(0,0,0,0.06)', bgcolor: '#F9FAFB' }}>
+                  {(selectedReq.type !== 'Health Checkup' || selectedReq.assigned_hr_id?.toUpperCase() === authService.getEmpNo()?.toUpperCase()) ? (
+                    <Grid container spacing={2}>
 
-                  {/* Reject Request */}
-                  <Grid item xs={4}>
-                    <Button
-                      fullWidth
-                      variant="outlined"
-                      color="error"
-                      onClick={() => setRejectionDialogOpen(true)}
-                      sx={{
-                        py: 1,
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
-                        textTransform: 'none',
-                        borderRadius: 2,
-                        borderColor: 'rgba(192,57,43,0.3)',
-                        '&:hover': { bgcolor: '#FDEDEC', borderColor: '#C0392B' }
-                      }}
-                    >
-                      Reject
-                    </Button>
-                  </Grid>
+                      {/* Reject Request */}
+                      <Grid item xs={4}>
+                        <Button
+                          fullWidth
+                          variant="outlined"
+                          color="error"
+                          onClick={() => setRejectionDialogOpen(true)}
+                          sx={{
+                            py: 1,
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            textTransform: 'none',
+                            borderRadius: 2,
+                            borderColor: 'rgba(192,57,43,0.3)',
+                            '&:hover': { bgcolor: '#FDEDEC', borderColor: '#C0392B' }
+                          }}
+                        >
+                          Reject
+                        </Button>
+                      </Grid>
 
-                  {/* Request Clarification (Under Review) */}
-                  <Grid item xs={4}>
-                    <Button
-                      fullWidth
-                      variant="outlined"
-                      onClick={() => setClarifyDialogOpen(true)}
-                      sx={{
-                        py: 1,
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
-                        textTransform: 'none',
-                        borderRadius: 2,
-                        color: '#2980B9',
-                        borderColor: 'rgba(41,128,185,0.3)',
-                        '&:hover': { bgcolor: '#EBF5FB', borderColor: '#2980B9' }
-                      }}
-                    >
-                      Clarify
-                    </Button>
-                  </Grid>
+                      {/* Request Clarification (Under Review) */}
+                      <Grid item xs={4}>
+                        <Button
+                          fullWidth
+                          variant="outlined"
+                          onClick={() => setClarifyDialogOpen(true)}
+                          sx={{
+                            py: 1,
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            textTransform: 'none',
+                            borderRadius: 2,
+                            color: '#2980B9',
+                            borderColor: 'rgba(41,128,185,0.3)',
+                            '&:hover': { bgcolor: '#EBF5FB', borderColor: '#2980B9' }
+                          }}
+                        >
+                          Clarify
+                        </Button>
+                      </Grid>
 
-                  {/* Approve Request */}
-                  <Grid item xs={4}>
-                    <Button
-                      fullWidth
-                      variant="contained"
-                      onClick={() => handleAction('APPROVED')}
-                      sx={{
-                        py: 1,
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
-                        textTransform: 'none',
-                        borderRadius: 2,
-                        bgcolor: '#27AE60',
-                        '&:hover': { bgcolor: '#219653' }
-                      }}
-                    >
-                      Approve
-                    </Button>
-                  </Grid>
+                      {/* Approve Request */}
+                      <Grid item xs={4}>
+                        <Button
+                          fullWidth
+                          variant="contained"
+                          onClick={() => handleAction('APPROVED')}
+                          sx={{
+                            py: 1,
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            textTransform: 'none',
+                            borderRadius: 2,
+                            bgcolor: '#27AE60',
+                            '&:hover': { bgcolor: '#219653' }
+                          }}
+                        >
+                          Approve
+                        </Button>
+                      </Grid>
 
-                </Grid>
-              </Box>
+                    </Grid>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', fontStyle: 'italic', fontWeight: 600 }}>
+                      This request is assigned to another HR. You cannot perform actions on it.
+                    </Typography>
+                  )}
+                </Box>
+              )}
 
             </Box>
           )}

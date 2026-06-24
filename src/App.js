@@ -93,8 +93,8 @@ function App() {
           <Route path="/employee/profile"      element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN', 'HOSPITAL']}><ProfilePage /></ProtectedRoute>} />
           <Route path="/employee/upload-bills" element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN', 'HOSPITAL']}><UploadBillPage /></ProtectedRoute>} />
           <Route path="/hr/dashboard"          element={<ProtectedRoute allowedRoles={['HR']}><HrDashboard /></ProtectedRoute>} />
-          <Route path="/finance/dashboard"     element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceExtendedDashboard /></ProtectedRoute>} />
-          <Route path="/finance-dashboard"     element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceExtendedDashboard /></ProtectedRoute>} />
+          <Route path="/finance/dashboard"     element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><FinanceExtendedDashboard /></ProtectedRoute>} />
+          <Route path="/finance-dashboard"     element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><FinanceExtendedDashboard /></ProtectedRoute>} />
           <Route path="/admin/dashboard"       element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} />
           <Route path="/admin-dashboard"       element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} />
 
@@ -118,8 +118,8 @@ function App() {
           <Route path="/checkup-request"  element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN', 'HOSPITAL']}><CheckupRequestPage /></ProtectedRoute>} />
           <Route path="/employee/upload-checkup" element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN', 'HOSPITAL']}><UploadCheckupDocsPage /></ProtectedRoute>} />
           <Route path="/approve-reject"   element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><ApproveRejectPage /></ProtectedRoute>} />
-          <Route path="/employee/my-claims" element={<ProtectedRoute allowedRoles={['EMPLOYEE']}><EmployeeClaimsPage /></ProtectedRoute>} />
-          <Route path="/employee/resolve-clarification/:claimId" element={<ProtectedRoute allowedRoles={['EMPLOYEE']}><ResolveClarificationPage /></ProtectedRoute>} />
+          <Route path="/employee/my-claims" element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><EmployeeClaimsPage /></ProtectedRoute>} />
+          <Route path="/employee/resolve-clarification/:claimId" element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><ResolveClarificationPage /></ProtectedRoute>} />
 
 
           {/* New HR Extended Pages (Role-based Protected Routes for HR and ADMIN only) */}
@@ -132,14 +132,14 @@ function App() {
           <Route path="/hr/analytics"                element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><HrAnalyticsPage /></ProtectedRoute>} />
 
           {/* New Finance Extended Pages (Role-based Protected Routes for FINANCE and ADMIN only) */}
-          <Route path="/finance/reimbursement-review" element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceReimbursementReviewPage /></ProtectedRoute>} />
-          <Route path="/finance/pending"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinancePendingPage /></ProtectedRoute>} />
-          <Route path="/finance/process"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceProcessPage /></ProtectedRoute>} />
-          <Route path="/finance/history"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceHistoryPage /></ProtectedRoute>} />
-          <Route path="/finance/settlement"          element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceSettlementPage /></ProtectedRoute>} />
-          <Route path="/finance/reports"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceReportsPage /></ProtectedRoute>} />
-          <Route path="/finance/export"              element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceExportPage /></ProtectedRoute>} />
-          <Route path="/finance/vouchers"            element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceVouchersPage /></ProtectedRoute>} />
+          <Route path="/finance/reimbursement-review" element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><FinanceReimbursementReviewPage /></ProtectedRoute>} />
+          <Route path="/finance/pending"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><FinancePendingPage /></ProtectedRoute>} />
+          <Route path="/finance/process"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><FinanceProcessPage /></ProtectedRoute>} />
+          <Route path="/finance/history"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><FinanceHistoryPage /></ProtectedRoute>} />
+          <Route path="/finance/settlement"          element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><FinanceSettlementPage /></ProtectedRoute>} />
+          <Route path="/finance/reports"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><FinanceReportsPage /></ProtectedRoute>} />
+          <Route path="/finance/export"              element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><FinanceExportPage /></ProtectedRoute>} />
+          <Route path="/finance/vouchers"            element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><FinanceVouchersPage /></ProtectedRoute>} />
 
           {/* New Admin Account Management Screens */}
           <Route path="/admin/directory"      element={<ProtectedRoute allowedRoles={['ADMIN']}><EmployeeDirectoryPage /></ProtectedRoute>} />

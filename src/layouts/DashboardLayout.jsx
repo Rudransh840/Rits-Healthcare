@@ -282,9 +282,9 @@ const DashboardLayout = ({ children, title }) => {
   const r = role.toUpperCase();
   const isHospital = r === 'HOSPITAL';
   const isAdmin = r === 'ADMIN';
-  const isEmployee = ['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN'].includes(r);
+  const isEmployee = ['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'].includes(r);
   const isHr = r === 'HR' || r === 'ADMIN';
-  const isFinance = ['FINANCE_PREPARER', 'ADMIN'].includes(r);
+  const isFinance = ['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'].includes(r);
 
   const sidebarContent = (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#0A3D62', borderRight: '1px solid #BDC3C7' }}>
@@ -424,7 +424,6 @@ const DashboardLayout = ({ children, title }) => {
                   
                   <Collapse in={openFinance} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
                     <List disablePadding>
-                      {renderItem('Finance Dashboard', '/finance-dashboard', <Dashboard sx={{ fontSize: 18 }} />, true)}
                       {renderItem('Reimbursement Review', '/finance/reimbursement-review', <FactCheck sx={{ fontSize: 18 }} />, true)}
                       {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Pending Reimbursements', '/finance/pending', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
                       {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Voucher Management', '/finance/vouchers', <Assignment sx={{ fontSize: 18 }} />, true)}
@@ -533,7 +532,16 @@ const DashboardLayout = ({ children, title }) => {
                   }
                 }}
               >
-                <MenuItem onClick={() => { handleMenuClose(); navigate(getDashboardRoute(role)); }}>
+                <MenuItem onClick={() => { 
+                  handleMenuClose(); 
+                  const r = role?.toUpperCase();
+                  const targetPath = r === 'HR'
+                    ? '/hr/dashboard'
+                    : ['FINANCE', 'FINANCE_PREPARER', 'FINANCE_CHECKER'].includes(r)
+                      ? '/finance/dashboard'
+                      : getDashboardRoute(role);
+                  navigate(targetPath); 
+                }}>
                   <ListItemIcon><Dashboard sx={{ fontSize: 18, color: '#0A3D62' }} /></ListItemIcon>
                   <ListItemText primary="Dashboard" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 600, color: '#2C3E50' }} />
                 </MenuItem>

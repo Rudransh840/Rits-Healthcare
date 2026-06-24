@@ -2,13 +2,17 @@ const db = require('../server/config/db');
 
 (async () => {
   try {
-    const [ehcMasterCols] = await db.promise().query('DESCRIBE ehc_master');
-    console.log('--- EHC MASTER COLUMNS ---');
-    console.table(ehcMasterCols);
+    const [ehcCols] = await db.promise().query('DESCRIBE ehc_master');
+    console.log('--- EHC_MASTER COLUMNS ---');
+    console.table(ehcCols);
 
-    const [ehcHistoryCols] = await db.promise().query('DESCRIBE ehc_status_history');
-    console.log('\n--- EHC STATUS HISTORY COLUMNS ---');
-    console.table(ehcHistoryCols);
+    const [trackerCols] = await db.promise().query('DESCRIBE assignment_tracker');
+    console.log('\n--- ASSIGNMENT_TRACKER COLUMNS ---');
+    console.table(trackerCols);
+
+    const [trackerRows] = await db.promise().query('SELECT * FROM assignment_tracker');
+    console.log('\n--- ASSIGNMENT_TRACKER ROWS ---');
+    console.table(trackerRows);
 
   } catch (err) {
     console.error(err);
