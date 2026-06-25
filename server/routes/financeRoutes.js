@@ -2,6 +2,8 @@ const express = require('express');
 const db = require('../config/db');
 const { verifyToken, authorizeRoles } = require('../middleware/auth');
 const { lazyAssignUnassignedFinanceClaims } = require('../services/assignmentService');
+const { getFinanceApprovedClaims } = require('../services/reportService');
+const { generateAndSendExcel } = require('../services/excelService');
 
 const router = express.Router();
 
@@ -50,6 +52,22 @@ router.get('/payments', verifyToken, authorizeRoles('FINANCE_PREPARER', 'ADMIN')
   } catch (error) {
     console.error('Fetch Finance Payments Error:', error);
     res.status(500).json({ message: 'Server error fetching payment logs' });
+  }
+});
+
+
+/**
+ * @route   GET /api/finance/reports/my-approved-claims
+ * @desc    Export claims assigned and approved by the logged-in Finance Preparer to Excel
+ * @access  Private (FINANCE_PREPARER, ADMIN)
+ */
+router.get('/reports/my-approved-claims', verifyToken, authorizeRoles('FINANCE_PREPARER', 'ADMIN'), async (req, res) => {
+  try {
+    const report = await getFinanceApprovedClaims(req.query, req.user);
+    await generateAndSendExcel(res, report.filename, report.sheets);
+  } catch (error) {
+    console.error('Export Finance Approved Claims Error:', error);
+    res.status(500).json({ message: 'Server error generating claims export' });
   }
 });
 

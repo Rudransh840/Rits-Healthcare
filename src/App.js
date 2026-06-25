@@ -46,7 +46,6 @@ import {
   FinanceProcessPage,
   FinanceHistoryPage,
   FinanceSettlementPage,
-  FinanceReportsPage,
   FinanceExportPage,
   FinanceReimbursementReviewPage,
   FinanceVouchersPage,
@@ -106,7 +105,7 @@ function App() {
           <Route path="/finance/process"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceProcessPage /></ProtectedRoute>} />
           <Route path="/finance/history"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceHistoryPage /></ProtectedRoute>} />
           <Route path="/finance/settlement"          element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceSettlementPage /></ProtectedRoute>} />
-          <Route path="/finance/reports"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceReportsPage /></ProtectedRoute>} />
+
           <Route path="/finance/export"              element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceExportPage /></ProtectedRoute>} />
           <Route path="/finance/vouchers"            element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER',  'ADMIN']}><FinanceVouchersPage /></ProtectedRoute>} />
 

@@ -408,8 +408,7 @@ const DashboardLayout = ({ children, title }) => {
                   {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Process Payments', '/finance/process', <AccountBalanceWallet sx={{ fontSize: 18 }} />, true)}
                   {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Payment History', '/finance/history', <History sx={{ fontSize: 18 }} />, true)}
                   {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Claim Settlement', '/finance/settlement', <Assignment sx={{ fontSize: 18 }} />, true)}
-                  {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Financial Reports', '/finance/reports', <Analytics sx={{ fontSize: 18 }} />, true)}
-                  {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Export Ledger', '/finance/export', <FileDownload sx={{ fontSize: 18 }} />, true)}
+                  {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('My Approved Claims', '/finance/export', <FileDownload sx={{ fontSize: 18 }} />, true)}
                 </List>
               </Collapse>
             </>

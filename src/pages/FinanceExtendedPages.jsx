@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ClaimTimeline, RejectionDialog, ClarificationDialog } from '../components/ClaimTimeline';
 import {
@@ -24,6 +24,7 @@ import {
   Snackbar,
   IconButton,
   Stack,
+  Checkbox,
   Tooltip,
   Dialog,
   DialogTitle,
@@ -1039,137 +1040,118 @@ export const FinanceSettlementPage = () => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ── 5. FINANCIAL REPORTS PAGE ────────────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────────────────────
-export const FinanceReportsPage = () => {
-  return (
-    <DashboardLayout title="Treasury Expenditure Distribution Reports">
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
-        <Box sx={{ background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', borderRadius: 3, p: 3, color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.08)' }}>
-          <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>Finance & Budgetary Reports</Typography>
-          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>Analyze healthcare expenditures budget curves, monthly medical cost disbursements, and division budgets.</Typography>
-        </Box>
-
-        <Grid container spacing={3.5}>
-          {/* Chart 1: Expenditure Analysis horizontal distribution */}
-          <Grid item xs={12} md={7}>
-            <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)' }}>
-              <Box sx={{ p: 2.5, borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Healthcare Budget Allotment vs Spent</Typography>
-                <TrendingUp sx={{ color: '#008080' }} />
-              </Box>
-              <CardContent sx={{ p: 3 }}>
-                <Box sx={{ width: '100%', height: 200, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-                  {[
-                    { name: 'Northern Region Division', limit: 'INR 15,00,000', pct: 68, spent: 1020000, color: '#0A3D62' },
-                    { name: 'Eastern Region Division', limit: 'INR 12,00,000', pct: 45, spent: 540000, color: '#008080' },
-                    { name: 'Corporate HQ Accounts', limit: 'INR 25,00,000', pct: 82, spent: 2050000, color: '#2980B9' }
-                  ].map((div, i) => (
-                    <Box key={i}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                        <Typography variant="caption" sx={{ fontWeight: 700 }}>{div.name} (Limit: {div.limit})</Typography>
-                        <Typography variant="caption" sx={{ fontWeight: 800, color: div.color }}>{formatCurrency(div.spent)} ({div.pct}%)</Typography>
-                      </Box>
-                      <Box sx={{ width: '100%', height: 10, bgcolor: '#F2F4F4', borderRadius: 5, overflow: 'hidden' }}>
-                        <Box sx={{ width: `${div.pct}%`, height: '100%', bgcolor: div.color, borderRadius: 5 }} />
-                      </Box>
-                    </Box>
-                  ))}
-                </Box>
-              </CardContent>
-            </Card>
-          </Grid>
-
-          {/* Chart 2: Medical Category Costs shares */}
-          <Grid item xs={12} md={5}>
-            <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)' }}>
-              <Box sx={{ p: 2.5, borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Medical Sanction Costs Categories Share</Typography>
-              </Box>
-              <CardContent sx={{ p: 3 }}>
-                <Stack spacing={2.5}>
-                  {[
-                    { name: 'Executive Checkups', pct: 45, color: '#0A3D62', total: 680000 },
-                    { name: 'Clinical Outpatient Bills', pct: 35, color: '#008080', total: 520000 },
-                    { name: 'Laboratory Diagnostics Scans', pct: 20, color: '#2980B9', total: 300000 }
-                  ].map((cat, i) => (
-                    <Box key={i} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Stack direction="row" spacing={1.5} alignItems="center">
-                        <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: cat.color }} />
-                        <Box>
-                          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.8rem' }}>{cat.name}</Typography>
-                          <Typography variant="caption" color="text.secondary">{formatCurrency(cat.total)}</Typography>
-                        </Box>
-                      </Stack>
-                      <Chip label={`${cat.pct}% Share`} size="small" sx={{ bgcolor: '#F2F4F4', fontSize: '0.64rem', fontWeight: 700 }} />
-                    </Box>
-                  ))}
-                </Stack>
-              </CardContent>
-            </Card>
-          </Grid>
-        </Grid>
-      </Box>
-    </DashboardLayout>
-  );
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// ── 6. EXPORT LEDGER PAGE ────────────────────────────────────────────────────
+// ── 5. EXPORT APPROVED CLAIMS PAGE ───────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const FinanceExportPage = () => {
-  const [toastOpen, setToastOpen] = useState(false);
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [statusFinanceApproved, setStatusFinanceApproved] = useState(true);
+  const [statusPaid, setStatusPaid] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [toast, setToast] = useState({ open: false, msg: '', severity: 'success' });
 
-  const handleExport = (e) => {
+  const handleExport = async (e) => {
     e.preventDefault();
-    setToastOpen(true);
+    if (!fromDate || !toDate) {
+      setToast({ open: true, msg: 'From Date and To Date are required.', severity: 'error' });
+      return;
+    }
+    if (!statusFinanceApproved && !statusPaid) {
+      setToast({ open: true, msg: 'Please select at least one status.', severity: 'error' });
+      return;
+    }
+
+    setExporting(true);
+    try {
+      const params = {};
+      if (fromDate) params.fromDate = fromDate;
+      if (toDate) params.toDate = toDate;
+
+      if (statusFinanceApproved && !statusPaid) {
+        params.status = 'FINANCE_APPROVED';
+      } else if (!statusFinanceApproved && statusPaid) {
+        params.status = 'PAID';
+      }
+
+      const response = await apiClient.get('/api/finance/reports/my-approved-claims', {
+        params,
+        responseType: 'blob',
+      });
+
+      let filename = '';
+      const disposition = response.headers['content-disposition'];
+      if (disposition && disposition.indexOf('attachment') !== -1) {
+        const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/;
+        const matches = filenameRegex.exec(disposition);
+        if (matches != null && matches[1]) {
+          filename = matches[1].replace(/['"]/g, '');
+        }
+      }
+
+      if (!filename) {
+        const d = new Date();
+        const YYYY = d.getFullYear();
+        const MM = String(d.getMonth() + 1).padStart(2, '0');
+        const DD = String(d.getDate()).padStart(2, '0');
+        filename = `My_Approved_Claims_${YYYY}-${MM}-${DD}.xlsx`;
+      }
+
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      setToast({ open: true, msg: 'Excel report downloaded successfully!', severity: 'success' });
+    } catch (err) {
+      console.error('Download EHC Excel Error:', err);
+      setToast({ open: true, msg: 'Failed to generate and download Excel export.', severity: 'error' });
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
-    <DashboardLayout title="Treasury General Ledger Dispatch Portal">
+    <DashboardLayout title="My Approved Claims">
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
         <Box sx={{ background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', borderRadius: 3, p: 3, color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.08)' }}>
-          <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>Export Strategic General Ledger</Typography>
-          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>Select dates, categories, and regions to export full audit ledger histories directly to Excel/CSV worksheets.</Typography>
+          <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>My Approved Claims</Typography>
+          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>Download Executive Health Checkup claims approved by you in Microsoft Excel format.</Typography>
         </Box>
 
-        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', maxwidth: 500, mx: 'auto', width: '100%' }}>
+        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', maxWidth: 500, mx: 'auto', width: '100%' }}>
           <Box sx={{ p: 2.5, bgcolor: '#F4F6F7', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>General Ledger Export Filters</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Export Filters</Typography>
           </Box>
           <CardContent sx={{ p: 3.5 }}>
             <form onSubmit={handleExport}>
               <Stack spacing={3}>
                 <Grid container spacing={2}>
                   <Grid item xs={6}>
-                    <TextField fullWidth type="date" label="Starting Date Range" size="small" InputLabelProps={{ shrink: true }} required />
+                    <TextField fullWidth type="date" label="From Date" size="small" InputLabelProps={{ shrink: true }} value={fromDate} onChange={(e) => setFromDate(e.target.value)} required />
                   </Grid>
                   <Grid item xs={6}>
-                    <TextField fullWidth type="date" label="Ending Date Range" size="small" InputLabelProps={{ shrink: true }} required />
+                    <TextField fullWidth type="date" label="To Date" size="small" InputLabelProps={{ shrink: true }} value={toDate} onChange={(e) => setToDate(e.target.value)} required />
                   </Grid>
                 </Grid>
 
-                <FormControl fullWidth size="small">
-                  <InputLabel>Ledger Category Filter</InputLabel>
-                  <Select defaultValue="ALL" label="Ledger Category Filter">
-                    <MenuItem value="ALL">All Financial Accounts Categories</MenuItem>
-                    <MenuItem value="EXECUTIVE_CHECKUP">Executive Health Checkup Expenses</MenuItem>
-                    <MenuItem value="OUTPATIENT_REIMBURSE">Outpatient Invoice Claims</MenuItem>
-                    <MenuItem value="HOSPITAL_DIRECT_SETTLE">Empanelled Direct Settlements</MenuItem>
-                  </Select>
-                </FormControl>
+                <Box>
+                  <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 1, color: 'text.secondary' }}>Claim Status Filter</Typography>
+                  <Stack direction="row" spacing={2}>
+                    <FormControlLabel
+                      control={<Checkbox checked={statusFinanceApproved} onChange={(e) => setStatusFinanceApproved(e.target.checked)} />}
+                      label="Finance Approved"
+                    />
+                    <FormControlLabel
+                      control={<Checkbox checked={statusPaid} onChange={(e) => setStatusPaid(e.target.checked)} />}
+                      label="Paid"
+                    />
+                  </Stack>
+                </Box>
 
-                <FormControl fullWidth size="small">
-                  <InputLabel>Dispatch Document Format</InputLabel>
-                  <Select defaultValue="EXCEL" label="Dispatch Document Format">
-                    <MenuItem value="EXCEL">Microsoft Excel Sheet (.xlsx)</MenuItem>
-                    <MenuItem value="CSV">Comma Separated Values (.csv)</MenuItem>
-                    <MenuItem value="PDF">Sanctioned Ledger Audit PDF Booklet (.pdf)</MenuItem>
-                  </Select>
-                </FormControl>
-
-                <Button type="submit" fullWidth variant="contained" startIcon={<FileDownload />} sx={{ bgcolor: '#0A3D62', fontWeight: 700, py: 1.2, borderRadius: 2 }}>
-                  Download Treasury Ledger
+                <Button type="submit" fullWidth variant="contained" disabled={exporting} startIcon={exporting ? <CircularProgress size={20} color="inherit" /> : <FileDownload />} sx={{ bgcolor: '#0A3D62', fontWeight: 700, py: 1.2, borderRadius: 2 }}>
+                  {exporting ? 'Exporting...' : 'Download Excel'}
                 </Button>
               </Stack>
             </form>
@@ -1177,8 +1159,8 @@ export const FinanceExportPage = () => {
         </Card>
       </Box>
 
-      <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
-        <Alert severity="success" onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>Assembling general ledger data... Excel download dispatch complete.</Alert>
+      <Snackbar open={toast.open} autoHideDuration={4000} onClose={() => setToast({ ...toast, open: false })}>
+        <Alert severity={toast.severity} onClose={() => setToast({ ...toast, open: false })} sx={{ fontWeight: 600 }}>{toast.msg}</Alert>
       </Snackbar>
     </DashboardLayout>
   );
