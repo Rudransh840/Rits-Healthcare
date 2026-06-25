@@ -114,28 +114,8 @@ const ProfilePage = () => {
         setEmergencyPhone(details.emergencyContact[0].phoneNo || '');
       }
     } catch (apiErr) {
-      console.warn('API connection offline, using fallback offline profile.');
-      setProfile({
-        empNo: authService.getEmpNo() || 'employee',
-        name: authService.getName() || 'Rahul Verma',
-        designation: 'Senior Systems Engineer',
-        curDiscipline: 'Information Technology',
-        dob: '1990-08-15',
-        doj: '2016-04-12',
-        sbu: authService.getSbu() || 'OPS',
-        placeOfPosting: 'Gurugram HQ',
-        empType: 'Permanent',
-        phoneNo: '+91 98765 43210',
-        email: 'rahul.verma@rites.com',
-        maleFemale: 'Male',
-        bloodGroup: 'O+',
-        permanentAddress: 'Flat 402, Sector 56, Gurugram, Haryana - 122011',
-        correspondenceAddress: 'Flat 402, Sector 56, Gurugram, Haryana - 122011',
-        profileCompleted: 100,
-        dependantDetails: [],
-        emergencyContact: [],
-        medicalHistory: ['Completed initial enrollment health questionnaire']
-      });
+      console.error('Failed to load profile:', apiErr);
+      setToast({ open: true, msg: 'Failed to load your profile. Please refresh the page.', severity: 'error' });
     } finally {
       setLoading(false);
     }
@@ -449,7 +429,6 @@ const ProfilePage = () => {
               </Typography>
               <Grid container spacing={3} sx={{ bgcolor: '#F8FAFC', p: 1.5, borderRadius: 2 }}>
                 <Grid item xs={12} sm={4}><TextField fullWidth label="Role Category" value={profile?.designation || 'EMPLOYEE'} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="SBU Unit Division" value={profile?.sbu || 'IT & Software'} disabled size="small" /></Grid>
                 <Grid item xs={12} sm={4}><TextField fullWidth label="Employment Placement" value={profile?.placeOfPosting || 'Corporate HQ'} disabled size="small" /></Grid>
                 <Grid item xs={12} sm={4}><TextField fullWidth label="Joining Date" value={profile?.doj || ''} disabled size="small" /></Grid>
                 <Grid item xs={12} sm={4}><TextField fullWidth label="Category" value={profile?.empType || 'Regular'} disabled size="small" /></Grid>

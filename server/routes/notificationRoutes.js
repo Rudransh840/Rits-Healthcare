@@ -13,7 +13,7 @@ router.get('/unread-count', verifyToken, async (req, res) => {
   try {
     const [rows] = await db.promise().query(
       'SELECT COUNT(*) AS unreadCount FROM notifications WHERE employee_id = ? AND is_read = 0',
-      [req.user.employee_id]
+      [req.user.id]
     );
     res.json({ unreadCount: rows[0].unreadCount || 0 });
   } catch (error) {

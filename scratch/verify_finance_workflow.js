@@ -36,23 +36,26 @@ const db = require('../server/config/db');
       [claimId]
     );
 
-    const [[claimAfterApprove]] = await db.promise().query('SELECT status, current_owner FROM claims WHERE id = ?', [claimId]);
-    console.log(`- Current DB Status: ${claimAfterApprove.status}, Owner: ${claimAfterApprove.current_owner}`);
-    if (claimAfterApprove.status === 'FINANCE_APPROVED') {
-      console.log('✓ Successfully moved to FINANCE_APPROVED');
-    } else {
-      console.error('✗ Failed to move to FINANCE_APPROVED');
-    }
+    const [[claimAfterApprove]] = await db.promise().query(
+  'SELECT status, current_owner FROM claims WHERE id = ?',
+  [claimId]
+);
 
-    // STEP 3: Finance releases payment in Process Payments
-    console.log('\n[STEP 3] Simulating Finance Checker release payment...');
-    
-    // In fileRoutes: if effectiveRole === 'FINANCE_CHECKER' and status === 'PAID'
-    // it updates status = 'PAID', current_owner = 'NONE'
-    await db.promise().query(
-      "UPDATE claims SET status = 'PAID', current_owner = 'NONE', finance_verified_by = 1 WHERE id = ?",
-      [claimId]
-    );
+console.log(`- Current DB Status: ${claimAfterApprove.status}, Owner: ${claimAfterApprove.current_owner}`);
+
+if (claimAfterApprove.status === 'FINANCE_APPROVED') {
+  console.log('✓ Finance approval successful.');
+} else {
+  console.error('✗ Finance approval failed.');
+}
+
+// STEP 3: Simulate SAP payment completion
+console.log('\n[STEP 3] Simulating SAP payment completion...');
+
+await db.promise().query(
+  "UPDATE claims SET status = 'PAID', current_owner = 'NONE', finance_verified_by = 1 WHERE id = ?",
+  [claimId]
+);
     // Also, simulate payment entry creation or update
     await db.promise().query(
       `INSERT INTO payments (claim_id, paid_amount, payment_status, transaction_ref) 

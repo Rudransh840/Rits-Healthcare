@@ -870,7 +870,7 @@ export const HrDepartmentEmployeesPage = () => {
           ['FINANCE_APPROVED', 'PAID', 'REIMBURSED', 'COMPLETED', 'APPROVED', 'DOCUMENTS_SUBMITTED', 'FINANCE_REVIEW_PENDING', 'HR_APPROVED'].includes(String(c.rawStatus).toUpperCase())
         );
 
-        let mappedDept = emp.sbu || 'N/A';
+        let mappedDept = emp.department || 'N/A';
         const d = String(mappedDept).toUpperCase();
         if (d === 'OPS' || d === 'OPERATIONS') mappedDept = 'Operations';
         else if (d === 'HR' || d === 'HUMAN RESOURCES') mappedDept = 'Human Resources';
@@ -1383,7 +1383,7 @@ export const HrWaitingDocsPage = () => {
   
   // Search & Filter State
   const [search, setSearch] = useState('');
-  const [filterSbu, setFilterSbu] = useState('ALL');
+  const [filterDepartment, setFilterDepartment] = useState('ALL');
   const [filterHospital, setFilterHospital] = useState('ALL');
 
   // Evaluation Drawer State
@@ -1431,7 +1431,7 @@ export const HrWaitingDocsPage = () => {
         id: String(claim.id),
         empId: claim.uploadedBy || 'N/A',
         name: claim.employeeName || `Employee (${claim.uploadedBy || 'N/A'})`,
-        department: claim.sbu || 'N/A',
+        department: 'N/A',
         hospital: claim.hospitalName || 'N/A',
         approvalDate: claim.approvalDate || null,
         checkupDate: claim.checkupDate || null,
@@ -1554,10 +1554,10 @@ export const HrWaitingDocsPage = () => {
       req.empId.toLowerCase().includes(search.toLowerCase()) ||
       req.id.toLowerCase().includes(search.toLowerCase());
       
-    const matchesSbu = filterSbu === 'ALL' || req.department === filterSbu;
+    const matchesDepartment =filterDepartment === 'ALL' ||req.department === filterDepartment;
     const matchesHospital = filterHospital === 'ALL' || req.hospital === filterHospital;
     
-    return matchesSearch && matchesSbu && matchesHospital;
+    return matchesSearch && matchesDepartment && matchesHospital;
   });
 
   // Extract unique departments and hospitals for filters
@@ -1663,9 +1663,9 @@ export const HrWaitingDocsPage = () => {
               <FormControl fullWidth size="small">
                 <InputLabel>Department</InputLabel>
                 <Select
-                  value={filterSbu}
+                  value={filterDepartment}
                   label="Department"
-                  onChange={(e) => setFilterSbu(e.target.value)}
+                  onChange={(e) => setFilterDepartment(e.target.value)}
                 >
                   {departments.map(dept => (
                     <MenuItem key={dept} value={dept}>{dept === 'ALL' ? 'All Departments' : dept}</MenuItem>
@@ -1910,7 +1910,7 @@ export const HrWaitingDocsPage = () => {
                     <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>#{selectedReq.empId}</Typography>
                   </Grid>
                   <Grid item xs={6}>
-                    <Typography variant="caption" color="text.secondary" display="block">DEPARTMENT / SBU</Typography>
+                    <Typography variant="caption" color="text.secondary" display="block">DEPARTMENT</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.department}</Typography>
                   </Grid>
                   <Grid item xs={6}>

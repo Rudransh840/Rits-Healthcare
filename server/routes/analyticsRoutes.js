@@ -198,7 +198,7 @@ router.get('/employee-summary', verifyToken, async (req, res) => {
  */
 router.get('/hr-dashboard', verifyToken, authorizeRoles('HR', 'ADMIN'), async (req, res) => {
   try {
-    const hrId = req.user.employee_id;
+    const hrId = req.user.id;
 
     // 1. Fetch claims matching HR filter
     const [claims] = await db.promise().query(
@@ -206,8 +206,7 @@ router.get('/hr-dashboard', verifyToken, authorizeRoles('HR', 'ADMIN'), async (r
        FROM claims c
        JOIN employees e ON c.employee_id = e.employee_id
        LEFT JOIN hospitals h ON c.hospital_id = h.id
-       LEFT JOIN ehc_master m ON c.id = m.claim_id
-       WHERE (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?)`,
+       WHERE (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?)`,
       [hrId]
     );
 
@@ -332,23 +331,22 @@ router.get('/hr-dashboard', verifyToken, authorizeRoles('HR', 'ADMIN'), async (r
 /**
  * @route   GET /api/analytics/finance-dashboard
  * @desc    Get real-time database-driven Finance dashboard summary
- * @access  Private (FINANCE_PREPARER, FINANCE_CHECKER, ADMIN)
+ * @access  Private (FINANCE_PREPARER,  ADMIN)
  */
-router.get('/finance-dashboard', verifyToken, authorizeRoles('FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'), async (req, res) => {
+router.get('/finance-dashboard', verifyToken, authorizeRoles('FINANCE_PREPARER',  'ADMIN'), async (req, res) => {
   try {
-    const financeId = req.user.employee_id;
+    const financeId = req.user.id;
 
-    // Fetch claims, joining vouchers, payments and ehc_master
+    // Fetch claims, joining vouchers, payments
     const [claims] = await db.promise().query(
       `SELECT c.id, c.status, c.claim_type, c.amount, c.created_at, h.hospital_name,
               v.voucher_amount, v.status AS voucher_status, v.generated_at AS voucher_date,
               p.paid_amount, p.payment_date
        FROM claims c
        LEFT JOIN hospitals h ON c.hospital_id = h.id
-       LEFT JOIN ehc_master m ON c.id = m.claim_id
        LEFT JOIN vouchers v ON c.id = v.claim_id
        LEFT JOIN payments p ON c.id = p.claim_id
-       WHERE (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?)`,
+       WHERE (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?)`,
       [financeId]
     );
 
@@ -365,7 +363,7 @@ router.get('/finance-dashboard', verifyToken, authorizeRoles('FINANCE_PREPARER',
       const status = c.status ? c.status.toUpperCase() : '';
       const voucherStatus = c.voucher_status ? c.voucher_status.toUpperCase() : '';
 
-      if (['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'FINANCE_CHECKER_PENDING'].includes(status)) {
+      if (['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(status)) {
         pendingReviews++;
       }
 
@@ -429,7 +427,7 @@ router.get('/finance-dashboard', verifyToken, authorizeRoles('FINANCE_PREPARER',
     };
     claims.forEach(c => {
       const status = c.status ? c.status.toUpperCase() : '';
-      if (['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'FINANCE_CHECKER_PENDING'].includes(status)) {
+      if (['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(status)) {
         workloadMap.FINANCE_REVIEW_PENDING++;
       } else if (status === 'VOUCHER_GENERATED') {
         workloadMap.VOUCHER_GENERATED++;

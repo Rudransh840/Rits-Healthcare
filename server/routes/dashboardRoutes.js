@@ -11,86 +11,88 @@ const router = express.Router();
 router.get('/hr-summary', verifyToken, authorizeRoles('HR', 'ADMIN'), async (req, res) => {
   try {
     const isCtrlAdmin = req.user.role === 'ADMIN';
-    const loggedInHr = req.user.employee_id;
-    // Support querying specific HR workload if admin (Correction 6)
-    const targetHrId = isCtrlAdmin ? (req.query.hrId || null) : loggedInHr;
+    let targetHrDbId = null;
+
+    if (isCtrlAdmin) {
+      if (req.query.hrId) {
+        const [[emp]] = await db.promise().query(
+          'SELECT id FROM employees WHERE employee_id = ? OR id = ?',
+          [req.query.hrId, req.query.hrId]
+        );
+        targetHrDbId = emp ? emp.id : null;
+      }
+    } else {
+      targetHrDbId = req.user.id;
+    }
 
     // 1. Fetch claims count for each card metric
     const [assigned] = await db.promise().query(
       `SELECT COUNT(*) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
-       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?))`,
-      [targetHrId, targetHrId]
+       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?))`,
+      [targetHrDbId, targetHrDbId]
     );
 
     const [pending] = await db.promise().query(
       `SELECT COUNT(*) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
        WHERE c.status IN ('PENDING', 'HR_VERIFICATION_PENDING') 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?))`,
-      [targetHrId, targetHrId]
+         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?))`,
+      [targetHrDbId, targetHrDbId]
     );
 
     const [waiting] = await db.promise().query(
       `SELECT COUNT(*) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
        WHERE c.status = 'WAITING_DOCUMENT_UPLOAD' 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?))`,
-      [targetHrId, targetHrId]
+         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?))`,
+      [targetHrDbId, targetHrDbId]
     );
 
     const [submitted] = await db.promise().query(
       `SELECT COUNT(*) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
        WHERE c.status = 'DOCUMENTS_SUBMITTED' 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?))`,
-      [targetHrId, targetHrId]
+         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?))`,
+      [targetHrDbId, targetHrDbId]
     );
 
     const [clarifications] = await db.promise().query(
       `SELECT COUNT(*) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
        WHERE c.status IN ('HR_CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'CLARIFICATION_REQUIRED') 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?))`,
-      [targetHrId, targetHrId]
+         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?))`,
+      [targetHrDbId, targetHrDbId]
     );
 
     const [approved] = await db.promise().query(
       `SELECT COUNT(*) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
        WHERE c.status IN ('APPROVED', 'FINANCE_REVIEW_PENDING', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID') 
          AND MONTH(c.created_at) = MONTH(CURRENT_DATE()) AND YEAR(c.created_at) = YEAR(CURRENT_DATE()) 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?))`,
-      [targetHrId, targetHrId]
+         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?))`,
+      [targetHrDbId, targetHrDbId]
     );
 
     const [rejected] = await db.promise().query(
       `SELECT COUNT(*) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
        WHERE c.status IN ('REJECTED', 'HR_REJECTED', 'FINANCE_REJECTED') 
          AND MONTH(c.created_at) = MONTH(CURRENT_DATE()) AND YEAR(c.created_at) = YEAR(CURRENT_DATE()) 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?))`,
-      [targetHrId, targetHrId]
+         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?))`,
+      [targetHrDbId, targetHrDbId]
     );
 
     const [claimsValue] = await db.promise().query(
       `SELECT COALESCE(SUM(claim_value), 0) AS value
        FROM (
-         SELECT c.id,
-           MAX(COALESCE(c.admissible_amount, c.hr_recommended_amount, c.amount, 0)) AS claim_value
-         FROM claims c
-         LEFT JOIN ehc_master m ON c.id = m.claim_id
-         WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?))
-         GROUP BY c.id
+          SELECT c.id,
+            MAX(COALESCE(c.admissible_amount, c.hr_recommended_amount, c.amount, 0)) AS claim_value
+          FROM claims c
+          WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?))
+          GROUP BY c.id
        ) x`,
-      [targetHrId, targetHrId]
+      [targetHrDbId, targetHrDbId]
     );
 
     const [avgTime] = await db.promise().query(
@@ -103,53 +105,49 @@ router.get('/hr-summary', verifyToken, authorizeRoles('HR', 'ADMIN'), async (req
          WHERE (? IS NULL OR m.assigned_hr_id = ?)
          GROUP BY m.employee_id, m.ehc_year
        ) t`,
-      [targetHrId, targetHrId]
+      [targetHrDbId, targetHrDbId]
     );
 
-    // 2. Fetch chart datasets (all strictly filtered by HR ID if not admin)
+    // 2. Fetch chart datasets
     // Claims by Status
     const [statusRows] = await db.promise().query(
       `SELECT c.status, COUNT(DISTINCT c.id) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
-       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?)) 
+       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?)) 
        GROUP BY c.status`,
-      [targetHrId, targetHrId]
+      [targetHrDbId, targetHrDbId]
     );
 
     // Claims by Month (current year)
     const [monthRows] = await db.promise().query(
       `SELECT MONTHNAME(c.created_at) AS name, MONTH(c.created_at) AS month_num, COUNT(DISTINCT c.id) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
-       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?)) AND YEAR(c.created_at) = YEAR(CURRENT_DATE())
+       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?)) AND YEAR(c.created_at) = YEAR(CURRENT_DATE())
        GROUP BY MONTHNAME(c.created_at), MONTH(c.created_at) 
        ORDER BY month_num`,
-      [targetHrId, targetHrId]
+      [targetHrDbId, targetHrDbId]
     );
 
     // Hospital Distribution
     const [hospRows] = await db.promise().query(
       `SELECT COALESCE(c.hospital_name, h.hospital_name, 'Unknown') AS name, COUNT(DISTINCT c.id) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
        LEFT JOIN hospitals h ON c.hospital_id = h.id
-       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?))
+       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?))
        GROUP BY COALESCE(c.hospital_name, h.hospital_name, 'Unknown')
        ORDER BY count DESC`,
-      [targetHrId, targetHrId]
+      [targetHrDbId, targetHrDbId]
     );
 
     // Department Distribution
     const [deptRows] = await db.promise().query(
       `SELECT COALESCE(e.department, 'Unknown') AS name, COUNT(DISTINCT c.id) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
        JOIN employees e ON c.employee_id = e.employee_id
-       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?))
+       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?))
        GROUP BY COALESCE(e.department, 'Unknown')
        ORDER BY count DESC`,
-      [targetHrId, targetHrId]
+      [targetHrDbId, targetHrDbId]
     );
 
     // 3. Fetch active claims workload
@@ -160,19 +158,19 @@ router.get('/hr-summary', verifyToken, authorizeRoles('HR', 'ADMIN'), async (req
        JOIN employees e ON c.employee_id = e.employee_id
        LEFT JOIN hospitals h ON c.hospital_id = h.id
        WHERE c.status IN ('PENDING', 'WAITING_DOCUMENT_UPLOAD', 'DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED')
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_hr_id = ?))`,
-      [targetHrId, targetHrId]
+         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?))`,
+      [targetHrDbId, targetHrDbId]
     );
 
-    // 4. Admin Workload breakdown for future Admin Workload Dashboard (Correction 6)
+    // 4. Admin Workload breakdown
     let hrWorkloads = [];
     if (isCtrlAdmin) {
       const [hrRows] = await db.promise().query(
-        `SELECT m.assigned_hr_id AS hr_id, COUNT(*) AS count
+        `SELECT e.employee_id AS hr_id, COUNT(*) AS count
          FROM claims c
-         LEFT JOIN ehc_master m ON c.id = m.claim_id
-         WHERE m.assigned_hr_id IS NOT NULL AND m.assigned_hr_id != ''
-         GROUP BY m.assigned_hr_id`
+         JOIN employees e ON c.assigned_hr_id = e.id
+         WHERE c.assigned_hr_id IS NOT NULL
+         GROUP BY e.employee_id`
       );
       hrWorkloads = hrRows;
     }
@@ -210,48 +208,54 @@ router.get('/hr-summary', verifyToken, authorizeRoles('HR', 'ADMIN'), async (req
  * GET /api/dashboard/finance-summary
  * Operational live data for Finance Dashboard
  */
-router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'), async (req, res) => {
+router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', 'ADMIN'), async (req, res) => {
   try {
     const isCtrlAdmin = req.user.role === 'ADMIN';
-    const loggedInFinance = req.user.employee_id;
-    // Support querying specific Finance workload if admin (Correction 6)
-    const targetFinanceId = isCtrlAdmin ? (req.query.financeId || null) : loggedInFinance;
+    let targetFinanceDbId = null;
+
+    if (isCtrlAdmin) {
+      if (req.query.financeId) {
+        const [[emp]] = await db.promise().query(
+          'SELECT id FROM employees WHERE employee_id = ? OR id = ?',
+          [req.query.financeId, req.query.financeId]
+        );
+        targetFinanceDbId = emp ? emp.id : null;
+      }
+    } else {
+      targetFinanceDbId = req.user.id;
+    }
 
     // 1. Fetch claims count for each card metric
     const [pending] = await db.promise().query(
       `SELECT COUNT(*) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
        WHERE c.status = 'FINANCE_REVIEW_PENDING' 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?))`,
-      [targetFinanceId, targetFinanceId]
+         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))`,
+      [targetFinanceDbId, targetFinanceDbId]
     );
 
     const [vouchers] = await db.promise().query(
       `SELECT COUNT(*) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
        WHERE c.status = 'VOUCHER_GENERATED' 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?))`,
-      [targetFinanceId, targetFinanceId]
+         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))`,
+      [targetFinanceDbId, targetFinanceDbId]
     );
 
     const [sap] = await db.promise().query(
       `SELECT COUNT(*) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
        WHERE c.status = 'SENT_TO_SAP' 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?))`,
-      [targetFinanceId, targetFinanceId]
+         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))`,
+      [targetFinanceDbId, targetFinanceDbId]
     );
 
     const [payments] = await db.promise().query(
       `SELECT COUNT(*) AS count 
        FROM claims c 
-       LEFT JOIN ehc_master m ON c.id = m.claim_id 
        WHERE c.status = 'PAID' 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?))`,
-      [targetFinanceId, targetFinanceId]
+         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))`,
+      [targetFinanceDbId, targetFinanceDbId]
     );
 
     const [pendingValue] = await db.promise().query(
@@ -266,11 +270,10 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
              0
            ) AS resolved_amount
          FROM claims c
-         LEFT JOIN ehc_master m ON c.id = m.claim_id
          WHERE c.status IN ('FINANCE_REVIEW_PENDING', 'VOUCHER_GENERATED', 'SENT_TO_SAP')
-           AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?))
+           AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))
        ) t`,
-      [targetFinanceId, targetFinanceId]
+      [targetFinanceDbId, targetFinanceDbId]
     );
 
     const [totalValue] = await db.promise().query(
@@ -286,11 +289,10 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
              0
            ) AS resolved_amount
          FROM claims c
-         LEFT JOIN ehc_master m ON c.id = m.claim_id
          WHERE c.status = 'PAID'
-           AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?))
+           AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))
        ) t`,
-      [targetFinanceId, targetFinanceId]
+      [targetFinanceDbId, targetFinanceDbId]
     );
 
     // 2. Fetch Finance Chart datasets (strictly filtered by Finance ID if not admin)
@@ -298,24 +300,22 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
     const [paymentTrendRows] = await db.promise().query(
       `SELECT MONTHNAME(p.payment_date) AS name, MONTH(p.payment_date) AS month_num, SUM(p.paid_amount) AS amount
        FROM claims c
-       LEFT JOIN ehc_master m ON c.id = m.claim_id
        JOIN payments p ON c.id = p.claim_id
-       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?)) AND YEAR(p.payment_date) = YEAR(CURRENT_DATE())
+       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?)) AND YEAR(p.payment_date) = YEAR(CURRENT_DATE())
        GROUP BY MONTHNAME(p.payment_date), MONTH(p.payment_date)
        ORDER BY month_num`,
-      [targetFinanceId, targetFinanceId]
+      [targetFinanceDbId, targetFinanceDbId]
     );
 
     // Voucher Generation Trend
     const [voucherTrendRows] = await db.promise().query(
       `SELECT MONTHNAME(v.generated_at) AS name, MONTH(v.generated_at) AS month_num, COUNT(*) AS count
        FROM claims c
-       LEFT JOIN ehc_master m ON c.id = m.claim_id
        JOIN vouchers v ON c.id = v.claim_id
-       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?)) AND YEAR(v.generated_at) = YEAR(CURRENT_DATE())
+       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?)) AND YEAR(v.generated_at) = YEAR(CURRENT_DATE())
        GROUP BY MONTHNAME(v.generated_at), MONTH(v.generated_at)
        ORDER BY month_num`,
-      [targetFinanceId, targetFinanceId]
+      [targetFinanceDbId, targetFinanceDbId]
     );
 
     // Hospital Payment Distribution
@@ -332,39 +332,48 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
              0
            ) AS resolved_amount
          FROM claims c
-         LEFT JOIN ehc_master m ON c.id = m.claim_id
          LEFT JOIN hospitals h ON c.hospital_id = h.id
-         WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?))
+         WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))
        ) t
        GROUP BY name
        ORDER BY value DESC`,
-      [targetFinanceId, targetFinanceId]
+      [targetFinanceDbId, targetFinanceDbId]
     );
 
     // 3. Fetch active claims workload
     const [workloadClaims] = await db.promise().query(
-      `SELECT c.id, c.status, c.claim_type, c.amount, c.created_at, e.name AS employee_name, e.department, h.hospital_name,
-              v.voucher_amount, p.paid_amount
-       FROM claims c
-       LEFT JOIN ehc_master m ON c.id = m.claim_id
-       JOIN employees e ON c.employee_id = e.employee_id
-       LEFT JOIN hospitals h ON c.hospital_id = h.id
-       LEFT JOIN vouchers v ON c.id = v.claim_id
-       LEFT JOIN payments p ON c.id = p.claim_id
-       WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'FINANCE_CHECKER_PENDING', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID')
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?))`,
-      [targetFinanceId, targetFinanceId]
-    );
+  `SELECT c.id, c.status, c.claim_type, c.amount, c.created_at,
+          e.name AS employee_name,
+          e.department,
+          h.hospital_name,
+          v.voucher_amount,
+          p.paid_amount
+   FROM claims c
+   JOIN employees e ON c.employee_id = e.employee_id
+   LEFT JOIN hospitals h ON c.hospital_id = h.id
+   LEFT JOIN vouchers v ON c.id = v.claim_id
+   LEFT JOIN payments p ON c.id = p.claim_id
+   WHERE c.status IN (
+        'HR APPROVED'
+        'FINANCE_REVIEW_PENDING',
+        'FINANCE_PREPARER_CLARIFICATION_REQUIRED',
+        'VOUCHER_GENERATED',
+        'SENT_TO_SAP',
+        'PAID'
+   )
+   AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))`,
+  [targetFinanceDbId, targetFinanceDbId]
+);
 
-    // 4. Admin Workload breakdown for future Admin Workload Dashboard (Correction 6)
+    // 4. Admin Workload breakdown
     let financeWorkloads = [];
     if (isCtrlAdmin) {
       const [finRows] = await db.promise().query(
-        `SELECT m.assigned_finance_id AS finance_id, COUNT(*) AS count
+        `SELECT e.employee_id AS finance_id, COUNT(*) AS count
          FROM claims c
-         JOIN ehc_master m ON c.id = m.claim_id
-         WHERE m.assigned_finance_id IS NOT NULL AND m.assigned_finance_id != ''
-         GROUP BY m.assigned_finance_id`
+         JOIN employees e ON c.assigned_finance_preparer_id = e.id
+         WHERE c.assigned_finance_preparer_id IS NOT NULL
+         GROUP BY e.employee_id`
       );
       financeWorkloads = finRows;
     }

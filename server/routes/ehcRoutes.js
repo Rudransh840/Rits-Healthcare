@@ -97,81 +97,88 @@ router.post('/request', verifyToken, async (req, res) => {
     const category = req.body.category || null;
     const hospitalId = req.body.hospitalId || req.body.hospital_id || null;
 
-    // Assign next HR in Round Robin, excluding the request creator
-    const assignedHrId = await assignNextHR(resolvedId);
-
-
+    const connection = await db.promise().getConnection();
     try {
-      // Insert into ehc_master
-      await db.promise().query(
-        `INSERT INTO ehc_master (
-          employee_id, ehc_year, employee_name, gender, dob, age, blood_group, mobile, email, 
-          address, designation, department, employment_placement, category, eligibility_status, 
-          request_status, requested_by, request_scope, hospital_id, assigned_hr_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ELIGIBLE', 'REQUEST_RAISED', ?, ?, ?, ?)`,
-        [
-          resolvedId,
-          currentYear,
-          employee.name,
-          employee.gender,
-          employee.dob,
-          calculatedAge,
-          employee.blood_group,
-          employee.mobile,
-          employee.email,
-          employee.address,
-          designation,
-          employee.department,
-          employmentPlacement,
-          category,
-          resolvedId,
-          requestScope,
-          hospitalId,
-          assignedHrId
-        ]
+      await connection.beginTransaction();
+
+      // Fetch employee primary key (id) from employees table to set created_by and exclude reviewer
+      const [[empRow]] = await connection.query(
+        'SELECT id FROM employees WHERE employee_id = ?',
+        [resolvedId]
       );
-    } catch (dbErr) {
-      // Catch uq_ehc_employee_year unique constraint violation at DB level
-      if (dbErr.code === 'ER_DUP_ENTRY') {
-        return res.status(400).json({ success: false, message: 'EHC request already exists for current year' });
+      const claimantDbId = empRow ? empRow.id : 1;
+
+      // 1. Create a linked claim record in claims (with status = 'PENDING')
+      const [claimResult] = await connection.query(
+        `INSERT INTO claims (employee_id, claim_type, amount, status, created_by, current_owner, hospital_id) 
+         VALUES (?, 'Health Checkup', 8000.00, 'PENDING', ?, 'HR', ?)`,
+        [resolvedId, claimantDbId, hospitalId]
+      );
+      const claimId = claimResult.insertId;
+
+      // 2. Assign next HR dynamically using the active transaction connection
+      const assignedHrDbId = await assignNextHR(connection, claimantDbId, claimId);
+
+      // 3. Insert into ehc_master
+      try {
+        await connection.query(
+          `INSERT INTO ehc_master (
+            employee_id, ehc_year, employee_name, gender, dob, age, blood_group, mobile, email, 
+            address, designation, department, employment_placement, category, eligibility_status, 
+            request_status, requested_by, request_scope, hospital_id, assigned_hr_id, claim_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ELIGIBLE', 'REQUEST_RAISED', ?, ?, ?, ?, ?)`,
+          [
+            resolvedId,
+            currentYear,
+            employee.name,
+            employee.gender,
+            employee.dob,
+            calculatedAge,
+            employee.blood_group,
+            employee.mobile,
+            employee.email,
+            employee.address,
+            designation,
+            employee.department,
+            employmentPlacement,
+            category,
+            resolvedId,
+            requestScope,
+            hospitalId,
+            assignedHrDbId, // consistent integer id
+            claimId
+          ]
+        );
+      } catch (dbErr) {
+        // Catch uq_ehc_employee_year unique constraint violation at DB level
+        if (dbErr.code === 'ER_DUP_ENTRY') {
+          await connection.rollback();
+          connection.release();
+          return res.status(400).json({ success: false, message: 'EHC request already exists for current year' });
+        }
+        throw dbErr;
       }
-      throw dbErr;
+
+      // 4. Insert Timeline Record into ehc_status_history
+      await connection.query(
+        `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
+         VALUES (?, ?, 'REQUEST_RAISED', 'Employee raised EHC request', ?, 'EMPLOYEE')`,
+        [resolvedId, currentYear, resolvedId]
+      );
+
+      await connection.commit();
+      connection.release();
+      return res.status(200).json({ success: true, message: 'EHC request submitted successfully' });
+
+    } catch (error) {
+      await connection.rollback();
+      connection.release();
+      console.error('Raise EHC Request Error:', error);
+      return res.status(500).json({ success: false, message: error.message || 'Server error raising EHC request' });
     }
-
-    // Step 5: Insert Timeline Record into ehc_status_history
-    await db.promise().query(
-      `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
-       VALUES (?, ?, 'REQUEST_RAISED', 'Employee raised EHC request', ?, 'EMPLOYEE')`,
-      [resolvedId, currentYear, resolvedId]
-    );
-
-    // Fetch employee primary key (id) from employees table to set created_by
-    const [[empRow]] = await db.promise().query(
-      'SELECT id FROM employees WHERE employee_id = ?',
-      [resolvedId]
-    );
-    const createdBy = empRow ? empRow.id : 1;
-
-    // Create a linked claim record in claims to route it to existing HR queues
-    const [claimResult] = await db.promise().query(
-      `INSERT INTO claims (employee_id, claim_type, amount, status, created_by, current_owner, hospital_id) 
-       VALUES (?, 'Health Checkup', 8000.00, 'PENDING', ?, 'HR', ?)`,
-      [resolvedId, createdBy, hospitalId]
-    );
-    const claimId = claimResult.insertId;
-
-    // Update ehc_master with the created claim_id
-    await db.promise().query(
-      `UPDATE ehc_master SET claim_id = ? WHERE employee_id = ? AND ehc_year = ?`,
-      [claimId, resolvedId, currentYear]
-    );
-
-    // Step 6: Return Success
-    return res.status(200).json({ success: true, message: 'EHC request submitted successfully' });
-
-  } catch (error) {
-    console.error('Raise EHC Request Error:', error);
-    return res.status(500).json({ success: false, message: error.message || 'Server error raising EHC request' });
+  } catch (outerErr) {
+    console.error('Outer Raise EHC Request Error:', outerErr);
+    return res.status(500).json({ success: false, message: outerErr.message || 'Server error raising EHC request' });
   }
 });
 

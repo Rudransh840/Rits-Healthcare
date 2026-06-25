@@ -2,7 +2,7 @@ const db = require('./config/db');
 const assert = require('assert');
 
 async function verify() {
-  console.log("Starting Finance Workflow Verification (Bypassing Checker)...");
+  console.log("Starting Finance Workflow Verification ");
   
   try {
     // 1. Find or insert a test employee to associate with the claim
@@ -48,7 +48,7 @@ async function verify() {
     const voucherNumber = `VCH${year}${empId}998`;
     await db.promise().query(
       `INSERT INTO vouchers (claim_id, voucher_number, voucher_amount, payment_destination, payee_name, status, generated_by, remarks) 
-       VALUES (?, ?, 4500, 'EMPLOYEE', ?, 'GENERATED', 1, 'Bypass checker script test')`,
+       VALUES (?, ?, 4500, 'EMPLOYEE', ?, 'GENERATED', 1, 'Finance workflow verification')`,
       [claimId, voucherNumber, employee.name]
     );
     await db.promise().query(

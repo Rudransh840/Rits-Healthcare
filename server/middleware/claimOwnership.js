@@ -39,14 +39,14 @@ async function checkClaimOwnership(claimId, user) {
 
   // HR ownership validation
   if (user.role === 'HR') {
-    if (ehcMaster.assigned_hr_id && ehcMaster.assigned_hr_id !== user.employee_id) {
+    if (ehcMaster.assigned_hr_id && ehcMaster.assigned_hr_id !== user.id) {
       return false;
     }
   }
 
   // Finance ownership validation
   if (user.role === 'FINANCE_PREPARER') {
-    if (ehcMaster.assigned_finance_id && ehcMaster.assigned_finance_id !== user.employee_id) {
+    if (ehcMaster.assigned_finance_id && ehcMaster.assigned_finance_id !== user.id) {
       return false;
     }
   }

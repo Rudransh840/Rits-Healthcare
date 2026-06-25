@@ -43,7 +43,7 @@ const authService = {
    * POST /api/auth/login
    * @param {string} username
    * @param {string} password
-   * @returns {Promise<{token, role, name, sbu}>}
+   * @returns {Promise<{token, role, name}>}
    */
   login: async (username, password) => {
     const res = await apiClient.post('/api/auth/login', {
@@ -51,27 +51,25 @@ const authService = {
       password
     });
     
-    const { token, role, name, sbu, empNo, firstLogin } = res.data;
+    const { token, role, name, empNo, firstLogin } = res.data;
     
     localStorage.setItem('hc_token', token);
     localStorage.setItem('hc_role', role);
     localStorage.setItem('hc_name', name);
-    localStorage.setItem('hc_sbu', sbu);
     localStorage.setItem('hc_username', username.trim().toLowerCase());
     if (empNo) localStorage.setItem('hc_empNo', empNo);
     localStorage.setItem('hc_firstLogin', firstLogin ? 'true' : 'false');
     
-    return { token, role, name, sbu, empNo, firstLogin };
+    return { token, role, name,empNo, firstLogin };
   },
 
   logout: () => {
-    ['hc_token', 'hc_role', 'hc_name', 'hc_sbu', 'hc_username', 'hc_empNo', 'hc_firstLogin'].forEach((k) => localStorage.removeItem(k));
+    ['hc_token', 'hc_role', 'hc_name','hc_username', 'hc_empNo', 'hc_firstLogin'].forEach((k) => localStorage.removeItem(k));
   },
 
   getToken: () => localStorage.getItem('hc_token'),
   getRole: () => localStorage.getItem('hc_role'),
   getName: () => localStorage.getItem('hc_name'),
-  getSbu: () => localStorage.getItem('hc_sbu'),
   getUsername: () => localStorage.getItem('hc_username'),
   getEmpNo: () => localStorage.getItem('hc_empNo') || localStorage.getItem('hc_username'),
   getFirstLogin: () => localStorage.getItem('hc_firstLogin') === 'true',

@@ -7,7 +7,7 @@ const router = express.Router();
 
 /**
  * @route   POST /api/vouchers/generate/:claimId
- * @desc    Generate a voucher for a checker-approved claim
+ * @desc    Generate a payment voucher after Finance Review
  * @access  Private (FINANCE_PREPARER, ADMIN)
  */
 router.post('/generate/:claimId', verifyToken, authorizeRoles('FINANCE_PREPARER', 'ADMIN'), verifyClaimOwnership, async (req, res) => {
@@ -256,19 +256,20 @@ router.get('/', verifyToken, authorizeRoles('FINANCE_PREPARER', 'ADMIN'), async 
         e.department AS sbu,
         c.claim_type,
         c.amount AS claim_amount,
-        m.assigned_finance_id AS assigned_finance_id,
-        m.assigned_hr_id AS assigned_hr_id
+        fin.employee_id AS assigned_finance_id,
+        hr.employee_id AS assigned_hr_id
       FROM vouchers v
       JOIN claims c ON v.claim_id = c.id
       JOIN employees e ON c.employee_id = e.employee_id
-      LEFT JOIN ehc_master m ON c.id = m.claim_id
+      LEFT JOIN employees hr ON c.assigned_hr_id = hr.id
+      LEFT JOIN employees fin ON c.assigned_finance_preparer_id = fin.id
     `;
     let params = [];
     let conditions = [];
 
     if (['FINANCE_PREPARER'].includes(req.user.role)) {
-      conditions.push('(c.claim_type != "Health Checkup" OR m.assigned_finance_id = ?)');
-      params.push(req.user.employee_id);
+      conditions.push('(c.claim_type != "Health Checkup" OR c.assigned_finance_preparer_id = ?)');
+      params.push(req.user.id);
     }
 
     if (status && status !== 'ALL') {
@@ -333,12 +334,13 @@ router.get('/:id', verifyToken, authorizeRoles('FINANCE_PREPARER', 'ADMIN'), asy
         e.department AS sbu,
         c.claim_type,
         c.amount AS claim_amount,
-        m.assigned_finance_id AS assigned_finance_id,
-        m.assigned_hr_id AS assigned_hr_id
+        fin.employee_id AS assigned_finance_id,
+        hr.employee_id AS assigned_hr_id
       FROM vouchers v
       JOIN claims c ON v.claim_id = c.id
       JOIN employees e ON c.employee_id = e.employee_id
-      LEFT JOIN ehc_master m ON c.id = m.claim_id
+      LEFT JOIN employees hr ON c.assigned_hr_id = hr.id
+      LEFT JOIN employees fin ON c.assigned_finance_preparer_id = fin.id
       WHERE v.id = ?`,
       [id]
     );
@@ -388,12 +390,13 @@ router.get('/claim/:claimId', verifyToken, authorizeRoles('FINANCE_PREPARER', 'A
         e.department AS sbu,
         c.claim_type,
         c.amount AS claim_amount,
-        m.assigned_finance_id AS assigned_finance_id,
-        m.assigned_hr_id AS assigned_hr_id
+        fin.employee_id AS assigned_finance_id,
+        hr.employee_id AS assigned_hr_id
       FROM vouchers v
       JOIN claims c ON v.claim_id = c.id
       JOIN employees e ON c.employee_id = e.employee_id
-      LEFT JOIN ehc_master m ON c.id = m.claim_id
+      LEFT JOIN employees hr ON c.assigned_hr_id = hr.id
+      LEFT JOIN employees fin ON c.assigned_finance_preparer_id = fin.id
       WHERE v.claim_id = ?`,
       [claimId]
     );

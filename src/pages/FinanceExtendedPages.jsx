@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ClaimTimeline, RejectionDialog, ClarificationDialog } from '../components/ClaimTimeline';
 import {
@@ -168,23 +168,20 @@ export const FinanceExtendedDashboard = () => {
   };
 
   (workloadClaims || []).forEach(claim => {
-    let status = String(claim.status || '').toUpperCase();
-    if (['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'FINANCE_CHECKER_PENDING'].includes(status)) {
-      status = 'FINANCE_REVIEW_PENDING';
-    }
-    if (status === 'VOUCHER_GENERATED') {
-      status = 'VOUCHER_GENERATED';
-    }
-    if (status === 'SENT_TO_SAP') {
-      status = 'SENT_TO_SAP';
-    }
-    if (status === 'PAID') {
-      status = 'PAID';
-    }
-    if (workloadGroups[status] !== undefined) {
-      workloadGroups[status].push(claim);
-    }
-  });
+  let status = String(claim.status || '').toUpperCase();
+
+  if ([
+    'HR_APPROVED',
+    'FINANCE_REVIEW_PENDING',
+    'FINANCE_PREPARER_CLARIFICATION_REQUIRED'
+  ].includes(status)) {
+    status = 'FINANCE_REVIEW_PENDING';
+  }
+
+  if (workloadGroups[status]) {
+    workloadGroups[status].push(claim);
+  }
+});
 
   const workloadMeta = {
     FINANCE_REVIEW_PENDING: { label: 'Pending Review', color: '#F39C12', link: '/finance/reimbursement-review', desc: 'Claims approved by HR, awaiting finance validation and audit' },
@@ -529,7 +526,7 @@ export const FinancePendingPage = () => {
           name: claim.employee_name || 'Employee',
           designation: 'Enterprise Staff',
           type: claim.claim_type || 'MEDICAL_BILL',
-          hospital: claim.sbu || 'RITES HQ Dispensary',
+          hospital: claim.hospital_name || 'RITES HQ Dispensary',
           amount: getApprovedAmount(enrichedClaim),
           requested_amount: Number(claim.amount || 0),
           hr_recommended_amount: enrichedClaim.hr_recommended_amount,
@@ -662,7 +659,7 @@ export const FinanceProcessPage = () => {
           name: claim.employee_name || 'Employee',
           designation: 'Enterprise Staff',
           type: claim.claim_type || 'MEDICAL_BILL',
-          hospital: claim.sbu || 'RITES HQ Dispensary',
+          hospital: claim.hospital_name || 'RITES HQ Dispensary',
           amount: getApprovedAmount(enrichedClaim),
           requested_amount: Number(claim.amount || 0),
           hr_recommended_amount: enrichedClaim.hr_recommended_amount,
@@ -852,7 +849,7 @@ export const FinanceHistoryPage = () => {
           name: claim.employee_name || 'Employee',
           designation: 'Enterprise Staff',
           type: claim.claim_type || 'MEDICAL_BILL',
-          hospital: claim.sbu || 'RITES HQ Dispensary',
+          hospital: claim.hospital_name || 'RITES HQ Dispensary',
           amount: getApprovedAmount(enrichedClaim),
           requested_amount: Number(claim.amount || 0),
           hr_recommended_amount: enrichedClaim.hr_recommended_amount,
@@ -1243,7 +1240,7 @@ export const FinanceReimbursementReviewPage = () => {
           id: String(claim.id),
           empId: claim.uploadedBy || 'N/A',
           name: claim.employeeName || `Employee (${claim.uploadedBy || 'N/A'})`,
-          department: claim.sbu || 'N/A',
+          department: claim.department || 'N/A',
           hospital: claim.hospitalName || 'N/A',
           checkupDate: claim.checkupDate || null,
           claimAmount: claim.claimAmount || 0,
@@ -1469,11 +1466,18 @@ export const FinanceReimbursementReviewPage = () => {
                       <TableCell>
                         <Chip
                           label={
-                            claim.rawStatus === 'FINANCE_CHECKER_PENDING' ? 'Checker Pending' :
-                            claim.rawStatus === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED' ? 'Clarification Required' :
-                            'Review Pending'
-                          }
-                          size="small"
+                           claim.rawStatus === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'
+                           ? 'Clarification Required'
+                           : claim.rawStatus === 'FINANCE_REVIEW_PENDING'
+                           ? 'Review Pending'
+                           : claim.rawStatus === 'VOUCHER_GENERATED'
+                           ? 'Voucher Generated'
+                           : claim.rawStatus === 'SENT_TO_SAP'
+                           ? 'Sent to SAP'
+                           : claim.rawStatus === 'PAID'
+                           ? 'Payment Released'
+                           : 'Review Pending'
+                         }
                           sx={{
                             height: 20,
                             fontSize: '0.66rem',
@@ -1552,13 +1556,13 @@ export const FinanceReimbursementReviewPage = () => {
                     Clarification Requested
                   </Typography>
                   <Typography variant="body2" sx={{ color: '#7F8C8D', mb: 0.5 }}>
-                    <strong>Requested By:</strong> Finance Checker
+                    <strong>Requested By:</strong> Finance
                   </Typography>
                   <Typography variant="body2" sx={{ color: '#2C3E50', mb: 0.5 }}>
                     <strong>Reason:</strong> "{selectedClaim.clarificationRemarks || selectedClaim.remarks || 'No details provided.'}"
                   </Typography>
                   <Typography variant="body2" sx={{ color: '#C0392B', mt: 1, fontWeight: 600 }}>
-                    <strong>Required Action:</strong> Please review Checker remarks, adjust admissible amount or update remarks, and forward to Checker to resubmit.
+                    <strong>Required Action:</strong> Please review finance remarks, adjust admissible amount or update remarks, and resubmit for Finance review
                   </Typography>
                 </Box>
               )}
@@ -1819,10 +1823,14 @@ export const FinanceReimbursementReviewPage = () => {
 
             {/* Footer Actions */}
             <Box sx={{ px: 3, py: 2.5, borderTop: '1px solid rgba(0,0,0,0.06)', bgcolor: '#F9FAFB' }}>
-              {((selectedClaim.claimType !== 'Health Checkup' && selectedClaim.type !== 'Health Checkup') || selectedClaim.assigned_finance_id?.toUpperCase() === authService.getEmpNo()?.toUpperCase()) ? (
-                <>
+              {((selectedClaim.claimType !== 'Health Checkup' &&selectedClaim.type !== 'Health Checkup')||selectedClaim.assigned_finance_id?.toUpperCase() ===authService.getEmpNo()?.toUpperCase()) ? 
+              (
+
+               <>
                   {['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(selectedClaim.rawStatus) ? (
-                    (userRole === 'FINANCE_PREPARER' || userRole === 'ADMIN') ? (
+
+                    (userRole === 'FINANCE_PREPARER' || userRole === 'ADMIN') && (
+                      
                       <Grid container spacing={2}>
                         <Grid item xs={4}>
                           <Button
@@ -1835,11 +1843,11 @@ export const FinanceReimbursementReviewPage = () => {
                               setClarificationStatus('HR_CLARIFICATION_REQUIRED');
                               setClarificationDialogOpen(true);
                             }}
-                            sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
                           >
                             Clarify (HR)
                           </Button>
                         </Grid>
+
                         <Grid item xs={4}>
                           <Button
                             fullWidth
@@ -1847,11 +1855,11 @@ export const FinanceReimbursementReviewPage = () => {
                             color="error"
                             disabled={submitting}
                             onClick={() => setRejectionDialogOpen(true)}
-                            sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
                           >
                             Reject
                           </Button>
                         </Grid>
+
                         <Grid item xs={4}>
                           <Button
                             fullWidth
@@ -1859,125 +1867,72 @@ export const FinanceReimbursementReviewPage = () => {
                             color="success"
                             disabled={submitting}
                             onClick={() => handleAction('APPROVED')}
-                            sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none', bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
                           >
                             Approve
                           </Button>
                         </Grid>
                       </Grid>
-                    ) : null
-                  ) : selectedClaim.rawStatus === 'FINANCE_CHECKER_PENDING' ? (
-                    (userRole === 'FINANCE_CHECKER' || userRole === 'ADMIN') ? (
+                    )
+
+                  ) : ['VOUCHER_GENERATED', 'FINANCE_APPROVED'].includes(selectedClaim.rawStatus) ? (
+
+                    (userRole === 'FINANCE_PREPARER' || userRole === 'ADMIN') && (
                       <Grid container spacing={2}>
-                        <Grid item xs={6}>
-                          <Button
-                            fullWidth
-                            variant="outlined"
-                            color="warning"
-                            disabled={submitting}
-                            onClick={() => {
-                              setClarificationTarget('Finance Preparer');
-                              setClarificationStatus('FINANCE_PREPARER_CLARIFICATION_REQUIRED');
-                              setClarificationDialogOpen(true);
-                            }}
-                            sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
+
+                        <Grid item xs={12}>
+                          <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                            Payment Destination
+                          </Typography>
+
+                          <RadioGroup
+                            value={paymentDestination}
+                            onChange={(e) => setPaymentDestination(e.target.value)}
                           >
-                            Clarify (Preparer)
-                          </Button>
+                            <FormControlLabel
+                              value="EMPLOYEE"
+                              control={<Radio />}
+                              label="Employee Reimbursement"
+                            />
+
+                            <FormControlLabel
+                              value="HOSPITAL"
+                              control={<Radio />}
+                              label="Direct Hospital Payment"
+                            />
+                          </RadioGroup>
                         </Grid>
-                        <Grid item xs={6}>
-                          <Button
-                            fullWidth
-                            variant="outlined"
-                            color="error"
-                            disabled={submitting}
-                            onClick={() => setRejectionDialogOpen(true)}
-                            sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none' }}
-                          >
-                            Reject
-                          </Button>
-                        </Grid>
+
                         <Grid item xs={12}>
                           <Button
                             fullWidth
                             variant="contained"
                             color="success"
                             disabled={submitting}
-                            onClick={() => handleAction('APPROVED')}
-                            sx={{ py: 1, fontWeight: 700, fontSize: '0.75rem', textTransform: 'none', bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}
+                            onClick={() =>
+                              handleAction('PAID', null, paymentDestination)
+                            }
                           >
-                            Approve
+                            Release Payment
                           </Button>
                         </Grid>
+
                       </Grid>
-                    ) : null
-                  ) : (selectedClaim.rawStatus === 'VOUCHER_GENERATED' || selectedClaim.rawStatus === 'FINANCE_APPROVED') ? (
-                    <Grid container spacing={2}>
-                      {(userRole === 'FINANCE_PREPARER' || userRole === 'ADMIN') && (
-                        <>
-                          <Grid item xs={12}>
-                            <Typography
-                              variant="subtitle2"
-                              sx={{ mb: 1, fontWeight: 600 }}
-                            >
-                              Payment Destination
-                            </Typography>
+                    )
 
-                            <RadioGroup
-                              value={paymentDestination}
-                              onChange={(e) =>
-                                setPaymentDestination(e.target.value)
-                              }
-                            >
-                              <FormControlLabel
-                                value="EMPLOYEE"
-                                control={<Radio />}
-                                label="Employee Reimbursement"
-                              />
-
-                              <FormControlLabel
-                                value="HOSPITAL"
-                                control={<Radio />}
-                                label="Direct Hospital Payment"
-                              />
-                            </RadioGroup>
-                          </Grid>
-
-                          <Grid item xs={12}>
-                            <Button
-                              fullWidth
-                              variant="contained"
-                              color="primary"
-                              disabled={submitting}
-                              onClick={() =>
-                                handleAction(
-                                  'PAID',
-                                  null,
-                                  paymentDestination
-                                )
-                              }
-                              sx={{
-                                py: 1.25,
-                                fontWeight: 700,
-                                fontSize: '0.85rem',
-                                textTransform: 'none',
-                                bgcolor: '#27AE60',
-                                '&:hover': {
-                                  bgcolor: '#219653'
-                                }
-                              }}
-                            >
-                              Release Payment
-                            </Button>
-                          </Grid>
-                        </>
-                      )}
-                    </Grid>
                   ) : null}
                 </>
+
               ) : (
-                <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', fontStyle: 'italic', fontWeight: 600 }}>
-                  This request is assigned to another Finance officer. You cannot perform actions on it.
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{
+                    textAlign: 'center',
+                    fontStyle: 'italic',
+                    fontWeight: 600
+                  }}
+                >
+                  This request is assigned to another Finance officer.
                 </Typography>
               )}
             </Box>
@@ -2101,7 +2056,7 @@ export const FinanceVouchersPage = () => {
         <Box sx={{ background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', borderRadius: 3, p: 3, color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.08)' }}>
           <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>Voucher Management</Typography>
           <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>
-            Monitor and transmit payment vouchers generated for checker-approved claims to SAP. Track external payment status.
+            Monitor and transmit payment vouchers generated after Finance review to SAP.
           </Typography>
         </Box>
 
@@ -2267,10 +2222,10 @@ export const FinanceVouchersPage = () => {
                   <Typography variant="body1" sx={{ fontWeight: 600 }}>{selectedVoucher.employee_name}</Typography>
                 </Grid>
               )}
-              {selectedVoucher.sbu && (
+              {selectedVoucher.department && (
                 <Grid item xs={6}>
-                  <Typography variant="caption" color="text.secondary" display="block">DEPARTMENT / SBU</Typography>
-                  <Typography variant="body1" sx={{ fontWeight: 600 }}>{selectedVoucher.sbu}</Typography>
+                  <Typography variant="caption" color="text.secondary" display="block">DEPARTMENT</Typography>
+                  <Typography variant="body1" sx={{ fontWeight: 600 }}>{selectedVoucher.department}</Typography>
                 </Grid>
               )}
               {selectedVoucher.claim_type && (

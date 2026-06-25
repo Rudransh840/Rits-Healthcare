@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import {
   Grid,
   Card,
@@ -82,8 +82,6 @@ const getFriendlyStatus = (rawStatus) => {
     'EMPLOYEE_CLARIFICATION_REQUIRED': 'Action Required',
     'HR_CLARIFICATION_REQUIRED': 'Under Internal Review',
     'FINANCE_REVIEW_PENDING': 'Finance Review',
-    'FINANCE_PREPARER_CLARIFICATION_REQUIRED': 'Finance Clarification Pending',
-    'FINANCE_CHECKER_PENDING': 'Finance Verification',
     'FINANCE_APPROVED': 'Approved for Payment',
     'APPROVED': 'Approved for Payment',
     'VOUCHER_GENERATED': 'Voucher Generated',
@@ -113,36 +111,15 @@ export const EmployeeDashboard = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        let claimRes;
-        try {
-          const meRes = await apiClient.get('/api/auth/me');
-          claimRes = await apiClient.get('/api/files/my-claims');
-          const summaryRes = await apiClient.get('/api/analytics/employee-summary');
-          console.log("Logged In Employee:", authService.getEmpNo());
-          console.log("My Claims Response:", claimRes.data);
-          console.log("Employee Summary Response:", summaryRes.data);
-          setProfile(meRes.data.employeeDetails);
-          setClaims(claimRes.data);
-          setSummary(summaryRes.data);
-        } catch (apiErr) {
-          console.warn('API connection offline, using mock data.');
-          setProfile({
-            empNo: authService.getEmpNo() || 'employee',
-            name: authService.getName() || 'Rahul Verma',
-            designation: 'Senior Systems Engineer',
-            sbu: authService.getSbu() || 'OPS',
-            dob: '1980-05-15', // Make over 40 for testing age warning
-            profileCompleted: 100,
-            bloodGroup: 'O+',
-            medicalHistory: ['Hypertension (Mild) - Diagnosed 2024', 'Dust Allergy'],
-            dependantDetails: [],
-            emergencyContact: []
-          });
-          setClaims([]);
-          setSummary({ total: 0, approved: 0, pending: 0, rejected: 0, actionRequired: 0 });
-        }
-      } catch (err) {
-        console.error(err);
+        const meRes = await apiClient.get('/api/auth/me');
+        const claimRes = await apiClient.get('/api/files/my-claims');
+        const summaryRes = await apiClient.get('/api/analytics/employee-summary');
+
+        setProfile(meRes.data.employeeDetails);
+        setClaims(claimRes.data);
+        setSummary(summaryRes.data);
+      } catch (apiErr) {
+        console.error('Failed to load employee dashboard:', apiErr);
       } finally {
         setLoading(false);
       }
@@ -159,7 +136,9 @@ export const EmployeeDashboard = () => {
   }
 
   const claimsArr = Array.isArray(claims) ? claims : [];
-  const approvedSum = claimsArr.filter(c => ['APPROVED', 'PAID', 'FINANCE_APPROVED', 'REIMBURSED', 'COMPLETED', 'VOUCHER_GENERATED', 'SENT_TO_SAP'].includes(c.rawStatus || c.status)).reduce((sum, c) => sum + (c.claimAmount || 0), 0);
+  const approvedSum = claimsArr
+    .filter(c => ['APPROVED', 'PAID', 'FINANCE_APPROVED', 'REIMBURSED', 'COMPLETED', 'VOUCHER_GENERATED', 'SENT_TO_SAP'].includes(c.rawStatus || c.status))
+    .reduce((sum, c) => sum + (c.claimAmount || 0), 0);
 
   const calculateAge = (dobString) => {
     if (!dobString) return 0;
@@ -176,7 +155,10 @@ export const EmployeeDashboard = () => {
 
   const rejectedClaimsList = claimsArr.filter(c => ['HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED'].includes(c.rawStatus || c.status));
   const clarificationClaimsList = claimsArr.filter(c => ['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(c.rawStatus || c.status));
-  const actionItems = [...clarificationClaimsList.map(c => ({ type: 'clarification', claim: c })), ...rejectedClaimsList.map(c => ({ type: 'rejection', claim: c }))];
+  const actionItems = [
+    ...clarificationClaimsList.map(c => ({ type: 'clarification', claim: c })),
+    ...rejectedClaimsList.map(c => ({ type: 'rejection', claim: c })),
+  ];
 
   const totalClaims = summary.total;
   const approvedCount = summary.approved;
@@ -188,7 +170,6 @@ export const EmployeeDashboard = () => {
   return (
     <DashboardLayout title="Employee Portal">
       <Stack spacing={3}>
-        {/* â”€â”€ Age Warning Banner â”€â”€ */}
         {age >= 40 && (
           <Alert severity="warning" variant="filled" icon={<Warning sx={{ fontSize: 22 }} />}
             sx={{ borderRadius: '8px', fontWeight: 600, background: 'linear-gradient(135deg, #DD6B20 0%, #C05621 100%)', boxShadow: '0 4px 12px rgba(221, 107, 32, 0.2)', py: 1.5 }}>
@@ -196,7 +177,6 @@ export const EmployeeDashboard = () => {
           </Alert>
         )}
 
-        {/* â”€â”€ ROW 1: Profile Card + Claims Summary â”€â”€ */}
         <Grid container spacing={3}>
           <Grid item xs={12} md={5}>
             <Card sx={{ background: 'linear-gradient(135deg, #0A3D62 0%, #1A5276 100%)', color: '#fff', height: '100%' }}>
@@ -208,7 +188,7 @@ export const EmployeeDashboard = () => {
                   <Box>
                     <Typography variant="h6" sx={{ fontFamily: '"IBM Plex Serif", Georgia, serif', fontWeight: 700, lineHeight: 1.2, color: '#FFFFFF' }}>{profile?.name}</Typography>
                     <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.7)', mt: 0.5 }}>{profile?.designation}</Typography>
-                    <Chip label={profile?.sbu} size="small" sx={{ mt: 0.5, bgcolor: 'rgba(255, 255, 255, 0.27)', color: '#fff', fontWeight: 600, fontSize: '0.68rem', height: 20 }} />
+                    <Chip label={profile?.department} size="small" sx={{ mt: 0.5, bgcolor: 'rgba(255, 255, 255, 0.27)', color: '#fff', fontWeight: 600, fontSize: '0.68rem', height: 20 }} />
                   </Box>
                 </Box>
                 <Divider sx={{ borderColor: 'rgba(255,255,255,0.1)', mb: 2.5 }} />
@@ -281,7 +261,6 @@ export const EmployeeDashboard = () => {
           </Grid>
         </Grid>
 
-        {/* â”€â”€ ROW 2: Action Center â”€â”€ */}
         <Card sx={{ border: actionItems.length > 0 ? '1px solid #F39C12' : '1px solid #E5E7EB' }}>
           <CardContent sx={{ p: 3 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: actionItems.length > 0 ? 2 : 0 }}>
@@ -294,7 +273,7 @@ export const EmployeeDashboard = () => {
                   {actionItems.length > 0 && <Chip label={actionItems.length} size="small" sx={{ ml: 1, bgcolor: '#C0392B', color: '#fff', fontWeight: 700, height: 20, fontSize: '0.7rem' }} />}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {actionItems.length > 0 ? `${actionItems.length} item(s) require your attention` : 'No pending actions â€” all up to date'}
+                  {actionItems.length > 0 ? `${actionItems.length} item(s) require your attention` : 'No pending actions — all up to date'}
                 </Typography>
               </Box>
             </Box>
@@ -309,7 +288,7 @@ export const EmployeeDashboard = () => {
                           <Warning sx={{ fontSize: 16, color: '#E67E22' }} />
                         </Box>
                         <Box sx={{ flex: 1, minWidth: 0 }}>
-                          <Typography variant="body2" fontWeight={800} color="#D35400">âš  Clarification Required â€” {claimId}</Typography>
+                          <Typography variant="body2" fontWeight={800} color="#D35400">⚠ Clarification Required — {claimId}</Typography>
                           <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', mt: 0.25 }}>
                             <Typography variant="caption" color="text.secondary"><strong>Requested By:</strong> HR</Typography>
                             <Typography variant="caption" color="text.secondary"><strong>Date:</strong> {claim.uploadDate ? new Date(claim.uploadDate).toLocaleDateString('en-IN') : 'N/A'}</Typography>
@@ -331,7 +310,7 @@ export const EmployeeDashboard = () => {
                         <Cancel sx={{ fontSize: 16, color: '#C0392B' }} />
                       </Box>
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography variant="body2" fontWeight={800} color="#C0392B">Claim Rejected ” {claimId}</Typography>
+                        <Typography variant="body2" fontWeight={800} color="#C0392B">Claim Rejected — {claimId}</Typography>
                         <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', mt: 0.25 }}>
                           <Typography variant="caption" color="text.secondary"><strong>Rejected By:</strong> {claim.rejectedBy || 'Approver'}</Typography>
                           <Typography variant="caption" color="text.secondary"><strong>Date:</strong> {claim.rejectionDate ? new Date(claim.rejectionDate).toLocaleDateString('en-IN') : 'N/A'}</Typography>
@@ -347,13 +326,12 @@ export const EmployeeDashboard = () => {
           </CardContent>
         </Card>
 
-        {/* â”€â”€ ROW 3: Recent Claims â”€â”€ */}
         {recentClaims.length > 0 && (
           <Card sx={{ border: '1px solid #E5E7EB' }}>
             <CardContent sx={{ p: 3 }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                 <Typography variant="subtitle1" fontWeight={800} color="#0A3D62">Recent Claims</Typography>
-                <Button size="small" onClick={() => navigate('/employee/my-claims')} sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', color: '#0A3D62' }}>View All â†’</Button>
+                <Button size="small" onClick={() => navigate('/employee/my-claims')} sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', color: '#0A3D62' }}>View All →</Button>
               </Box>
               <Stack spacing={1}>
                 {recentClaims.map(c => {
@@ -390,6 +368,7 @@ export const EmployeeDashboard = () => {
     </DashboardLayout>
   );
 };
+
 // â”€â”€ 2. HR DASHBOARD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const HrDashboard = () => {
@@ -800,7 +779,7 @@ export const HrDashboard = () => {
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // â”€â”€ 3. FINANCE DASHBOARD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-export const FinanceDashboard = () => {
+export const FinancePreparerDashboard = () => {
   const [claims, setClaims] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -817,15 +796,11 @@ export const FinanceDashboard = () => {
       try {
         let claimRes;
         try {
-          claimRes = await apiClient.get('/api/files/all');
+          claimRes = await apiClient.get('/api/finance/dashboard');
           setClaims(claimRes.data);
         } catch (apiErr) {
-          console.warn('API Connection offline, using mock financial logs.');
-          setClaims([
-            { _id: '1', filename: 'reimbursement_prescription.pdf', filetype: 'application/pdf', uploadedBy: 'employee', claimAmount: 4500, claimType: 'PRESCRIPTION', status: 'PENDING', sbu: 'OPS', uploadDate: new Date() },
-            { _id: '2', filename: 'bill_may_2026.png', filetype: 'image/png', uploadedBy: 'employee', claimAmount: 8500, claimType: 'MEDICAL_BILL', status: 'APPROVED', remarks: 'Approved after verification.', sbu: 'OPS', uploadDate: new Date() },
-            { _id: '3', filename: 'mri_scan_report.pdf', filetype: 'application/pdf', uploadedBy: '100456', claimAmount: 12000, claimType: 'LAB_REPORT', status: 'PENDING', sbu: 'HR', uploadDate: new Date() },
-          ]);
+          console.error('Failed to load finance claims:', apiErr);
+          setClaims([]);
         }
       } catch (err) {
         console.error(err);
@@ -844,24 +819,19 @@ export const FinanceDashboard = () => {
 
   const handleProcessClaim = async (newStatus) => {
     if (!selectedClaim) return;
-    
     try {
-      // Try real update API
-      try {
-        await apiClient.put(`/api/files/approve/${selectedClaim._id}`, {
-          status: newStatus,
-          remarks: actionRemarks,
-        });
-      } catch (apiErr) {
-        console.warn('API connection offline, processing claim locally.');
-      }
-      
-      // Update local state
+      await apiClient.put(`/api/files/approve/${selectedClaim._id}`, {
+        status: newStatus,
+        remarks: actionRemarks,
+      });
+      // Update local state only after successful API response
       setClaims(claims.map(c => c._id === selectedClaim._id ? { ...c, status: newStatus, remarks: actionRemarks } : c));
       setToastMsg(`Claim reimbursement was successfully ${newStatus.toLowerCase()}.`);
       setToastOpen(true);
     } catch (err) {
-      console.error(err);
+      console.error('Failed to process claim:', err);
+      setToastMsg('Failed to update claim status. Please try again.');
+      setToastOpen(true);
     } finally {
       setOpenDialog(false);
     }
@@ -933,7 +903,7 @@ export const FinanceDashboard = () => {
                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Claim Category</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Filename / Attachment</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Amount</TableCell>
-                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>SBU Unit</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Department</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Status</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }} align="center">Action</TableCell>
                   </TableRow>
@@ -959,7 +929,7 @@ export const FinanceDashboard = () => {
                           </Box>
                         </TableCell>
                         <TableCell sx={{ fontWeight: 700, color: '#2C3E50' }}>{formatCurrency(claim.claimAmount)}</TableCell>
-                        <TableCell><Chip label={claim.sbu || 'OPS'} size="small" sx={{ bg: '#EAF2F8', color: '#2874A6', fontSize: '0.65rem' }} /></TableCell>
+                        <TableCell><Chip label={claim.department|| 'OPS'} size="small" sx={{ bg: '#EAF2F8', color: '#2874A6', fontSize: '0.65rem' }} /></TableCell>
                         <TableCell>
                           <Chip
                             label={claim.status}
@@ -1054,21 +1024,16 @@ export const AdminDashboard = () => {
           setUsers(userRes.data);
           setStats(statsRes.data);
         } catch (apiErr) {
-          console.warn('API connection offline, loading mock admin metrics.');
-          setUsers([
-            { _id: '1', username: 'admin', role: 'ADMIN', active: true, employeeName: 'Arjun Mehta', sbu: 'IT', designation: 'General Manager (IT)' },
-            { _id: '2', username: 'hr.user', role: 'HR', active: true, employeeName: 'Priya Sharma', sbu: 'HR', designation: 'Joint GM (HR)' },
-            { _id: '3', username: 'employee', role: 'EMPLOYEE', active: true, employeeName: 'Rahul Verma', sbu: 'OPS', designation: 'Senior Systems Engineer' },
-            { _id: '4', username: 'finance.preparer', role: 'FINANCE_PREPARER', active: true, employeeName: 'Neha Gupta (Preparer)', sbu: 'FIN', designation: 'Deputy GM (Finance)' },
-            { _id: '5', username: 'finance.checker', role: 'FINANCE_CHECKER', active: true, employeeName: 'Amit Shah (Checker)', sbu: 'FIN', designation: 'GM (Finance)' },
-          ]);
+          console.error('Failed to load admin dashboard data:', apiErr);
+
+          setUsers([]);
           setStats({
-            totalUsers: 4,
-            activeUsers: 4,
-            totalClaims: 3,
-            pendingClaims: 2,
-          });
-        }
+          totalUsers: 0,
+          activeUsers: 0,
+      totalClaims: 0,
+      pendingClaims: 0,
+    });
+}
       } catch (err) {
         console.error(err);
       } finally {
@@ -1081,14 +1046,11 @@ export const AdminDashboard = () => {
   const handleActiveToggle = async (userId, currentActive) => {
     try {
       const nextActive = !currentActive;
-      try {
-        await apiClient.put(`/api/admin/users/${userId}/active`, { active: nextActive });
-      } catch (apiErr) {
-        console.warn('Offline. Toggling user locally.');
-      }
+      await apiClient.put(`/api/admin/users/${userId}/active`, { active: nextActive });
+      // Update local state only after confirmed API success
       setUsers(users.map(u => u._id === userId ? { ...u, active: nextActive } : u));
     } catch (err) {
-      console.error(err);
+      console.error('Failed to toggle user active status:', err);
     }
   };
 
@@ -1101,14 +1063,11 @@ export const AdminDashboard = () => {
   const handleSaveRole = async () => {
     if (!editUser) return;
     try {
-      try {
-        await apiClient.put(`/api/admin/users/${editUser._id}/role`, { role: newRole });
-      } catch (apiErr) {
-        console.warn('Offline. Updating user role locally.');
-      }
+      await apiClient.put(`/api/admin/users/${editUser._id}/role`, { role: newRole });
+      // Update local state only after confirmed API success
       setUsers(users.map(u => u._id === editUser._id ? { ...u, role: newRole } : u));
     } catch (err) {
-      console.error(err);
+      console.error('Failed to update user role:', err);
     } finally {
       setRoleDialogOpen(false);
     }
@@ -1174,7 +1133,7 @@ export const AdminDashboard = () => {
                   <TableRow>
                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Username</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Linked Employee Profile</TableCell>
-                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>SBU</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Department</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Designation</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Access Role</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Active Account</TableCell>
@@ -1186,7 +1145,7 @@ export const AdminDashboard = () => {
                     <TableRow key={user._id} hover>
                       <TableCell sx={{ fontWeight: 700, color: '#2C3E50' }}>{user.username.toUpperCase()}</TableCell>
                       <TableCell sx={{ fontWeight: 600 }}>{user.employeeName}</TableCell>
-                      <TableCell><Chip label={user.sbu} size="small" sx={{ bg: '#EAF2F8', color: '#2874A6', fontWeight: 600 }} /></TableCell>
+                      <TableCell><Chip label={user.department} size="small" sx={{ bg: '#EAF2F8', color: '#2874A6', fontWeight: 600 }} /></TableCell>
                       <TableCell>{user.designation}</TableCell>
                       <TableCell>
                         <Chip
@@ -1194,8 +1153,8 @@ export const AdminDashboard = () => {
                           size="small"
                           sx={{
                             fontWeight: 700,
-                            bgcolor: user.role === 'ADMIN' ? '#FDEDEC' : user.role === 'HR' ? '#F5EEF8' : user.role === 'FINANCE_PREPARER' ? '#F5EEF8' : user.role === 'FINANCE_CHECKER' ? '#FEF5EB' : '#EAF2F8',
-                            color: user.role === 'ADMIN' ? '#C0392B' : user.role === 'HR' ? '#6C3483' : user.role === 'FINANCE_PREPARER' ? '#8E44AD' : user.role === 'FINANCE_CHECKER' ? '#E67E22' : '#2874A6',
+                            bgcolor: user.role === 'ADMIN' ? '#FDEDEC' : user.role === 'HR' ? '#F5EEF8': user.role === 'FINANCE_PREPARER'? '#FEF5EB': '#EAF2F8',
+                            color:user.role === 'ADMIN'? '#C0392B': user.role === 'HR'? '#6C3483': user.role === 'FINANCE_PREPARER'? '#E67E22': '#2874A6',
                           }}
                         />
                       </TableCell>

@@ -281,9 +281,9 @@ const DashboardLayout = ({ children, title }) => {
 
   const r = role.toUpperCase();
   const isAdmin = r === 'ADMIN';
-  const isEmployee = ['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'].includes(r);
+  const isEmployee = ['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN'].includes(r);
   const isHr = r === 'HR' || r === 'ADMIN';
-  const isFinance = ['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'].includes(r);
+  const isFinance = ['FINANCE_PREPARER',  'ADMIN'].includes(r);
 
   const sidebarContent = (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#0A3D62', borderRight: '1px solid #BDC3C7' }}>
@@ -513,7 +513,7 @@ const DashboardLayout = ({ children, title }) => {
                   const r = role?.toUpperCase();
                   const targetPath = r === 'HR'
                     ? '/hr/dashboard'
-                    : ['FINANCE', 'FINANCE_PREPARER', 'FINANCE_CHECKER'].includes(r)
+                    : ['FINANCE', 'FINANCE_PREPARER'].includes(r)
                       ? '/finance/dashboard'
                       : getDashboardRoute(role);
                   navigate(targetPath); 

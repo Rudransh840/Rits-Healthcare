@@ -168,7 +168,7 @@ export const EmployeeDirectoryPage = () => {
         <Box sx={{ p: 2, display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', justifyContent: 'space-between', bgcolor: '#FFFFFF' }}>
           {/* Search */}
           <TextField
-            placeholder="Search by Employee ID, Name, or SBU..."
+            placeholder="Search by Employee ID, Name, or Department..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             size="small"
@@ -197,7 +197,7 @@ export const EmployeeDirectoryPage = () => {
               <TableRow>
                 <TableCell sx={{ fontWeight: 700, py: 1.2 }}>Employee ID</TableCell>
                 <TableCell sx={{ fontWeight: 700, py: 1.2 }}>Full Name</TableCell>
-                <TableCell sx={{ fontWeight: 700, py: 1.2 }}>Department / SBU</TableCell>
+                <TableCell sx={{ fontWeight: 700, py: 1.2 }}>Department</TableCell>
                 <TableCell sx={{ fontWeight: 700, py: 1.2 }}>Security Role</TableCell>
                 <TableCell sx={{ fontWeight: 700, py: 1.2 }}>Account Status</TableCell>
                 <TableCell sx={{ fontWeight: 700, py: 1.2 }}>Profile Progress</TableCell>
@@ -232,9 +232,23 @@ export const EmployeeDirectoryPage = () => {
                           height: 18,
                           fontSize: '0.58rem',
                           fontWeight: 800,
-                          bgcolor: u.role === 'ADMIN' ? '#FDEDEC' : u.role === 'HR' ? '#EAF2F8' : u.role === 'FINANCE_PREPARER' ? '#F5EEF8' : u.role === 'FINANCE_CHECKER' ? '#FEF5EB' : '#E8F8F5',
-                          color: u.role === 'ADMIN' ? '#C0392B' : u.role === 'HR' ? '#0056B3' : u.role === 'FINANCE_PREPARER' ? '#8E44AD' : u.role === 'FINANCE_CHECKER' ? '#E67E22' : '#17A589',
-                          borderRadius: 1,
+                          bgcolor:
+  u.role === 'ADMIN'
+    ? '#FDEDEC'
+    : u.role === 'HR'
+    ? '#EAF2F8'
+    : u.role === 'FINANCE_PREPARER'
+    ? '#F5EEF8'
+    : '#E8F8F5',
+
+color:
+  u.role === 'ADMIN'
+    ? '#C0392B'
+    : u.role === 'HR'
+    ? '#0056B3'
+    : u.role === 'FINANCE_PREPARER'
+    ? '#8E44AD'
+    : '#17A589',
                         }}
                       />
                     </TableCell>
@@ -405,16 +419,71 @@ export const EmployeeDirectoryPage = () => {
 // ─────────────────────────────────────────────────────────────────────────────
 export const AccessControlPage = () => {
   const permissionsMatrix = [
-    { module: 'Request Health Checkup Vouchers', employee: true, hr: true, finance: true, hospital: false, admin: true },
-    { module: 'Reimbursement Claims File Uploader', employee: true, hr: true, finance: true, hospital: false, admin: true },
-    { module: 'Checkup Applications Verification Audit', employee: false, hr: true, finance: false, hospital: false, admin: true },
-    { module: 'Auditor Reimbursements Bill Ledger Calculation', employee: false, hr: false, finance: true, hospital: false, admin: true },
-    { module: 'Empanelled Hospital Network Directory Master', employee: false, hr: false, finance: false, hospital: false, admin: true },
-    { module: 'Patient Admissions Eligibility Checker & Verification', employee: false, hr: false, finance: false, hospital: true, admin: true },
-    { module: 'Diagnostics Medical PDF Reports Uploading', employee: false, hr: false, finance: false, hospital: true, admin: true },
-    { module: 'Onboard Single / Bulk Employees Accounts Creation', employee: false, hr: false, finance: false, hospital: false, admin: true },
-  ];
-
+  {
+    module: 'Request Health Checkup',
+    employee: true,
+    hr: true,
+    finance: true,
+    hospital: false,
+    admin: true,
+  },
+  {
+    module: 'Upload Medical Claims',
+    employee: true,
+    hr: true,
+    finance: true,
+    hospital: false,
+    admin: true,
+  },
+  {
+    module: 'HR Claim Verification',
+    employee: false,
+    hr: true,
+    finance: false,
+    hospital: false,
+    admin: true,
+  },
+  {
+    module: 'Finance Review & Voucher Generation',
+    employee: false,
+    hr: false,
+    finance: true,
+    hospital: false,
+    admin: true,
+  },
+  {
+    module: 'Voucher Management & SAP Processing',
+    employee: false,
+    hr: false,
+    finance: true,
+    hospital: false,
+    admin: true,
+  },
+  {
+    module: 'Hospital Master Management',
+    employee: false,
+    hr: false,
+    finance: false,
+    hospital: false,
+    admin: true,
+  },
+  {
+    module: 'Hospital Checkup Document Upload',
+    employee: false,
+    hr: false,
+    finance: false,
+    hospital: true,
+    admin: true,
+  },
+  {
+    module: 'Employee Account Management',
+    employee: false,
+    hr: false,
+    finance: false,
+    hospital: false,
+    admin: true,
+  },
+];
   return (
     <DashboardLayout title="Access Control & Security Policy Matrix">
       <Card variant="outlined">

@@ -105,11 +105,17 @@ async function runTests() {
 
     // --- STEP 2: HR Approval ---
     console.log('\n[STEP 2] HR Approving EHC Claim...');
+    // Resolve the assigned HR dynamically from claims table
+    const [[assignedHrRow]] = await db.promise().query('SELECT assigned_hr_id FROM claims WHERE id = ?', [claimId]);
+    const assignedHrId = assignedHrRow.assigned_hr_id;
+    const [[hrEmployee]] = await db.promise().query('SELECT employee_id FROM employees WHERE id = ?', [assignedHrId]);
+    const dynamicHrHeaders = getAuthHeader(assignedHrId, hrEmployee.employee_id, 'HR');
+
     res = await fetch(`http://localhost:8090/api/files/approve/${claimId}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        ...hrHeaders
+        ...dynamicHrHeaders
       },
       body: JSON.stringify({
         status: 'APPROVED',
@@ -186,7 +192,7 @@ async function runTests() {
 
     res = await fetch(`http://localhost:8090/api/files/forward-to-finance/${claimId}`, {
       method: 'POST',
-      headers: hrHeaders,
+      headers: dynamicHrHeaders,
       body: forwardForm
     });
 
@@ -212,13 +218,19 @@ async function runTests() {
 
     console.log('✓ Step 4 Successful: Forward-to-finance synchronized to FINANCE_REVIEW_PENDING.');
 
-    // --- STEP 5: Finance Voucher Generation ---
+    // --- STEP 5: Finance Review & Voucher Generation ---
     console.log('\n[STEP 5] Finance Review & Voucher Generation...');
+    // Resolve the assigned Finance Preparer dynamically from claims table
+    const [[assignedFinRow]] = await db.promise().query('SELECT assigned_finance_preparer_id FROM claims WHERE id = ?', [claimId]);
+    const assignedFinId = assignedFinRow.assigned_finance_preparer_id;
+    const [[finEmployee]] = await db.promise().query('SELECT employee_id FROM employees WHERE id = ?', [assignedFinId]);
+    const dynamicFinHeaders = getAuthHeader(assignedFinId, finEmployee.employee_id, 'FINANCE_PREPARER');
+
     res = await fetch(`http://localhost:8090/api/files/approve/${claimId}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        ...financeHeaders
+        ...dynamicFinHeaders
       },
       body: JSON.stringify({
         status: 'APPROVED',
@@ -253,14 +265,14 @@ async function runTests() {
     assert.ok(voucherDb, 'Voucher record must exist');
     res = await fetch(`http://localhost:8090/api/vouchers/send-to-sap/${voucherDb.id}`, {
       method: 'POST',
-      headers: financeHeaders
+      headers: dynamicFinHeaders
     });
     assert.strictEqual(res.status, 200, 'Send to SAP should succeed');
 
     // Send a second time to verify idempotency (it should return 400 because voucher is not in GENERATED state, but EHC timeline should not get duplicates)
     await fetch(`http://localhost:8090/api/vouchers/send-to-sap/${voucherDb.id}`, {
       method: 'POST',
-      headers: financeHeaders
+      headers: dynamicFinHeaders
     });
 
     const [[ehcMaster5_5]] = await db.promise().query(

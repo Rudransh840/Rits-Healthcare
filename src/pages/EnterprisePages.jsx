@@ -74,17 +74,16 @@ const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currenc
 // ── 1. EXECUTIVE HEALTH CHECKUP REQUEST PAGE ─────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const CheckupRequestPage = () => {
-  const [empDetails, setEmpDetails] = useState({
-    name: authService.getName() || 'Rahul Verma',
-    empNo: authService.getEmpNo() || '100234',
-    designation: 'Senior Systems Engineer',
-    sbu: authService.getSbu() || 'OPS',
-    phoneNo: '',
-  });
+const [empDetails, setEmpDetails] = useState({
+  name: '',
+  empNo: '',
+  designation: '',
+  department: '',
+  phoneNo: '',
+});
 
   const empNo = empDetails.empNo;
   const name = empDetails.name;
-  const sbu = empDetails.sbu;
 
   const [mobile, setMobile] = useState('');
   const [state, setState] = useState('');
@@ -135,7 +134,6 @@ export const CheckupRequestPage = () => {
             name: emp.name || '',
             empNo: emp.employee_id || '',
             designation: emp.designation || '',
-            sbu: emp.department || '',
             phoneNo: emp.mobile || '',
           });
           setMobile(emp.mobile || '');
@@ -273,7 +271,6 @@ export const CheckupRequestPage = () => {
       setToastOpen(true);
     }
   };
-
   return (
     <DashboardLayout title="Executive Health Checkup Request Form">
       <Card variant="outlined">
@@ -331,9 +328,6 @@ export const CheckupRequestPage = () => {
               </Grid>
               <Grid item xs={12} sm={3}>
                 <TextField label="Designation" value={empDetails.designation} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
-              </Grid>
-              <Grid item xs={12} sm={3}>
-                <TextField label="Current Division" value={sbu} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
               </Grid>
               <Grid item xs={12} sm={6}>
                 <TextField label="Contact Mobile Number" value={mobile} onChange={(e) => setMobile(e.target.value)} fullWidth size="small" required disabled={isFormLocked} />
@@ -1412,7 +1406,6 @@ export const ApproveRejectPage = () => {
           name: claim.employeeName || claim.uploadedBy || 'Employee',
           designation: 'Enterprise Staff',
           type: claim.claimType || 'MEDICAL_BILL',
-          department: claim.sbu || 'N/A',
           hospital: claim.hospitalName || 'N/A',
           amount: claim.claimAmount || 0,
           date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
@@ -3342,19 +3335,35 @@ export const UploadCheckupDocsPage = () => {
 const getFriendlyStatus = (rawStatus) => {
   const s = String(rawStatus || '').toUpperCase();
   const map = {
-    'PENDING': 'Request Raised', 'REQUEST_SUBMITTED': 'Request Raised',
-    'WAITING_DOCUMENT_UPLOAD': 'HR Approved — Awaiting Documents', 'HR_APPROVED': 'HR Approved — Awaiting Documents',
-    'DOCUMENTS_SUBMITTED': 'Documents Uploaded', 'HR_VERIFICATION_PENDING': 'Awaiting HR Verification',
-    'CLARIFICATION_REQUIRED': 'Action Required', 'EMPLOYEE_CLARIFICATION_REQUIRED': 'Action Required',
-    'HR_CLARIFICATION_REQUIRED': 'Under Internal Review', 'FINANCE_REVIEW_PENDING': 'Finance Review',
-    'FINANCE_PREPARER_CLARIFICATION_REQUIRED': 'Finance Clarification Pending',
-    'FINANCE_CHECKER_PENDING': 'Finance Verification', 'FINANCE_APPROVED': 'Approved for Payment',
-    'APPROVED': 'Approved for Payment', 
-    'VOUCHER_GENERATED': 'Voucher Generated',
-    'SENT_TO_SAP': 'Sent to SAP',
-    'PAID': 'Payment Released', 'COMPLETED': 'Payment Released',
-    'REIMBURSED': 'Payment Released', 'HR_REJECTED': 'Rejected', 'FINANCE_REJECTED': 'Rejected', 'REJECTED': 'Rejected',
-  };
+  'PENDING': 'Request Raised',
+  'REQUEST_SUBMITTED': 'Request Raised',
+
+  'WAITING_DOCUMENT_UPLOAD': 'HR Approved — Awaiting Documents',
+  'HR_APPROVED': 'HR Approved — Awaiting Documents',
+
+  'DOCUMENTS_SUBMITTED': 'Documents Uploaded',
+  'HR_VERIFICATION_PENDING': 'Awaiting HR Verification',
+
+  'CLARIFICATION_REQUIRED': 'Action Required',
+  'EMPLOYEE_CLARIFICATION_REQUIRED': 'Action Required',
+  'HR_CLARIFICATION_REQUIRED': 'Under Internal Review',
+
+  'FINANCE_REVIEW_PENDING': 'Finance Review',
+  'FINANCE_PREPARER_CLARIFICATION_REQUIRED': 'Finance Clarification Pending',
+
+  'VOUCHER_GENERATED': 'Voucher Generated',
+  'SENT_TO_SAP': 'Sent to SAP',
+
+  'PAID': 'Payment Released',
+  'COMPLETED': 'Payment Released',
+  'REIMBURSED': 'Payment Released',
+
+  'APPROVED': 'Approved for Payment',
+
+  'HR_REJECTED': 'Rejected',
+  'FINANCE_REJECTED': 'Rejected',
+  'REJECTED': 'Rejected',
+};
   return map[s] || rawStatus || 'Pending';
 };
 
@@ -3383,7 +3392,7 @@ export const EmployeeClaimsPage = () => {
         const res = await apiClient.get('/api/files/my-claims');
         setClaims(res.data);
       } catch (e) {
-        console.warn('Claims fetch error:', e.message);
+        console.error('Failed to load claims:', e);
       } finally {
         setLoading(false);
       }

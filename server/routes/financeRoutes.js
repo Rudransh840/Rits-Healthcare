@@ -36,7 +36,7 @@ router.get('/payments', verifyToken, authorizeRoles('FINANCE_PREPARER', 'ADMIN')
     `;
     let params = [];
     if (['FINANCE_PREPARER'].includes(req.user.role)) {
-      query += ` WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'REJECTED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') AND (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?)`;
+      query += ` WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING','FINANCE_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'REJECTED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') AND (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?)`;
       params.push(req.user.employee_id);
     }
     query += ` ORDER BY c.created_at DESC`;

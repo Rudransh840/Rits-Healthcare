@@ -6,7 +6,6 @@ export const ROLE_ROUTES = {
   HR: '/approve-reject',
   FINANCE: '/finance/reimbursement-review',
   FINANCE_PREPARER: '/finance/reimbursement-review',
-  FINANCE_CHECKER: '/finance/reimbursement-review',
   ADMIN: '/admin-dashboard',
 };
 
@@ -27,7 +26,6 @@ export const ROLE_META = {
   HR: { label: 'Human Resources', color: '#6C3483' },
   FINANCE: { label: 'Finance', color: '#B7770D' },
   FINANCE_PREPARER: { label: 'Finance Preparer', color: '#8E44AD' },
-  FINANCE_CHECKER: { label: 'Finance Checker', color: '#E67E22' },
   ADMIN: { label: 'Administrator', color: '#C0392B' },
 };
 

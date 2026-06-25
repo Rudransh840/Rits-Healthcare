@@ -49,7 +49,6 @@ const getFriendlyStatusLabel = (status, claim = null) => {
     case 'FINANCE_PREPARER_CLARIFICATION_REQUIRED':
       return 'Finance Clarification Requested';
     case 'FINANCE_REVIEW_PENDING':
-    case 'FINANCE_CHECKER_PENDING':
     case 'FINANCE_APPROVED':
       return 'Under Finance Review';
     case 'PENDING':
@@ -213,7 +212,7 @@ const getSteps = (rawStatus, claim) => {
     { label: "HR Approved", match: ['HR_APPROVED', 'WAITING_DOCUMENT_UPLOAD'] },
     { label: "Documents Uploaded", match: ['DOCUMENTS_SUBMITTED'] },
     { label: "HR Verification", match: ['HR_VERIFICATION_PENDING'] },
-    { label: "Finance Review", match: ['FINANCE_REVIEW_PENDING', 'FINANCE_CHECKER_PENDING', 'FINANCE_APPROVED'] },
+    { label: "Finance Review", match: ['FINANCE_REVIEW_PENDING', 'FINANCE_APPROVED'] },
     { label: "Voucher Generated", match: ['VOUCHER_GENERATED', 'SENT_TO_SAP'] },
     { label: "Payment Released", match: ['PAID', 'COMPLETED', 'REIMBURSED'] }
   ];
@@ -383,7 +382,6 @@ const getLatestClarification = (history, claim) => {
     h && h.action_type && [
       'EMPLOYEE_CLARIFICATION_REQUESTED',
       'FINANCE_PREPARER_CLARIFICATION_REQUESTED',
-      'FINANCE_CHECKER_CLARIFICATION_REQUESTED',
       'CLARIFICATION_REQUIRED',
       'HR_CLARIFICATION_REQUIRED',
       'FINANCE_PREPARER_CLARIFICATION_REQUIRED'
@@ -405,9 +403,6 @@ const getLatestClarification = (history, claim) => {
     if (s === 'HR_CLARIFICATION_REQUIRED') {
       requestedBy = "Finance Preparer";
       requestedRole = "FINANCE";
-    } else if (s === 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') {
-      requestedBy = "Finance Checker";
-      requestedRole = "FINANCE";
     }
   }
 
@@ -423,10 +418,13 @@ export const ClaimDetailsDialog = ({ open, onClose, claim }) => {
   const [history, setHistory] = React.useState([]);
   const [loading, setLoading] = React.useState(false);
 
+  const userRole = localStorage.getItem('hc_role') || '';
+  const isPrivileged = ['ADMIN', 'HR', 'FINANCE_PREPARER', 'FINANCE'].includes(userRole.toUpperCase());
+
   React.useEffect(() => {
     if (open && claim) {
       setLoading(true);
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('token') || localStorage.getItem('hc_token');
       fetch(`/api/files/claims/${claim.id || claim._id}/history`, {
         headers: {
           'Authorization': `Bearer ${token}`
@@ -624,6 +622,18 @@ export const ClaimDetailsDialog = ({ open, onClose, claim }) => {
                   </Box>
                 </>
               )}
+              {isPrivileged && claim.assigned_hr_id && (
+                <Box>
+                  <Typography variant="caption" color="text.secondary" display="block">ASSIGNED HR</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{claim.assigned_hr_id}</Typography>
+                </Box>
+              )}
+              {isPrivileged && claim.assigned_finance_id && (
+                <Box>
+                  <Typography variant="caption" color="text.secondary" display="block">ASSIGNED FINANCE OFFICER</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{claim.assigned_finance_id}</Typography>
+                </Box>
+              )}
             </Stack>
           </Grid>
           <Grid item xs={12} md={6}>
@@ -633,41 +643,43 @@ export const ClaimDetailsDialog = ({ open, onClose, claim }) => {
             <ClaimTimeline status={claim.rawStatus || claim.status} claimType={claim.claimType || claim.type} claim={claim} />
           </Grid>
           
-          <Grid item xs={12}>
-            <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mt: 2, mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
-              Approval & Clarification History
-            </Typography>
-            {loading ? (
-              <Typography variant="body2" color="text.secondary">Loading history...</Typography>
-            ) : history.length === 0 ? (
-              <Typography variant="body2" color="text.secondary">No history events logged yet.</Typography>
-            ) : (
-              <Box sx={{ maxHeight: 200, overflowY: 'auto', pr: 1 }}>
-                <Stack spacing={2}>
-                  {history.map((h) => (
-                    <Box key={h.id} sx={{ p: 1.5, bgcolor: '#F8FAFC', borderRadius: 1.5, borderLeft: '4px solid #3498DB' }}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
-                          {formatHistoryActionLabel(h.action_type)}
+          {isPrivileged && (
+            <Grid item xs={12}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mt: 2, mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
+                Approval & Owner History
+              </Typography>
+              {loading ? (
+                <Typography variant="body2" color="text.secondary">Loading history...</Typography>
+              ) : history.length === 0 ? (
+                <Typography variant="body2" color="text.secondary">No history events logged yet.</Typography>
+              ) : (
+                <Box sx={{ maxHeight: 200, overflowY: 'auto', pr: 1 }}>
+                  <Stack spacing={2}>
+                    {history.map((h) => (
+                      <Box key={h.id} sx={{ p: 1.5, bgcolor: '#F8FAFC', borderRadius: 1.5, borderLeft: '4px solid #3498DB' }}>
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
+                            {formatHistoryActionLabel(h.action_type)}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {formatClarificationDate(h.timestamp)}
+                          </Typography>
+                        </Box>
+                        <Typography variant="caption" display="block" sx={{ fontWeight: 600, color: '#7F8C8D', mb: 0.5 }}>
+                          By: {h.action_by} ({h.action_role})
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {formatClarificationDate(h.timestamp)}
-                        </Typography>
+                        {h.remarks && (
+                          <Typography variant="body2" sx={{ color: '#2C3E50', mt: 0.5, fontStyle: 'italic', whiteSpace: 'pre-wrap' }}>
+                            "{h.remarks}"
+                          </Typography>
+                        )}
                       </Box>
-                      <Typography variant="caption" display="block" sx={{ fontWeight: 600, color: '#7F8C8D', mb: 0.5 }}>
-                        By: {h.action_by} ({h.action_role})
-                      </Typography>
-                      {h.remarks && (
-                        <Typography variant="body2" sx={{ color: '#2C3E50', mt: 0.5, fontStyle: 'italic', whiteSpace: 'pre-wrap' }}>
-                          "{h.remarks}"
-                        </Typography>
-                      )}
-                    </Box>
-                  ))}
-                </Stack>
-              </Box>
-            )}
-          </Grid>
+                    ))}
+                  </Stack>
+                </Box>
+              )}
+            </Grid>
+          )}
         </Grid>
       </DialogContent>
       <DialogActions sx={{ p: 2, bgcolor: '#F8FAFC' }}>
