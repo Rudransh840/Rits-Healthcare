@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../config/db');
 const { verifyToken, authorizeRoles } = require('../middleware/auth');
+const { lazyAssignUnassignedFinanceClaims } = require('../services/assignmentService');
 
 const router = express.Router();
 
@@ -11,6 +12,10 @@ const router = express.Router();
  */
 router.get('/payments', verifyToken, authorizeRoles('FINANCE_PREPARER', 'ADMIN'), async (req, res) => {
   try {
+    if (req.user.role === 'FINANCE_PREPARER') {
+      await lazyAssignUnassignedFinanceClaims();
+    }
+
     let query = `
       SELECT 
         c.id AS claim_id,
@@ -32,12 +37,11 @@ router.get('/payments', verifyToken, authorizeRoles('FINANCE_PREPARER', 'ADMIN')
       FROM claims c
       JOIN employees e ON c.employee_id = e.employee_id
       LEFT JOIN payments p ON c.id = p.claim_id
-      LEFT JOIN ehc_master m ON c.id = m.claim_id
     `;
     let params = [];
     if (['FINANCE_PREPARER'].includes(req.user.role)) {
-      query += ` WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING','FINANCE_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'REJECTED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') AND (c.claim_type != 'Health Checkup' OR m.assigned_finance_id = ?)`;
-      params.push(req.user.employee_id);
+      query += ` WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING','FINANCE_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'REJECTED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') AND c.assigned_finance_preparer_id = ?`;
+      params.push(req.user.id);
     }
     query += ` ORDER BY c.created_at DESC`;
 

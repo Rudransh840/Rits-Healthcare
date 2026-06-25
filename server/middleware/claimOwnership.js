@@ -12,9 +12,9 @@ async function checkClaimOwnership(claimId, user) {
     return true;
   }
 
-  // Fetch the claim details to check type
+  // Fetch the claim details to check type and assigned owners
   const [[claim]] = await db.promise().query(
-    'SELECT employee_id, claim_type FROM claims WHERE id = ?',
+    'SELECT employee_id, claim_type, assigned_hr_id, assigned_finance_preparer_id FROM claims WHERE id = ?',
     [claimId]
   );
 
@@ -22,32 +22,29 @@ async function checkClaimOwnership(claimId, user) {
     return false;
   }
 
-  // Non-EHC claims are not subject to round-robin isolation
-  if (claim.claim_type !== 'Health Checkup') {
-    return true;
-  }
-
-  // Resolve assignment from ehc_master
-  const [[ehcMaster]] = await db.promise().query(
-    'SELECT assigned_hr_id, assigned_finance_id FROM ehc_master WHERE claim_id = ?',
-    [claimId]
-  );
-
-  if (!ehcMaster) {
-    return true; // fallback if ehc_master record is missing
-  }
-
-  // HR ownership validation
-  if (user.role === 'HR') {
-    if (ehcMaster.assigned_hr_id && ehcMaster.assigned_hr_id !== user.id) {
-      return false;
+  // Finance ownership validation for all claim types
+  if (user.role === 'FINANCE_PREPARER') {
+    if (claim.assigned_finance_preparer_id !== null && claim.assigned_finance_preparer_id !== undefined) {
+      if (claim.assigned_finance_preparer_id !== user.id) {
+        return false;
+      }
     }
   }
 
-  // Finance ownership validation
-  if (user.role === 'FINANCE_PREPARER') {
-    if (ehcMaster.assigned_finance_id && ehcMaster.assigned_finance_id !== user.id) {
-      return false;
+  // HR ownership validation (EHC only)
+  if (claim.claim_type === 'Health Checkup') {
+    // Resolve assignment from ehc_master
+    const [[ehcMaster]] = await db.promise().query(
+      'SELECT assigned_hr_id, assigned_finance_id FROM ehc_master WHERE claim_id = ?',
+      [claimId]
+    );
+
+    if (ehcMaster) {
+      if (user.role === 'HR') {
+        if (ehcMaster.assigned_hr_id && ehcMaster.assigned_hr_id !== user.id) {
+          return false;
+        }
+      }
     }
   }
 

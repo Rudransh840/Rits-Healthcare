@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../config/db');
 const { verifyToken, authorizeRoles } = require('../middleware/auth');
+const { lazyAssignUnassignedFinanceClaims } = require('../services/assignmentService');
 
 const router = express.Router();
 
@@ -210,6 +211,8 @@ router.get('/hr-summary', verifyToken, authorizeRoles('HR', 'ADMIN'), async (req
  */
 router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', 'ADMIN'), async (req, res) => {
   try {
+    await lazyAssignUnassignedFinanceClaims();
+
     const isCtrlAdmin = req.user.role === 'ADMIN';
     let targetFinanceDbId = null;
 
@@ -230,7 +233,7 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
       `SELECT COUNT(*) AS count 
        FROM claims c 
        WHERE c.status = 'FINANCE_REVIEW_PENDING' 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))`,
+         AND (? IS NULL OR c.assigned_finance_preparer_id = ?)`,
       [targetFinanceDbId, targetFinanceDbId]
     );
 
@@ -238,7 +241,7 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
       `SELECT COUNT(*) AS count 
        FROM claims c 
        WHERE c.status = 'VOUCHER_GENERATED' 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))`,
+         AND (? IS NULL OR c.assigned_finance_preparer_id = ?)`,
       [targetFinanceDbId, targetFinanceDbId]
     );
 
@@ -246,7 +249,7 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
       `SELECT COUNT(*) AS count 
        FROM claims c 
        WHERE c.status = 'SENT_TO_SAP' 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))`,
+         AND (? IS NULL OR c.assigned_finance_preparer_id = ?)`,
       [targetFinanceDbId, targetFinanceDbId]
     );
 
@@ -254,24 +257,24 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
       `SELECT COUNT(*) AS count 
        FROM claims c 
        WHERE c.status = 'PAID' 
-         AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))`,
+         AND (? IS NULL OR c.assigned_finance_preparer_id = ?)`,
       [targetFinanceDbId, targetFinanceDbId]
     );
 
     const [pendingValue] = await db.promise().query(
       `SELECT COALESCE(SUM(resolved_amount), 0) AS value
        FROM (
-         SELECT c.id,
-           COALESCE(
-             (SELECT SUM(v.voucher_amount) FROM vouchers v WHERE v.claim_id = c.id),
-             c.admissible_amount,
-             c.hr_recommended_amount,
-             c.amount,
-             0
-           ) AS resolved_amount
-         FROM claims c
-         WHERE c.status IN ('FINANCE_REVIEW_PENDING', 'VOUCHER_GENERATED', 'SENT_TO_SAP')
-           AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))
+          SELECT c.id,
+            COALESCE(
+              (SELECT SUM(v.voucher_amount) FROM vouchers v WHERE v.claim_id = c.id),
+              c.admissible_amount,
+              c.hr_recommended_amount,
+              c.amount,
+              0
+            ) AS resolved_amount
+          FROM claims c
+          WHERE c.status IN ('FINANCE_REVIEW_PENDING', 'VOUCHER_GENERATED', 'SENT_TO_SAP')
+            AND (? IS NULL OR c.assigned_finance_preparer_id = ?)
        ) t`,
       [targetFinanceDbId, targetFinanceDbId]
     );
@@ -279,18 +282,18 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
     const [totalValue] = await db.promise().query(
       `SELECT COALESCE(SUM(resolved_amount), 0) AS value
        FROM (
-         SELECT c.id,
-           COALESCE(
-             (SELECT SUM(p.paid_amount) FROM payments p WHERE p.claim_id = c.id),
-             (SELECT SUM(v.voucher_amount) FROM vouchers v WHERE v.claim_id = c.id),
-             c.admissible_amount,
-             c.hr_recommended_amount,
-             c.amount,
-             0
-           ) AS resolved_amount
-         FROM claims c
-         WHERE c.status = 'PAID'
-           AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))
+          SELECT c.id,
+            COALESCE(
+              (SELECT SUM(p.paid_amount) FROM payments p WHERE p.claim_id = c.id),
+              (SELECT SUM(v.voucher_amount) FROM vouchers v WHERE v.claim_id = c.id),
+              c.admissible_amount,
+              c.hr_recommended_amount,
+              c.amount,
+              0
+            ) AS resolved_amount
+          FROM claims c
+          WHERE c.status = 'PAID'
+            AND (? IS NULL OR c.assigned_finance_preparer_id = ?)
        ) t`,
       [targetFinanceDbId, targetFinanceDbId]
     );
@@ -301,7 +304,7 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
       `SELECT MONTHNAME(p.payment_date) AS name, MONTH(p.payment_date) AS month_num, SUM(p.paid_amount) AS amount
        FROM claims c
        JOIN payments p ON c.id = p.claim_id
-       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?)) AND YEAR(p.payment_date) = YEAR(CURRENT_DATE())
+       WHERE (? IS NULL OR c.assigned_finance_preparer_id = ?) AND YEAR(p.payment_date) = YEAR(CURRENT_DATE())
        GROUP BY MONTHNAME(p.payment_date), MONTH(p.payment_date)
        ORDER BY month_num`,
       [targetFinanceDbId, targetFinanceDbId]
@@ -312,7 +315,7 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
       `SELECT MONTHNAME(v.generated_at) AS name, MONTH(v.generated_at) AS month_num, COUNT(*) AS count
        FROM claims c
        JOIN vouchers v ON c.id = v.claim_id
-       WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?)) AND YEAR(v.generated_at) = YEAR(CURRENT_DATE())
+       WHERE (? IS NULL OR c.assigned_finance_preparer_id = ?) AND YEAR(v.generated_at) = YEAR(CURRENT_DATE())
        GROUP BY MONTHNAME(v.generated_at), MONTH(v.generated_at)
        ORDER BY month_num`,
       [targetFinanceDbId, targetFinanceDbId]
@@ -333,7 +336,7 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
            ) AS resolved_amount
          FROM claims c
          LEFT JOIN hospitals h ON c.hospital_id = h.id
-         WHERE (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))
+         WHERE (? IS NULL OR c.assigned_finance_preparer_id = ?)
        ) t
        GROUP BY name
        ORDER BY value DESC`,
@@ -342,28 +345,28 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
 
     // 3. Fetch active claims workload
     const [workloadClaims] = await db.promise().query(
-  `SELECT c.id, c.status, c.claim_type, c.amount, c.created_at,
-          e.name AS employee_name,
-          e.department,
-          h.hospital_name,
-          v.voucher_amount,
-          p.paid_amount
-   FROM claims c
-   JOIN employees e ON c.employee_id = e.employee_id
-   LEFT JOIN hospitals h ON c.hospital_id = h.id
-   LEFT JOIN vouchers v ON c.id = v.claim_id
-   LEFT JOIN payments p ON c.id = p.claim_id
-   WHERE c.status IN (
-        'HR APPROVED'
-        'FINANCE_REVIEW_PENDING',
-        'FINANCE_PREPARER_CLARIFICATION_REQUIRED',
-        'VOUCHER_GENERATED',
-        'SENT_TO_SAP',
-        'PAID'
-   )
-   AND (? IS NULL OR (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?))`,
-  [targetFinanceDbId, targetFinanceDbId]
-);
+      `SELECT c.id, c.status, c.claim_type, c.amount, c.created_at,
+              e.name AS employee_name,
+              e.department,
+              h.hospital_name,
+              v.voucher_amount,
+              p.paid_amount
+       FROM claims c
+       JOIN employees e ON c.employee_id = e.employee_id
+       LEFT JOIN hospitals h ON c.hospital_id = h.id
+       LEFT JOIN vouchers v ON c.id = v.claim_id
+       LEFT JOIN payments p ON c.id = p.claim_id
+       WHERE c.status IN (
+            'HR_APPROVED',
+            'FINANCE_REVIEW_PENDING',
+            'FINANCE_PREPARER_CLARIFICATION_REQUIRED',
+            'VOUCHER_GENERATED',
+            'SENT_TO_SAP',
+            'PAID'
+       )
+       AND (? IS NULL OR c.assigned_finance_preparer_id = ?)`,
+      [targetFinanceDbId, targetFinanceDbId]
+    );
 
     // 4. Admin Workload breakdown
     let financeWorkloads = [];

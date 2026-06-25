@@ -154,9 +154,9 @@ async function assignNextFinance(connection, claimId) {
     return claim.assigned_finance_preparer_id;
   }
 
-  // Version check: Finance assignment only if status = 'HR_VERIFICATION_PENDING'
-  if (claim.status !== 'HR_VERIFICATION_PENDING') {
-    throw new Error(`Assignment aborted: Expected claim status to be 'HR_VERIFICATION_PENDING', but current status is '${claim.status}'.`);
+  // Version check: Finance assignment only if status is one of the expected statuses
+  if (claim.status !== 'HR_VERIFICATION_PENDING' && claim.status !== 'FINANCE_REVIEW_PENDING' && claim.status !== 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') {
+    throw new Error(`Assignment aborted: Expected claim status to be 'HR_VERIFICATION_PENDING', 'FINANCE_REVIEW_PENDING', or 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', but current status is '${claim.status}'.`);
   }
 
   // Resolve claimant db id
@@ -246,7 +246,39 @@ async function assignNextFinance(connection, claimId) {
   return chosenFinance.id;
 }
 
+async function lazyAssignUnassignedFinanceClaims() {
+  const connection = await db.promise().getConnection();
+  try {
+    await connection.beginTransaction();
+
+    // Find all claims that are in finance review statuses but have no assignee
+    const [claims] = await connection.query(
+      `SELECT id FROM claims 
+       WHERE status IN ('FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') 
+         AND assigned_finance_preparer_id IS NULL 
+       FOR UPDATE`
+    );
+
+    for (const c of claims) {
+      try {
+        await assignNextFinance(connection, c.id);
+      } catch (err) {
+        console.error(`Failed lazy assignment for claim ${c.id}:`, err.message);
+      }
+    }
+
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    console.error('Error during lazy assign of unassigned finance claims:', error);
+  } finally {
+    connection.release();
+  }
+}
+
 module.exports = {
   assignNextHR,
-  assignNextFinance
+  assignNextFinance,
+  lazyAssignUnassignedFinanceClaims
 };
+

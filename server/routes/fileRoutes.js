@@ -8,7 +8,7 @@ const db = require('../config/db');
 // const File = require('../models/File'); // Backup
 // const Employee = require('../models/Employee'); // Backup
 const { verifyToken, authorizeRoles } = require('../middleware/auth');
-const { assignNextFinance } = require('../services/assignmentService');
+const { assignNextFinance, lazyAssignUnassignedFinanceClaims } = require('../services/assignmentService');
 const { verifyClaimOwnership } = require('../middleware/claimOwnership');
 
 const router = express.Router();
@@ -795,6 +795,10 @@ router.post('/forward-to-finance/:id', verifyToken, authorizeRoles('HR', 'ADMIN'
  */
 router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'), async (req, res) => {
   try {
+    if (req.user.role === 'FINANCE_PREPARER') {
+      await lazyAssignUnassignedFinanceClaims();
+    }
+
     let query = `
       SELECT 
         c.id AS id,
@@ -860,7 +864,7 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'
       query += " WHERE c.status IN ('PENDING', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'WAITING_DOCUMENT_UPLOAD', 'DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING', 'FINANCE_REVIEW_PENDING', 'FINANCE_APPROVED', 'HR_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID', 'HR_REJECTED', 'FINANCE_REJECTED', 'REJECTED') AND (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?)";
       params.push(req.user.id);
     } else if (req.user.role === 'FINANCE_PREPARER') {
-      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING','FINANCE_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'HR_VERIFICATION_PENDING', 'REJECTED') AND (c.claim_type != 'Health Checkup' OR c.assigned_finance_preparer_id = ?)";
+      query += " WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING','FINANCE_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID', 'FINANCE_REJECTED', 'CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED', 'HR_CLARIFICATION_REQUIRED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'HR_VERIFICATION_PENDING', 'REJECTED') AND c.assigned_finance_preparer_id = ?";
       params.push(req.user.id);
     }
 
@@ -990,7 +994,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     const isCreator =claim.created_by === req.user.id ||claim.employee_id === req.user.employee_id;
 
     if (isCreator) {
-      if (effectiveRole === 'HR' || effectiveRole === 'ADMIN') {
+      if (effectiveRole === 'HR' || effectiveRole === 'ADMIN' || effectiveRole === 'FINANCE_PREPARER') {
         return res.status(400).json({ message: 'You cannot approve your own claim.' });
       } 
     }
