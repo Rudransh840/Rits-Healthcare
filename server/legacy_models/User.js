@@ -19,7 +19,7 @@ const UserSchema = new mongoose.Schema({
   role: {
     type: String,
     required: true,
-    enum: ['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN', 'HOSPITAL'],
+    enum: ['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'],
     uppercase: true,
   },
   token: {

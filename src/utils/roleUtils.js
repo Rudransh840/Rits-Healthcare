@@ -8,7 +8,6 @@ export const ROLE_ROUTES = {
   FINANCE_PREPARER: '/finance/reimbursement-review',
   FINANCE_CHECKER: '/finance/reimbursement-review',
   ADMIN: '/admin-dashboard',
-  HOSPITAL: '/hospital/dashboard',
 };
 
 /**
@@ -30,7 +29,6 @@ export const ROLE_META = {
   FINANCE_PREPARER: { label: 'Finance Preparer', color: '#8E44AD' },
   FINANCE_CHECKER: { label: 'Finance Checker', color: '#E67E22' },
   ADMIN: { label: 'Administrator', color: '#C0392B' },
-  HOSPITAL: { label: 'Hospital Staff', color: '#0E6655' },
 };
 
 export const getRoleMeta = (role) =>

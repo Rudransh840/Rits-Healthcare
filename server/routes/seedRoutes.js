@@ -26,7 +26,6 @@ router.post('/', async (req, res) => {
       { username: 'employee',         password: 'emp123',     role: 'EMPLOYEE' },
       { username: 'finance.preparer', password: 'finance123', role: 'FINANCE_PREPARER' },
       { username: 'finance.checker',  password: 'finance123', role: 'FINANCE_CHECKER' },
-      { username: 'hospital',         password: 'hosp123',    role: 'HOSPITAL' },
     ];
 
     // Seed Users

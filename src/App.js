@@ -26,17 +26,6 @@ import {
 } from './pages/EnterprisePages';
 
 import {
-  HospitalDashboard,
-  HospitalVerifyPage,
-  HospitalRequestsPage,
-  HospitalAppointmentsPage,
-  HospitalReportsPage,
-  HospitalUploadBillsPage,
-  HospitalEmpanelledPage,
-  HospitalAnalyticsPage,
-  HospitalSettingsPage,
-} from './pages/HospitalPages';
-import {
   EmployeeDirectoryPage,
   AccessControlPage,
   FirstLoginWizardPage,
@@ -90,33 +79,21 @@ function App() {
           {/* Legacy Dashboards & Fallbacks */}
           <Route path="/employee/dashboard"    element={<ProtectedRoute allowedRoles={['EMPLOYEE']}><EmployeeDashboard /></ProtectedRoute>} />
           <Route path="/employee-dashboard"    element={<ProtectedRoute allowedRoles={['EMPLOYEE']}><EmployeeDashboard /></ProtectedRoute>} />
-          <Route path="/employee/profile"      element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN', 'HOSPITAL']}><ProfilePage /></ProtectedRoute>} />
-          <Route path="/employee/upload-bills" element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN', 'HOSPITAL']}><UploadBillPage /></ProtectedRoute>} />
+          <Route path="/employee/profile"      element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN']}><ProfilePage /></ProtectedRoute>} />
+          <Route path="/employee/upload-bills" element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN']}><UploadBillPage /></ProtectedRoute>} />
           <Route path="/hr/dashboard"          element={<ProtectedRoute allowedRoles={['HR']}><HrDashboard /></ProtectedRoute>} />
           <Route path="/finance/dashboard"     element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><FinanceExtendedDashboard /></ProtectedRoute>} />
           <Route path="/finance-dashboard"     element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><FinanceExtendedDashboard /></ProtectedRoute>} />
           <Route path="/admin/dashboard"       element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} />
           <Route path="/admin-dashboard"       element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} />
 
-          {/* RITES Empanelled Hospital Portal Screens */}
-          <Route path="/hospital/dashboard"          element={<ProtectedRoute allowedRoles={['HOSPITAL']}><HospitalDashboard /></ProtectedRoute>} />
-          <Route path="/hospital/verify"             element={<ProtectedRoute allowedRoles={['HOSPITAL']}><HospitalVerifyPage /></ProtectedRoute>} />
-          <Route path="/hospital/checkup-requests"   element={<ProtectedRoute allowedRoles={['HOSPITAL']}><HospitalRequestsPage /></ProtectedRoute>} />
-          <Route path="/hospital/appointments"       element={<ProtectedRoute allowedRoles={['HOSPITAL']}><HospitalAppointmentsPage /></ProtectedRoute>} />
-          <Route path="/hospital/reports"            element={<ProtectedRoute allowedRoles={['HOSPITAL']}><HospitalReportsPage /></ProtectedRoute>} />
-          <Route path="/hospital/upload-bills"       element={<ProtectedRoute allowedRoles={['HOSPITAL']}><HospitalUploadBillsPage /></ProtectedRoute>} />
-          <Route path="/hospital/billing-status"     element={<ProtectedRoute allowedRoles={['HOSPITAL']}><HospitalUploadBillsPage /></ProtectedRoute>} />
-          <Route path="/hospital/approved-hospitals" element={<ProtectedRoute allowedRoles={['HOSPITAL']}><HospitalEmpanelledPage /></ProtectedRoute>} />
-          <Route path="/hospital/claim-status"       element={<ProtectedRoute allowedRoles={['HOSPITAL']}><HospitalUploadBillsPage /></ProtectedRoute>} />
-          <Route path="/hospital/analytics"          element={<ProtectedRoute allowedRoles={['HOSPITAL']}><HospitalAnalyticsPage /></ProtectedRoute>} />
-          <Route path="/hospital/settings"           element={<ProtectedRoute allowedRoles={['HOSPITAL']}><HospitalSettingsPage /></ProtectedRoute>} />
 
           {/* New Enterprise/Government UI Screens */}
           <Route path="/add-hospital"             element={<ProtectedRoute allowedRoles={['ADMIN']}><AddHospitalPage /></ProtectedRoute>} />
           <Route path="/update-hospital"          element={<ProtectedRoute allowedRoles={['ADMIN']}><UpdateHospitalPage /></ProtectedRoute>} />
           <Route path="/update-hospital-rates"    element={<ProtectedRoute allowedRoles={['ADMIN']}><UpdateHospitalRatesPage /></ProtectedRoute>} />
-          <Route path="/checkup-request"  element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN', 'HOSPITAL']}><CheckupRequestPage /></ProtectedRoute>} />
-          <Route path="/employee/upload-checkup" element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN', 'HOSPITAL']}><UploadCheckupDocsPage /></ProtectedRoute>} />
+          <Route path="/checkup-request"  element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN']}><CheckupRequestPage /></ProtectedRoute>} />
+          <Route path="/employee/upload-checkup" element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'ADMIN']}><UploadCheckupDocsPage /></ProtectedRoute>} />
           <Route path="/approve-reject"   element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><ApproveRejectPage /></ProtectedRoute>} />
           <Route path="/employee/my-claims" element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><EmployeeClaimsPage /></ProtectedRoute>} />
           <Route path="/employee/resolve-clarification/:claimId" element={<ProtectedRoute allowedRoles={['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN']}><ResolveClarificationPage /></ProtectedRoute>} />

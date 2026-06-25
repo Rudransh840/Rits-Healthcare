@@ -280,7 +280,6 @@ const DashboardLayout = ({ children, title }) => {
   };
 
   const r = role.toUpperCase();
-  const isHospital = r === 'HOSPITAL';
   const isAdmin = r === 'ADMIN';
   const isEmployee = ['EMPLOYEE', 'HR', 'FINANCE_PREPARER', 'FINANCE_CHECKER', 'ADMIN'].includes(r);
   const isHr = r === 'HR' || r === 'ADMIN';
@@ -297,145 +296,122 @@ const DashboardLayout = ({ children, title }) => {
       <Box ref={sidebarScrollRef} onScroll={saveScroll} sx={{ flex: 1, overflowY: 'auto', py: 1 }}>
         <List disablePadding>
           
-          {isHospital ? (
+          {/* SECTION 1: ADMIN */}
+          {isAdmin && (
             <>
               <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
                 <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.45)', fontWeight: 700, letterSpacing: '0.8px', textTransform: 'uppercase', fontSize: '0.68rem' }}>
-                  HOSPITAL PORTAL
+                  ADMIN
                 </Typography>
               </Box>
-              {renderItem('Dashboard', '/hospital/dashboard', <Dashboard sx={{ fontSize: 18 }} />)}
-              {renderItem('Employee Verification', '/hospital/verify', <AssignmentInd sx={{ fontSize: 18 }} />)}
-              {renderItem('Health Checkup Requests', '/hospital/checkup-requests', <MedicalInformation sx={{ fontSize: 18 }} />)}
-              {renderItem('Appointments', '/hospital/appointments', <CalendarMonth sx={{ fontSize: 18 }} />)}
-              {renderItem('Medical Reports', '/hospital/reports', <Folder sx={{ fontSize: 18 }} />)}
-              {renderItem('Upload Bills', '/hospital/upload-bills', <UploadFile sx={{ fontSize: 18 }} />)}
-              {renderItem('Billing Status', '/hospital/billing-status', <Receipt sx={{ fontSize: 18 }} />)}
-              {renderItem('Approved Hospitals', '/hospital/approved-hospitals', <LocalHospital sx={{ fontSize: 18 }} />)}
-              {renderItem('Claim Status', '/hospital/claim-status', <FactCheck sx={{ fontSize: 18 }} />)}
-              {renderItem('Analytics', '/hospital/analytics', <Analytics sx={{ fontSize: 18 }} />)}
-              {renderItem('Settings', '/hospital/settings', <Settings sx={{ fontSize: 18 }} />)}
+              
+              {/* Collapsible Hospital Master */}
+              <ListItemButton onClick={handleHospitalClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
+                <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><LocalHospital sx={{ fontSize: 18 }} /></ListItemIcon>
+                <ListItemText primary="Hospital Master" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 500 }} />
+                {openHospital ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
+              </ListItemButton>
+              
+              <Collapse in={openHospital} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
+                <List disablePadding>
+                  {renderItem('Add Hospital', '/add-hospital', null, true)}
+                  {renderItem('Update Hospital', '/update-hospital', null, true)}
+                  {renderItem('Update Hospital Rates', '/update-hospital-rates', null, true)}
+                </List>
+              </Collapse>
+
+              {renderItem('City Master', '/admin/city-master', <LocationCity sx={{ fontSize: 18 }} />)}
+
+              {/* Collapsible Employee Onboarding & Management */}
+              <ListItemButton onClick={handleEmployeeClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
+                <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><People sx={{ fontSize: 18 }} /></ListItemIcon>
+                <ListItemText primary="Employee Management" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 500 }} />
+                {openEmployee ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
+              </ListItemButton>
+              
+              <Collapse in={openEmployee} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
+                <List disablePadding>
+                  {renderItem('Employee Directory', '/admin/directory', null, true)}
+                  {renderItem('Access Control & Roles', '/admin/access-control', null, true)}
+                </List>
+              </Collapse>
+
+              {renderItem('EHC Reports & Exports', '/admin/ehc-reports', <Analytics sx={{ fontSize: 18 }} />)}
             </>
-          ) : (
+          )}
+
+          {/* SECTION 2: EMPLOYEE */}
+          {isEmployee && (
             <>
-              {/* SECTION 1: ADMIN */}
-              {isAdmin && (
-                <>
-                  <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
-                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.45)', fontWeight: 700, letterSpacing: '0.8px', textTransform: 'uppercase', fontSize: '0.68rem' }}>
-                      ADMIN
-                    </Typography>
-                  </Box>
-                  
-                  {/* Collapsible Hospital Master */}
-                  <ListItemButton onClick={handleHospitalClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
-                    <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><LocalHospital sx={{ fontSize: 18 }} /></ListItemIcon>
-                    <ListItemText primary="Hospital Master" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 500 }} />
-                    {openHospital ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
-                  </ListItemButton>
-                  
-                  <Collapse in={openHospital} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
-                    <List disablePadding>
-                      {renderItem('Add Hospital', '/add-hospital', null, true)}
-                      {renderItem('Update Hospital', '/update-hospital', null, true)}
-                      {renderItem('Update Hospital Rates', '/update-hospital-rates', null, true)}
-                    </List>
-                  </Collapse>
+              <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
+                <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.45)', fontWeight: 700, letterSpacing: '0.8px', textTransform: 'uppercase', fontSize: '0.68rem' }}>
+                  EMPLOYEE
+                </Typography>
+              </Box>
 
-                  {renderItem('City Master', '/admin/city-master', <LocationCity sx={{ fontSize: 18 }} />)}
+              {/* Collapsible Executive Health Checkup */}
+              <ListItemButton onClick={handleCheckupClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
+                <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><MedicalInformation sx={{ fontSize: 18 }} /></ListItemIcon>
+                <ListItemText primary="Executive Health Checkup" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 500 }} />
+                {openCheckup ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
+              </ListItemButton>
 
-                  {/* Collapsible Employee Onboarding & Management */}
-                  <ListItemButton onClick={handleEmployeeClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
-                    <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><People sx={{ fontSize: 18 }} /></ListItemIcon>
-                    <ListItemText primary="Employee Management" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 500 }} />
-                    {openEmployee ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
-                  </ListItemButton>
-                  
-                  <Collapse in={openEmployee} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
-                    <List disablePadding>
-                      {renderItem('Employee Directory', '/admin/directory', null, true)}
-                      {renderItem('Access Control & Roles', '/admin/access-control', null, true)}
-                    </List>
-                  </Collapse>
+              <Collapse in={openCheckup} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
+                <List disablePadding>
+                  {renderItem('Health Checkup Request', '/checkup-request', null, true)}
+                  {renderItem('Upload Checkup Documents', '/employee/upload-checkup', null, true)}
+                  {renderItem('My Claims', '/employee/my-claims', null, true)}
 
-                  {renderItem('EHC Reports & Exports', '/admin/ehc-reports', <Analytics sx={{ fontSize: 18 }} />)}
-                </>
-              )}
+                </List>
+              </Collapse>
+            </>
+          )}
 
-              {/* SECTION 2: EMPLOYEE */}
-              {isEmployee && (
-                <>
-                  <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
-                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.45)', fontWeight: 700, letterSpacing: '0.8px', textTransform: 'uppercase', fontSize: '0.68rem' }}>
-                      EMPLOYEE
-                    </Typography>
-                  </Box>
+          {/* SECTION 4: HR */}
+          {isHr && (
+            <>
+              <ListItemButton onClick={handleHrClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
+                <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><People sx={{ fontSize: 18 }} /></ListItemIcon>
+                <ListItemText primary="HR" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 700, letterSpacing: '0.5px' }} />
+                {openHr ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
+              </ListItemButton>
+              
+              <Collapse in={openHr} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
+                <List disablePadding>
+                  {renderItem('Approve/Reject Request', '/approve-reject', <FactCheck sx={{ fontSize: 18 }} />, true)}
+                  {renderItem('Waiting for Documents', '/hr/waiting-documents', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
+                  {renderItem('Issue Letter', '/hr/issue-letter', <Assignment sx={{ fontSize: 18 }} />, true)}
+                  {renderItem('Employee Claim History', '/hr/claim-history', <History sx={{ fontSize: 18 }} />, true)}
+                  {renderItem('Clarification Requests', '/hr/clarification-requests', <QuestionAnswer sx={{ fontSize: 18 }} />, true)}
+                  {renderItem('Department Employees', '/hr/department-employees', <People sx={{ fontSize: 18 }} />, true)}
+                  {renderItem('Audit Logs', '/hr/audit-logs', <History sx={{ fontSize: 18 }} />, true)}
+                  {renderItem('Reports & Analytics', '/hr/analytics', <Analytics sx={{ fontSize: 18 }} />, true)}
+                </List>
+              </Collapse>
+            </>
+          )}
 
-                  {/* Collapsible Executive Health Checkup */}
-                  <ListItemButton onClick={handleCheckupClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
-                    <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><MedicalInformation sx={{ fontSize: 18 }} /></ListItemIcon>
-                    <ListItemText primary="Executive Health Checkup" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 500 }} />
-                    {openCheckup ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
-                  </ListItemButton>
-
-                  <Collapse in={openCheckup} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
-                    <List disablePadding>
-                      {renderItem('Health Checkup Request', '/checkup-request', null, true)}
-                      {renderItem('Upload Checkup Documents', '/employee/upload-checkup', null, true)}
-                      {renderItem('My Claims', '/employee/my-claims', null, true)}
-
-                    </List>
-                  </Collapse>
-                </>
-              )}
-
-              {/* SECTION 4: HR */}
-              {isHr && (
-                <>
-                  <ListItemButton onClick={handleHrClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
-                    <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><People sx={{ fontSize: 18 }} /></ListItemIcon>
-                    <ListItemText primary="HR" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 700, letterSpacing: '0.5px' }} />
-                    {openHr ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
-                  </ListItemButton>
-                  
-                  <Collapse in={openHr} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
-                    <List disablePadding>
-                      {renderItem('Approve/Reject Request', '/approve-reject', <FactCheck sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Waiting for Documents', '/hr/waiting-documents', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Issue Letter', '/hr/issue-letter', <Assignment sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Employee Claim History', '/hr/claim-history', <History sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Clarification Requests', '/hr/clarification-requests', <QuestionAnswer sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Department Employees', '/hr/department-employees', <People sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Audit Logs', '/hr/audit-logs', <History sx={{ fontSize: 18 }} />, true)}
-                      {renderItem('Reports & Analytics', '/hr/analytics', <Analytics sx={{ fontSize: 18 }} />, true)}
-                    </List>
-                  </Collapse>
-                </>
-              )}
-
-              {/* SECTION 5: FINANCE */}
-              {isFinance && (
-                <>
-                  <ListItemButton onClick={handleFinanceClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
-                    <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><AccountBalanceWallet sx={{ fontSize: 18 }} /></ListItemIcon>
-                    <ListItemText primary="Finance" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 700, letterSpacing: '0.5px' }} />
-                    {openFinance ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
-                  </ListItemButton>
-                  
-                  <Collapse in={openFinance} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
-                    <List disablePadding>
-                      {renderItem('Reimbursement Review', '/finance/reimbursement-review', <FactCheck sx={{ fontSize: 18 }} />, true)}
-                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Pending Reimbursements', '/finance/pending', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
-                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Voucher Management', '/finance/vouchers', <Assignment sx={{ fontSize: 18 }} />, true)}
-                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Process Payments', '/finance/process', <AccountBalanceWallet sx={{ fontSize: 18 }} />, true)}
-                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Payment History', '/finance/history', <History sx={{ fontSize: 18 }} />, true)}
-                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Claim Settlement', '/finance/settlement', <Assignment sx={{ fontSize: 18 }} />, true)}
-                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Financial Reports', '/finance/reports', <Analytics sx={{ fontSize: 18 }} />, true)}
-                      {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Export Ledger', '/finance/export', <FileDownload sx={{ fontSize: 18 }} />, true)}
-                    </List>
-                  </Collapse>
-                </>
-              )}
+          {/* SECTION 5: FINANCE */}
+          {isFinance && (
+            <>
+              <ListItemButton onClick={handleFinanceClick} sx={{ py: 0.6, color: 'rgba(255,255,255,0.78)' }}>
+                <ListItemIcon sx={{ color: 'rgba(255,255,255,0.5)', minWidth: 32 }}><AccountBalanceWallet sx={{ fontSize: 18 }} /></ListItemIcon>
+                <ListItemText primary="Finance" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 700, letterSpacing: '0.5px' }} />
+                {openFinance ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}
+              </ListItemButton>
+              
+              <Collapse in={openFinance} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
+                <List disablePadding>
+                  {renderItem('Reimbursement Review', '/finance/reimbursement-review', <FactCheck sx={{ fontSize: 18 }} />, true)}
+                  {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Pending Reimbursements', '/finance/pending', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
+                  {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Voucher Management', '/finance/vouchers', <Assignment sx={{ fontSize: 18 }} />, true)}
+                  {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Process Payments', '/finance/process', <AccountBalanceWallet sx={{ fontSize: 18 }} />, true)}
+                  {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Payment History', '/finance/history', <History sx={{ fontSize: 18 }} />, true)}
+                  {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Claim Settlement', '/finance/settlement', <Assignment sx={{ fontSize: 18 }} />, true)}
+                  {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Financial Reports', '/finance/reports', <Analytics sx={{ fontSize: 18 }} />, true)}
+                  {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Export Ledger', '/finance/export', <FileDownload sx={{ fontSize: 18 }} />, true)}
+                </List>
+              </Collapse>
             </>
           )}
 

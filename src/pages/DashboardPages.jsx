@@ -1238,7 +1238,6 @@ export const AdminDashboard = () => {
               <MenuItem value="HR">HR MANAGER</MenuItem>
               <MenuItem value="FINANCE_PREPARER">FINANCE PREPARER</MenuItem>
               <MenuItem value="ADMIN">ADMINISTRATOR</MenuItem>
-              <MenuItem value="HOSPITAL">HOSPITAL STAFF</MenuItem>
             </Select>
           </FormControl>
         </DialogContent>
@@ -1250,17 +1249,3 @@ export const AdminDashboard = () => {
     </DashboardLayout>
   );
 };
-
-
-export const HospitalDashboard = () => (
-  <DashboardLayout title="Hospital Staff Portal">
-    <Paper sx={{ p: 6, borderRadius: 3, textAlign: 'center' }}>
-      <Typography variant="h5" color="#0A3D62" fontWeight={700} gutterBottom>
-        Hospital Integration Hub
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        Direct interface with verified hospital networks for processing health checkups and direct billing.
-      </Typography>
-    </Paper>
-  </DashboardLayout>
-);
