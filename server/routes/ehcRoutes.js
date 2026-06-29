@@ -96,6 +96,37 @@ router.post('/request', verifyToken, async (req, res) => {
     const employmentPlacement = req.body.employment_placement || null;
     const category = req.body.category || null;
     const hospitalId = req.body.hospitalId || req.body.hospital_id || null;
+    const submittedState = req.body.state || null;
+    const submittedCity = req.body.city || null;
+
+    if (!hospitalId || !submittedState || !submittedCity) {
+      return res.status(400).json({ success: false, message: 'State, City, and Hospital ID are required' });
+    }
+
+    // Backend Validation: Verify hospital exists, belongs to the state/city, and is active (not expired)
+    const [[hospital]] = await db.promise().query(
+      `SELECT h.id, h.hospital_name, c.city_name, c.state_name, h.valid_till 
+       FROM hospitals h
+       JOIN cities c ON h.city_id = c.id
+       WHERE h.id = ?`,
+      [hospitalId]
+    );
+
+    if (!hospital) {
+      return res.status(400).json({ success: false, message: 'Selected hospital does not exist' });
+    }
+
+    if (hospital.state_name.toLowerCase() !== submittedState.toLowerCase()) {
+      return res.status(400).json({ success: false, message: 'Hospital state mismatch' });
+    }
+
+    if (hospital.city_name.toLowerCase() !== submittedCity.toLowerCase()) {
+      return res.status(400).json({ success: false, message: 'Hospital city mismatch' });
+    }
+
+    if (hospital.valid_till && new Date(hospital.valid_till) < new Date().setHours(0,0,0,0)) {
+      return res.status(400).json({ success: false, message: 'Selected hospital empanelment has expired' });
+    }
 
     const connection = await db.promise().getConnection();
     try {
@@ -108,11 +139,11 @@ router.post('/request', verifyToken, async (req, res) => {
       );
       const claimantDbId = empRow ? empRow.id : 1;
 
-      // 1. Create a linked claim record in claims (with status = 'PENDING')
+      // 1. Create a linked claim record in claims (with status = 'PENDING' and historical snapshot details)
       const [claimResult] = await connection.query(
-        `INSERT INTO claims (employee_id, claim_type, amount, status, created_by, current_owner, hospital_id) 
-         VALUES (?, 'Health Checkup', 8000.00, 'PENDING', ?, 'HR', ?)`,
-        [resolvedId, claimantDbId, hospitalId]
+        `INSERT INTO claims (employee_id, claim_type, amount, status, created_by, current_owner, hospital_id, hospital_name, city, state) 
+         VALUES (?, 'Health Checkup', 8000.00, 'PENDING', ?, 'HR', ?, ?, ?, ?)`,
+        [resolvedId, claimantDbId, hospitalId, hospital.hospital_name, hospital.city_name, hospital.state_name]
       );
       const claimId = claimResult.insertId;
 

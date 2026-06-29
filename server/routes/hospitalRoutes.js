@@ -42,6 +42,103 @@ router.get('/', async (req, res) => {
   }
 });
 
+/**
+ * @route   GET /api/hospitals/states
+ * @desc    Fetch distinct active states from hospitals table
+ * @access  Private (ALL ROLES)
+ */
+router.get('/states', async (req, res) => {
+  try {
+    const [rows] = await db.promise().query(`
+      SELECT DISTINCT c.state_name AS state
+      FROM hospitals h
+      JOIN cities c ON h.city_id = c.id
+      WHERE h.valid_till IS NULL OR h.valid_till >= CURDATE()
+      ORDER BY c.state_name ASC
+    `);
+    const states = rows.map(r => r.state);
+    res.json(states);
+  } catch (error) {
+    console.error('Fetch states error:', error.message);
+    res.status(500).json({ message: 'Server error retrieving states' });
+  }
+});
+
+/**
+ * @route   GET /api/hospitals/cities
+ * @desc    Fetch distinct active cities for a selected state
+ * @access  Private (ALL ROLES)
+ */
+router.get('/cities', async (req, res) => {
+  try {
+    const { state } = req.query;
+    if (!state) {
+      return res.status(400).json({ message: 'State parameter is required' });
+    }
+
+    const [rows] = await db.promise().query(`
+      SELECT DISTINCT c.city_name AS city
+      FROM hospitals h
+      JOIN cities c ON h.city_id = c.id
+      WHERE c.state_name = ? AND (h.valid_till IS NULL OR h.valid_till >= CURDATE())
+      ORDER BY c.city_name ASC
+    `, [state]);
+    const cities = rows.map(r => r.city);
+    res.json(cities);
+  } catch (error) {
+    console.error('Fetch cities error:', error.message);
+    res.status(500).json({ message: 'Server error retrieving cities' });
+  }
+});
+
+/**
+ * @route   GET /api/hospitals/list
+ * @desc    Fetch active hospitals for a selected state and city
+ * @access  Private (ALL ROLES)
+ */
+router.get('/list', async (req, res) => {
+  try {
+    const { state, city } = req.query;
+    if (!state || !city) {
+      return res.status(400).json({ message: 'State and City parameters are required' });
+    }
+
+    const [rows] = await db.promise().query(`
+      SELECT 
+        h.id AS hospitalId,
+        h.hospital_name AS hospitalName,
+        h.address,
+        h.contact_person AS contactPerson,
+        h.email,
+        h.phone,
+        h.valid_till AS validTill,
+        c.city_name AS city,
+        c.state_name AS state
+      FROM hospitals h
+      JOIN cities c ON h.city_id = c.id
+      WHERE c.state_name = ? AND c.city_name = ? AND (h.valid_till IS NULL OR h.valid_till >= CURDATE())
+      ORDER BY h.hospital_name ASC
+    `, [state, city]);
+
+    const mapped = rows.map(r => ({
+      hospitalId: r.hospitalId,
+      hospitalName: r.hospitalName,
+      address: r.address || '',
+      contactPerson: r.contactPerson || '',
+      email: r.email || '',
+      phone: r.phone || '',
+      validTill: r.validTill ? r.validTill.toISOString().split('T')[0] : null,
+      city: r.city,
+      state: r.state
+    }));
+
+    res.json(mapped);
+  } catch (error) {
+    console.error('Fetch hospitals list error:', error.message);
+    res.status(500).json({ message: 'Server error retrieving hospitals list' });
+  }
+});
+
 // Protect all remaining routes with ADMIN role check
 router.use(authorizeRoles('ADMIN'));
 

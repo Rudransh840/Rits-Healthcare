@@ -36,6 +36,7 @@ import {
   InputAdornment,
   Stack,
   CircularProgress,
+  Autocomplete,
 } from '@mui/material';
 
 import {
@@ -48,7 +49,6 @@ import {
   Receipt,
   FilePresent,
   TrendingUp,
-  AttachMoney,
   CheckCircle,
   Cancel,
   ArrowBack,
@@ -59,7 +59,6 @@ import {
   LocalHospital,
   People,
   AccountBalanceWallet,
-  OpenInNew,
   HourglassEmpty,
   ReportProblem,
   HelpOutlined,
@@ -91,6 +90,12 @@ const [empDetails, setEmpDetails] = useState({
   const [selectedHospitalId, setSelectedHospitalId] = useState('');
   const [hospitalsList, setHospitalsList] = useState([]);
   const [disclaimer, setDisclaimer] = useState(false);
+  const [statesList, setStatesList] = useState([]);
+  const [citiesList, setCitiesList] = useState([]);
+  const [selectedHospitalDetails, setSelectedHospitalDetails] = useState(null);
+  const [toastOpen, setToastOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastSeverity, setToastSeverity] = useState('success');
 
   // Dependants list in form loaded from backend
   const [dependants, setDependants] = useState([]);
@@ -122,9 +127,111 @@ const [empDetails, setEmpDetails] = useState({
     fetchMe();
   }, []);
 
+  // Fetch timeline from server when request exists
+  useEffect(() => {
+    const fetchTimeline = async () => {
+      if (existingRequest && empNo) {
+        try {
+          const res = await apiClient.get(`/api/ehc/timeline/${empNo}/${existingRequest.ehc_year}`);
+          if (res.data && res.data.success) {
+            setTimeline(res.data.timeline || []);
+          }
+        } catch (err) {
+          console.error('Error fetching EHC timeline:', err);
+        }
+      }
+    };
+    fetchTimeline();
+  }, [existingRequest, empNo]);
+
+  // Load all states and existing request details on component mount
+  useEffect(() => {
+    fetchCurrentRequestAndDetails();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const loadStates = async () => {
+    try {
+      const res = await apiClient.get('/api/hospitals/states');
+      setStatesList(res.data || []);
+      return res.data || [];
+    } catch (err) {
+      console.error('Error loading states:', err);
+      return [];
+    }
+  };
+
+  const loadCities = async (stateName) => {
+    try {
+      const res = await apiClient.get(`/api/hospitals/cities?state=${encodeURIComponent(stateName)}`);
+      setCitiesList(res.data || []);
+      return res.data || [];
+    } catch (err) {
+      console.error('Error loading cities:', err);
+      return [];
+    }
+  };
+
+  const loadHospitals = async (stateName, cityName) => {
+    try {
+      const res = await apiClient.get(`/api/hospitals/list?state=${encodeURIComponent(stateName)}&city=${encodeURIComponent(cityName)}`);
+      setHospitalsList(res.data || []);
+      return res.data || [];
+    } catch (err) {
+      console.error('Error loading hospitals:', err);
+      return [];
+    }
+  };
+
+  const handleStateChange = async (e) => {
+    const selectedState = e.target.value;
+    setState(selectedState);
+    setCity('');
+    setSelectedHospitalId('');
+    setHospitalName('');
+    setSelectedHospitalDetails(null);
+    setHospitalsList([]);
+    
+    const cities = await loadCities(selectedState);
+    if (cities && cities.length === 1) {
+      const singleCity = cities[0];
+      setCity(singleCity);
+      loadHospitals(selectedState, singleCity);
+    }
+  };
+
+  const handleCityChange = async (e) => {
+    const selectedCity = e.target.value;
+    setCity(selectedCity);
+    setSelectedHospitalId('');
+    setHospitalName('');
+    setSelectedHospitalDetails(null);
+    loadHospitals(state, selectedCity);
+  };
+
+  const handleHospitalChange = (val) => {
+    if (val) {
+      setSelectedHospitalId(val.hospitalId);
+      setHospitalName(val.hospitalName);
+      setSelectedHospitalDetails(val);
+    } else {
+      setSelectedHospitalId('');
+      setHospitalName('');
+      setSelectedHospitalDetails(null);
+    }
+  };
+
+  const handleCheckboxChange = (idx) => {
+    if (isFormLocked) return; // Disable if request already exists
+    const dep = dependants[idx];
+    if (dep.relation.toLowerCase() !== 'spouse') return;
+    setDependants(dependants.map((d, i) => i === idx ? { ...d, selected: !d.selected } : d));
+  };
+
   const fetchCurrentRequestAndDetails = async () => {
     try {
-      // 1. Fetch Profile Details and active EHC request via GET /api/ehc/current
+      await loadStates();
+
       const currentRes = await apiClient.get('/api/ehc/current');
       if (currentRes.data && currentRes.data.success) {
         const emp = currentRes.data.employee;
@@ -143,10 +250,8 @@ const [empDetails, setEmpDetails] = useState({
         }
       }
 
-      // 2. Fetch Hospitals List
       const hospRes = await apiClient.get('/api/hospitals');
       if (hospRes.data && Array.isArray(hospRes.data)) {
-        setHospitalsList(hospRes.data);
         const reqHospitalId = currentRes.data.ehcRequest?.hospital_id;
         const matchedHosp = reqHospitalId ? hospRes.data.find(h => h.id === reqHospitalId) : null;
 
@@ -155,18 +260,52 @@ const [empDetails, setEmpDetails] = useState({
           setHospitalName(matchedHosp.hospital_name);
           setState(matchedHosp.stateName || '');
           setCity(matchedHosp.cityName || '');
+          
+          const detailsObj = {
+            hospitalId: matchedHosp.id,
+            hospitalName: matchedHosp.hospital_name,
+            address: matchedHosp.address || '',
+            contactPerson: matchedHosp.contact_person || '',
+            email: matchedHosp.email || '',
+            phone: matchedHosp.phone || '',
+            validTill: matchedHosp.valid_till || null,
+            city: matchedHosp.cityName || '',
+            state: matchedHosp.stateName || ''
+          };
+          setSelectedHospitalDetails(detailsObj);
+
+          await loadCities(matchedHosp.stateName);
+          await loadHospitals(matchedHosp.stateName, matchedHosp.cityName);
         } else if (currentRes.data.hospital) {
           const h = currentRes.data.hospital;
           setSelectedHospitalId(h.id);
           setHospitalName(h.hospital_name);
           setState(h.stateName || '');
           setCity(h.cityName || '');
-        } else if (hospRes.data.length > 0) {
-          const firstHosp = hospRes.data[0];
-          setSelectedHospitalId(firstHosp.id);
-          setHospitalName(firstHosp.hospital_name);
-          setState(firstHosp.stateName || '');
-          setCity(firstHosp.cityName || '');
+
+          const detailsObj = {
+            hospitalId: h.id,
+            hospitalName: h.hospital_name,
+            address: h.address || '',
+            contactPerson: h.contact_person || '',
+            email: h.email || '',
+            phone: h.phone || '',
+            validTill: h.valid_till || null,
+            city: h.cityName || '',
+            state: h.stateName || ''
+          };
+          setSelectedHospitalDetails(detailsObj);
+
+          await loadCities(h.stateName);
+          await loadHospitals(h.stateName, h.cityName);
+        } else {
+          setSelectedHospitalId('');
+          setHospitalName('');
+          setState('');
+          setCity('');
+          setSelectedHospitalDetails(null);
+          setCitiesList([]);
+          setHospitalsList([]);
         }
       }
     } catch (err) {
@@ -174,64 +313,16 @@ const [empDetails, setEmpDetails] = useState({
     }
   };
 
-  useEffect(() => {
-    fetchCurrentRequestAndDetails();
-  }, []);
-
-  // Fetch timeline from server when request exists
-  useEffect(() => {
-    const fetchTimeline = async () => {
-      if (existingRequest && empNo) {
-        try {
-          const res = await apiClient.get(`/api/ehc/timeline/${empNo}/${existingRequest.ehc_year}`);
-          if (res.data && res.data.success) {
-            setTimeline(res.data.timeline || []);
-          }
-        } catch (err) {
-          console.error('Error fetching EHC timeline:', err);
-        }
-      }
-    };
-    fetchTimeline();
-  }, [existingRequest, empNo]);
-
-  const [toastOpen, setToastOpen] = useState(false);
-  const [toastMsg, setToastMsg] = useState('');
-  const [toastSeverity, setToastSeverity] = useState('success');
-  const handleCheckboxChange = (idx) => {
-    if (isFormLocked) return; // Disable if request already exists
-    const dep = dependants[idx];
-    if (dep.relation.toLowerCase() !== 'spouse') return;
-    setDependants(dependants.map((d, i) => i === idx ? { ...d, selected: !d.selected } : d));
-  };
-
-  const handleHospitalChange = (e) => {
-    const id = e.target.value;
-    setSelectedHospitalId(id);
-    const selectedHosp = hospitalsList.find(h => h.id === id);
-    if (selectedHosp) {
-      setHospitalName(selectedHosp.hospital_name);
-      setState(selectedHosp.stateName || '');
-      setCity(selectedHosp.cityName || '');
-    }
-  };
-
   const handleReset = () => {
     setMobile(empDetails.phoneNo || '');
     setDisclaimer(false);
-    
-    if (hospitalsList.length > 0) {
-      const defaultHosp = hospitalsList[0];
-      setSelectedHospitalId(defaultHosp.id);
-      setHospitalName(defaultHosp.hospital_name);
-      setState(defaultHosp.stateName || '');
-      setCity(defaultHosp.cityName || '');
-    } else {
-      setSelectedHospitalId('');
-      setHospitalName('');
-      setState('');
-      setCity('');
-    }
+    setSelectedHospitalId('');
+    setHospitalName('');
+    setState('');
+    setCity('');
+    setSelectedHospitalDetails(null);
+    setCitiesList([]);
+    setHospitalsList([]);
 
     if (dependants && dependants.length > 0) {
       setDependants(dependants.map(d => ({ ...d, selected: false })));
@@ -241,6 +332,14 @@ const [empDetails, setEmpDetails] = useState({
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!disclaimer || isFormLocked) return;
+
+    if (!state || !city || !selectedHospitalId) {
+      setToastSeverity('error');
+      setToastMsg('Please select State, City, and an Empanelled Hospital.');
+      setToastOpen(true);
+      return;
+    }
+
     try {
       const selectedDeps = dependants.filter(d => d.selected);
       let requestScope = 'SELF';
@@ -253,7 +352,9 @@ const [empDetails, setEmpDetails] = useState({
 
       const res = await apiClient.post('/api/ehc/request', {
         request_scope: requestScope,
-        hospital_id: selectedHospitalId
+        hospital_id: selectedHospitalId,
+        state: state,
+        city: city
       });
 
       setToastSeverity('success');
@@ -333,30 +434,206 @@ const [empDetails, setEmpDetails] = useState({
               Hospital Information
             </Typography>
 
-            <Grid container spacing={2} sx={{ mb: 3 }}>
-              <Grid item xs={12} sm={4}>
-                <FormControl fullWidth size="small" required disabled={isFormLocked}>
-                  <InputLabel>Empanelled Hospital Selector</InputLabel>
-                  <Select 
-                    value={selectedHospitalId} 
-                    label="Empanelled Hospital Selector" 
-                    onChange={handleHospitalChange}
-                  >
-                    {hospitalsList.map((h) => (
-                      <MenuItem key={h.id} value={h.id}>
-                        {h.hospital_name}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid item xs={12} sm={4}>
-                <TextField label="State" value={state} onChange={(e) => setState(e.target.value)} fullWidth size="small" required disabled={isFormLocked} />
-              </Grid>
-              <Grid item xs={12} sm={4}>
-                <TextField label="City" value={city} onChange={(e) => setCity(e.target.value)} fullWidth size="small" required disabled={isFormLocked} />
-              </Grid>
-            </Grid>
+            {/* Hospital controls — dynamic expanding flex row */}
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 3,
+                mb: 3,
+                alignItems: 'center',
+              }}
+            >
+              {/* ── State ── expands from 230px up to 300px based on text length */}
+              <FormControl
+                required
+                disabled={isFormLocked}
+                sx={{
+                  flex: { xs: '1 1 100%', sm: '0 0 auto' },
+                  width: {
+                    xs: '100%',
+                    sm: state
+                      ? `${Math.min(300, Math.max(230, state.length * 9 + 88))}px`
+                      : '230px',
+                  },
+                  transition: 'width 250ms ease',
+                }}
+              >
+                <InputLabel id="state-select-label">Select State</InputLabel>
+                <Select
+                  labelId="state-select-label"
+                  value={state}
+                  label="Select State"
+                  onChange={handleStateChange}
+                  displayEmpty
+                  sx={{
+                    height: 56,
+                    bgcolor: isFormLocked ? '#F4F6F7' : undefined,
+                  }}
+                  MenuProps={{
+                    PaperProps: { sx: { minWidth: 260 } },
+                  }}
+                >
+                  {statesList.map((st) => (
+                    <MenuItem key={st} value={st}>{st}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+
+              {/* ── City ── expands from 230px up to 340px based on text length */}
+              <FormControl
+                required
+                disabled={isFormLocked || !state}
+                sx={{
+                  flex: { xs: '1 1 100%', sm: '0 0 auto' },
+                  width: {
+                    xs: '100%',
+                    sm: city
+                      ? `${Math.min(340, Math.max(230, city.length * 9 + 88))}px`
+                      : '230px',
+                  },
+                  transition: 'width 250ms ease',
+                }}
+              >
+                <InputLabel id="city-select-label">Select City</InputLabel>
+                <Select
+                  labelId="city-select-label"
+                  value={city}
+                  label="Select City"
+                  onChange={handleCityChange}
+                  displayEmpty
+                  sx={{
+                    height: 56,
+                    bgcolor: (!state || isFormLocked) ? '#F4F6F7' : undefined,
+                  }}
+                  MenuProps={{
+                    PaperProps: { sx: { minWidth: 300 } },
+                  }}
+                >
+                  {citiesList.map((ct) => (
+                    <MenuItem key={ct} value={ct}>{ct}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+
+              {/* ── Hospital ── fills remaining space, grows up to 700px */}
+              <Box
+                sx={{
+                  flex: { xs: '1 1 100%', sm: '1 1 230px' },
+                  minWidth: { sm: '230px' },
+                  maxWidth: { sm: '700px' },
+                  transition: 'min-width 250ms ease',
+                }}
+              >
+                <Autocomplete
+                  options={hospitalsList}
+                  getOptionLabel={(option) => option.hospitalName || ''}
+                  value={hospitalsList.find(h => String(h.hospitalId) === String(selectedHospitalId)) || null}
+                  onChange={(event, newValue) => {
+                    handleHospitalChange(newValue);
+                  }}
+                  renderOption={(props, option) => (
+                    <li
+                      {...props}
+                      style={{
+                        minHeight: 48,
+                        padding: '10px 16px',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        display: 'block',
+                        fontSize: '0.9rem',
+                      }}
+                    >
+                      {option.hospitalName}
+                    </li>
+                  )}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      fullWidth
+                      label="Search & Select Hospital"
+                      required
+                      placeholder={!city ? 'Select State and City first' : 'Type hospital name to search...'}
+                      sx={{
+                        '& .MuiInputBase-root': {
+                          height: 56,
+                          bgcolor: (!city || isFormLocked) ? '#F4F6F7' : undefined,
+                        },
+                        '& .MuiInputBase-input': { py: 0 },
+                      }}
+                    />
+                  )}
+                  slotProps={{
+                    paper: {
+                      sx: {
+                        minWidth: 600,
+                        maxWidth: 750,
+                      },
+                    },
+                  }}
+                  disabled={isFormLocked || !city}
+                  noOptionsText={
+                    state && city && hospitalsList.length === 0
+                      ? 'No empanelled hospitals are available in this location.'
+                      : 'Type to search...'
+                  }
+                />
+              </Box>
+            </Box>
+
+            {/* Read-Only Hospital Details Card */}
+            {selectedHospitalDetails && (
+              <Paper
+                variant="outlined"
+                sx={{
+                  p: 3,
+                  mb: 3,
+                  border: '1px solid #AED6F1',
+                  borderRadius: '12px',
+                  bgcolor: '#EBF5FB',
+                  width: '100%',
+                }}
+              >
+                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 2, fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                  Empanelled Hospital Details
+                </Typography>
+                <Stack spacing={2}>
+                  {/* Hospital Name */}
+                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
+                    <Typography sx={{ fontSize: '1.3rem', lineHeight: 1.3 }}>🏥</Typography>
+                    <Typography variant="body1" sx={{ fontWeight: 700, color: '#1A252F', lineHeight: 1.4, wordBreak: 'break-word' }}>
+                      {selectedHospitalDetails.hospitalName}
+                    </Typography>
+                  </Box>
+                  {/* Address */}
+                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
+                    <Typography sx={{ fontSize: '1.1rem', lineHeight: 1.5, flexShrink: 0 }}>📍</Typography>
+                    <Typography variant="body2" sx={{ color: '#2C3E50', lineHeight: 1.6, wordBreak: 'break-word' }}>
+                      {[selectedHospitalDetails.address, selectedHospitalDetails.city, selectedHospitalDetails.state]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </Typography>
+                  </Box>
+                  {/* Phone */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                    <Typography sx={{ fontSize: '1.1rem', lineHeight: 1 }}>📞</Typography>
+                    <Typography variant="body2" sx={{ color: '#2C3E50' }}>
+                      {selectedHospitalDetails.phone || 'N/A'}
+                    </Typography>
+                  </Box>
+                  {/* Valid Till */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                    <Typography sx={{ fontSize: '1.1rem', lineHeight: 1 }}>📅</Typography>
+                    <Typography variant="body2" sx={{ color: '#2C3E50' }}>
+                      {selectedHospitalDetails.validTill
+                        ? `Valid Till: ${new Date(selectedHospitalDetails.validTill).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+                        : 'Permanent'}
+                    </Typography>
+                  </Box>
+                </Stack>
+              </Paper>
+            )}
 
             <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 1.5, fontWeight: 700, borderBottom: '1px solid #BDC3C7', pb: 0.5 }}>
               Select Dependants for Joint Checkup
@@ -2255,118 +2532,130 @@ export const ApproveRejectPage = () => {
                           </Typography>
                         </Box>
                       )}
-                      {selectedReq.spouseName && selectedReq.spouseName !== 'N/A' && (
+                      <Box sx={{ mb: 1.5 }}>
+                        <Typography variant="caption" color="text.secondary" display="block">HOSPITAL NAME</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.82rem', color: '#2C3E50' }}>
+                          {selectedReq.hospital || '—'}
+                        </Typography>
+                      </Box>
+                      {selectedReq.state && (
                         <Box sx={{ mb: 1.5 }}>
-                          <Typography variant="caption" color="text.secondary" display="block">SPOUSE NAME</Typography>
+                          <Typography variant="caption" color="text.secondary" display="block">STATE</Typography>
                           <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.82rem', color: '#2C3E50' }}>
-                            {selectedReq.spouseName}
+                            {selectedReq.state}
                           </Typography>
                         </Box>
                       )}
-                      <Box>
-                        <Typography variant="caption" color="text.secondary" display="block">HOSPITAL NAME</Typography>
-                        <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.82rem', color: '#2C3E50' }}>
-                          {selectedReq.hospital}
-                        </Typography>
-                      </Box>
+                      {selectedReq.city && (
+                        <Box>
+                          <Typography variant="caption" color="text.secondary" display="block">CITY</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.82rem', color: '#2C3E50' }}>
+                            {selectedReq.city}
+                          </Typography>
+                        </Box>
+                      )}
                     </Box>
                   </Box>
                 )}
 
-                {/* Uploaded Documents */}
-                <Box sx={{ mt: 3.5 }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    <FilePresent sx={{ fontSize: 15, color: '#0056B3' }} /> Uploaded Documents
-                  </Typography>
-                  <Stack spacing={2}>
-                    <Paper
-                      variant="outlined"
-                      sx={{ p: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: 2.5, bgcolor: '#FFFFFF', borderColor: 'rgba(0,0,0,0.06)' }}
-                    >
-                      <Box>
-                        <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }}>
-                          Medical Bill
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          Latest uploaded bill
-                        </Typography>
-                      </Box>
-                      <Button
-                        variant="outlined"
-                        size="small"
-                        disabled={!selectedReq.medical_bill}
-                        onClick={() => handleViewFile(selectedReq.medical_bill, 'application/pdf')}
-                        sx={{ textTransform: 'none', fontSize: '0.72rem' }}
-                      >
-                        View
-                      </Button>
-                    </Paper>
-
-                    {selectedReq.summary_report && (
+                {/* Uploaded Documents — reimbursement only, not shown for EHC */}
+                {selectedReq.type !== 'Health Checkup' && (
+                  <Box sx={{ mt: 3.5 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      <FilePresent sx={{ fontSize: 15, color: '#0056B3' }} /> Uploaded Documents
+                    </Typography>
+                    <Stack spacing={2}>
                       <Paper
                         variant="outlined"
                         sx={{ p: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: 2.5, bgcolor: '#FFFFFF', borderColor: 'rgba(0,0,0,0.06)' }}
                       >
                         <Box>
                           <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }}>
-                            Summary Report
+                            Medical Bill
                           </Typography>
                           <Typography variant="caption" color="text.secondary">
-                            Latest summary report
+                            Latest uploaded bill
                           </Typography>
                         </Box>
                         <Button
                           variant="outlined"
                           size="small"
-                          onClick={() => handleViewFile(selectedReq.summary_report, 'application/pdf')}
+                          disabled={!selectedReq.medical_bill}
+                          onClick={() => handleViewFile(selectedReq.medical_bill, 'application/pdf')}
                           sx={{ textTransform: 'none', fontSize: '0.72rem' }}
                         >
                           View
                         </Button>
                       </Paper>
-                    )}
-                  </Stack>
-                </Box>
 
-                {/* Additional Supporting Documents */}
-                <Box sx={{ mt: 3.5 }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    <FilePresent sx={{ fontSize: 15, color: '#E67E22' }} /> Additional Supporting Documents
-                  </Typography>
-                  {selectedReq.additional_documents && selectedReq.additional_documents.length > 0 ? (
-                    <Stack spacing={1.5}>
-                      {selectedReq.additional_documents.map((doc, idx) => (
+                      {selectedReq.summary_report && (
                         <Paper
-                          key={doc.id || idx}
                           variant="outlined"
                           sx={{ p: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: 2.5, bgcolor: '#FFFFFF', borderColor: 'rgba(0,0,0,0.06)' }}
                         >
-                          <Box sx={{ flex: 1, minWidth: 0, mr: 1 }}>
-                            <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }} noWrap>
-                              {doc.file_name || `Supporting Document ${idx + 1}`}
+                          <Box>
+                            <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }}>
+                              Summary Report
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
-                              Uploaded Attachment
+                              Latest summary report
                             </Typography>
                           </Box>
                           <Button
                             variant="outlined"
                             size="small"
-                            color="warning"
-                            onClick={() => handleViewFile(doc.file_path, 'application/pdf')}
+                            onClick={() => handleViewFile(selectedReq.summary_report, 'application/pdf')}
                             sx={{ textTransform: 'none', fontSize: '0.72rem' }}
                           >
                             View
                           </Button>
                         </Paper>
-                      ))}
+                      )}
                     </Stack>
-                  ) : (
-                    <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', fontSize: '0.8rem' }}>
-                      No additional supporting documents uploaded.
+                  </Box>
+                )}
+
+                {/* Additional Supporting Documents — reimbursement only, not shown for EHC */}
+                {selectedReq.type !== 'Health Checkup' && (
+                  <Box sx={{ mt: 3.5 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      <FilePresent sx={{ fontSize: 15, color: '#E67E22' }} /> Additional Supporting Documents
                     </Typography>
-                  )}
-                </Box>
+                    {selectedReq.additional_documents && selectedReq.additional_documents.length > 0 ? (
+                      <Stack spacing={1.5}>
+                        {selectedReq.additional_documents.map((doc, idx) => (
+                          <Paper
+                            key={doc.id || idx}
+                            variant="outlined"
+                            sx={{ p: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: 2.5, bgcolor: '#FFFFFF', borderColor: 'rgba(0,0,0,0.06)' }}
+                          >
+                            <Box sx={{ flex: 1, minWidth: 0, mr: 1 }}>
+                              <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }} noWrap>
+                                {doc.file_name || `Supporting Document ${idx + 1}`}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                Uploaded Attachment
+                              </Typography>
+                            </Box>
+                            <Button
+                              variant="outlined"
+                              size="small"
+                              color="warning"
+                              onClick={() => handleViewFile(doc.file_path, 'application/pdf')}
+                              sx={{ textTransform: 'none', fontSize: '0.72rem' }}
+                            >
+                              View
+                            </Button>
+                          </Paper>
+                        ))}
+                      </Stack>
+                    ) : (
+                      <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', fontSize: '0.8rem' }}>
+                        No additional supporting documents uploaded.
+                      </Typography>
+                    )}
+                  </Box>
+                )}
 
 
                 {/* 4. Review Remarks Box */}

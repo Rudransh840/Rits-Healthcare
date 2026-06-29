@@ -8,7 +8,7 @@ const NOTIFICATION_TYPES = require('./constants/notificationTypes');
 const notificationRouteBuilder = require('./utils/notificationRouteBuilder');
 
 const SECRET = process.env.JWT_SECRET || 'rites_enterprise_secret_key_2026';
-const API_URL = 'http://localhost:8090';
+const API_URL = 'http://localhost:8085';
 
 const generateToken = (user) => {
   return jwt.sign(
