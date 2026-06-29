@@ -57,6 +57,8 @@ import {
   HelpOutlined,
   ChevronRight,
   ArrowForward,
+  InfoOutlined,
+  FolderOff,
 } from '@mui/icons-material';
 import DashboardLayout from '../layouts/DashboardLayout';
 import authService, { apiClient } from '../services/authService';
@@ -1045,38 +1047,35 @@ export const FinanceSettlementPage = () => {
 export const FinanceExportPage = () => {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const [statusFinanceApproved, setStatusFinanceApproved] = useState(true);
-  const [statusPaid, setStatusPaid] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [noClaimsFound, setNoClaimsFound] = useState(false);
   const [toast, setToast] = useState({ open: false, msg: '', severity: 'success' });
 
   const handleExport = async (e) => {
     e.preventDefault();
-    if (!fromDate || !toDate) {
-      setToast({ open: true, msg: 'From Date and To Date are required.', severity: 'error' });
-      return;
-    }
-    if (!statusFinanceApproved && !statusPaid) {
-      setToast({ open: true, msg: 'Please select at least one status.', severity: 'error' });
-      return;
-    }
-
+    setNoClaimsFound(false);
     setExporting(true);
+
     try {
       const params = {};
       if (fromDate) params.fromDate = fromDate;
       if (toDate) params.toDate = toDate;
 
-      if (statusFinanceApproved && !statusPaid) {
-        params.status = 'FINANCE_APPROVED';
-      } else if (!statusFinanceApproved && statusPaid) {
-        params.status = 'PAID';
-      }
-
       const response = await apiClient.get('/api/finance/reports/my-approved-claims', {
         params,
         responseType: 'blob',
       });
+
+      // Check if response is actually a JSON object indicating empty state
+      if (response.data && response.data.type === 'application/json') {
+        const text = await response.data.text();
+        const parsed = JSON.parse(text);
+        if (parsed.empty) {
+          setNoClaimsFound(true);
+          setExporting(false);
+          return;
+        }
+      }
 
       let filename = '';
       const disposition = response.headers['content-disposition'];
@@ -1106,7 +1105,21 @@ export const FinanceExportPage = () => {
       setToast({ open: true, msg: 'Excel report downloaded successfully!', severity: 'success' });
     } catch (err) {
       console.error('Download EHC Excel Error:', err);
-      setToast({ open: true, msg: 'Failed to generate and download Excel export.', severity: 'error' });
+      let errorMsg = 'Failed to generate and download Excel export.';
+      if (err.response && err.response.data) {
+        try {
+          const text = await (err.response.data.text ? err.response.data.text() : Promise.resolve(''));
+          if (text) {
+            const parsed = JSON.parse(text);
+            if (parsed.message) {
+              errorMsg = parsed.message;
+            }
+          }
+        } catch (e) {
+          // Fallback if not JSON
+        }
+      }
+      setToast({ open: true, msg: errorMsg, severity: 'error' });
     } finally {
       setExporting(false);
     }
@@ -1114,47 +1127,166 @@ export const FinanceExportPage = () => {
 
   return (
     <DashboardLayout title="My Approved Claims">
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
-        <Box sx={{ background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', borderRadius: 3, p: 3, color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.08)' }}>
-          <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>My Approved Claims</Typography>
-          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>Download Executive Health Checkup claims approved by you in Microsoft Excel format.</Typography>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%', py: 1 }}>
+        {/* Page Header */}
+        <Box sx={{ mb: 1 }}>
+          <Typography variant="h5" sx={{ fontWeight: 800, color: '#0A1E36', mb: 0.5 }}>
+            My Approved Claims
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Export Executive Health Checkup claims approved by you.
+          </Typography>
         </Box>
 
-        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', maxWidth: 500, mx: 'auto', width: '100%' }}>
-          <Box sx={{ p: 2.5, bgcolor: '#F4F6F7', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>Export Filters</Typography>
+        {/* Main Export Card */}
+        <Card 
+          variant="outlined" 
+          sx={{ 
+            borderRadius: '16px', 
+            borderColor: 'rgba(0,0,0,0.08)', 
+            boxShadow: '0 8px 25px rgba(0,0,0,0.08)', 
+            maxWidth: 850, 
+            width: { xs: '100%', sm: '90%', md: '100%' }, 
+            mx: 'auto' 
+          }}
+        >
+          {/* Card Header with Icon */}
+          <Box 
+            sx={{ 
+              display: 'flex', 
+              alignItems: 'center', 
+              gap: 1.5, 
+              p: 3, 
+              borderBottom: '1px solid rgba(0,0,0,0.08)', 
+              bgcolor: '#F8FAFC' 
+            }}
+          >
+            <FileDownload sx={{ color: '#0A3D62', fontSize: '1.4rem' }} />
+            <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>
+              Export Approved Claims
+            </Typography>
           </Box>
-          <CardContent sx={{ p: 3.5 }}>
+
+          <CardContent sx={{ p: 4 }}>
             <form onSubmit={handleExport}>
               <Stack spacing={3}>
-                <Grid container spacing={2}>
-                  <Grid item xs={6}>
-                    <TextField fullWidth type="date" label="From Date" size="small" InputLabelProps={{ shrink: true }} value={fromDate} onChange={(e) => setFromDate(e.target.value)} required />
+                <Grid container spacing={3}>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      fullWidth
+                      type="date"
+                      label="From Date"
+                      value={fromDate}
+                      onChange={(e) => setFromDate(e.target.value)}
+                      InputLabelProps={{ shrink: true }}
+                    />
                   </Grid>
-                  <Grid item xs={6}>
-                    <TextField fullWidth type="date" label="To Date" size="small" InputLabelProps={{ shrink: true }} value={toDate} onChange={(e) => setToDate(e.target.value)} required />
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      fullWidth
+                      type="date"
+                      label="To Date"
+                      value={toDate}
+                      onChange={(e) => setToDate(e.target.value)}
+                      InputLabelProps={{ shrink: true }}
+                    />
                   </Grid>
                 </Grid>
 
-                <Box>
-                  <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 1, color: 'text.secondary' }}>Claim Status Filter</Typography>
-                  <Stack direction="row" spacing={2}>
-                    <FormControlLabel
-                      control={<Checkbox checked={statusFinanceApproved} onChange={(e) => setStatusFinanceApproved(e.target.checked)} />}
-                      label="Finance Approved"
-                    />
-                    <FormControlLabel
-                      control={<Checkbox checked={statusPaid} onChange={(e) => setStatusPaid(e.target.checked)} />}
-                      label="Paid"
-                    />
-                  </Stack>
-                </Box>
-
-                <Button type="submit" fullWidth variant="contained" disabled={exporting} startIcon={exporting ? <CircularProgress size={20} color="inherit" /> : <FileDownload />} sx={{ bgcolor: '#0A3D62', fontWeight: 700, py: 1.2, borderRadius: 2 }}>
-                  {exporting ? 'Exporting...' : 'Download Excel'}
+                <Button 
+                  type="submit" 
+                  fullWidth 
+                  variant="contained" 
+                  disabled={exporting} 
+                  startIcon={exporting ? <CircularProgress size={20} color="inherit" /> : <FileDownload />} 
+                  sx={{ 
+                    bgcolor: '#0A3D62', 
+                    color: '#FFFFFF',
+                    '&:hover': { bgcolor: '#0056B3' },
+                    fontWeight: 700, 
+                    height: '52px', 
+                    borderRadius: '12px',
+                    fontSize: '0.95rem',
+                    textTransform: 'none',
+                    boxShadow: 'none'
+                  }}
+                >
+                  {exporting ? 'Exporting...' : 'Export My Approved Claims'}
                 </Button>
               </Stack>
             </form>
+
+            {/* Empty State Illustration Inline */}
+            {noClaimsFound && (
+              <Box
+                sx={{
+                  mt: 4,
+                  p: 4,
+                  borderRadius: '12px',
+                  bgcolor: '#F8FAFC',
+                  border: '1px dashed #BDC3C7',
+                  textAlign: 'center',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 1
+                }}
+              >
+                <FolderOff sx={{ fontSize: 48, color: '#7F8C8D', mb: 1 }} />
+                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#2C3E50' }}>
+                  No Approved Claims Found
+                </Typography>
+                <Typography variant="body2" sx={{ color: '#7F8C8D', maxWidth: 400 }}>
+                  There are no approved claims matching the selected date range.
+                </Typography>
+              </Box>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Report Information Panel */}
+        <Card 
+          variant="outlined" 
+          sx={{ 
+            borderRadius: '16px', 
+            borderColor: 'rgba(0,0,0,0.08)', 
+            maxWidth: 850, 
+            width: { xs: '100%', sm: '90%', md: '100%' }, 
+            mx: 'auto', 
+            bgcolor: '#EBF5FB',
+            boxShadow: '0 4px 15px rgba(0,0,0,0.02)'
+          }}
+        >
+          <CardContent sx={{ p: 4 }}>
+            <Typography 
+              variant="subtitle2" 
+              sx={{ 
+                fontWeight: 800, 
+                color: '#0A3D62', 
+                mb: 2.5, 
+                display: 'flex', 
+                alignItems: 'center', 
+                gap: 1 
+              }}
+            >
+              <InfoOutlined fontSize="small" /> Report Information
+            </Typography>
+            <Grid container spacing={2.5}>
+              {[
+                'Only claims approved by you',
+                'Executive Health Checkup claims only',
+                'Backend secured',
+                'Optional date filtering',
+                'Excel (.xlsx)'
+              ].map((text, idx) => (
+                <Grid item xs={12} sm={6} key={idx} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                  <CheckCircle sx={{ color: '#0056B3', fontSize: '1.2rem' }} />
+                  <Typography variant="body2" sx={{ color: '#2C3E50', fontWeight: 600 }}>
+                    {text}
+                  </Typography>
+                </Grid>
+              ))}
+            </Grid>
           </CardContent>
         </Card>
       </Box>
@@ -1263,6 +1395,19 @@ export const FinanceReimbursementReviewPage = () => {
     setUserRole(role);
     fetchClaims(role);
   }, []);
+
+  useEffect(() => {
+    if (claims && claims.length > 0) {
+      const params = new URLSearchParams(window.location.search);
+      const claimIdParam = params.get('claimId');
+      if (claimIdParam) {
+        const match = claims.find(c => String(c.id) === String(claimIdParam));
+        if (match) {
+          setSelectedClaim(match);
+        }
+      }
+    }
+  }, [claims]);
 
   const handleViewFile = async (filePath, fileType) => {
     try {

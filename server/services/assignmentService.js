@@ -1,4 +1,7 @@
 const db = require('../config/db');
+const notificationService = require('./notificationService');
+const NOTIFICATION_TYPES = require('../constants/notificationTypes');
+const notificationRouteBuilder = require('../utils/notificationRouteBuilder');
 
 /**
  * Assigns the next HR user based on dynamic workload.
@@ -110,10 +113,14 @@ async function assignNextHR(connection, excludeEmployeeDbId, claimId) {
   );
 
   // Insert Notification for assigned HR
-  await connection.query(
-    'INSERT INTO notifications (employee_id, title, message) VALUES (?, ?, ?)',
-    [chosenHr.id, 'New Claim Assigned', `You have been assigned a new health checkup claim ID ${claimId} to review.`]
-  );
+  notificationService.createNotification({
+    recipientId: chosenHr.id,
+    claimId,
+    notificationType: NOTIFICATION_TYPES.CLAIM_ASSIGNED,
+    title: 'New Claim Assigned',
+    message: `You have been assigned a new health checkup claim ID ${claimId} to review.`,
+    actionUrl: notificationRouteBuilder.buildHrClaimUrl(claimId)
+  });
 
   return chosenHr.id;
 }
@@ -238,10 +245,14 @@ async function assignNextFinance(connection, claimId) {
   );
 
   // Insert Notification for assigned Finance Preparer
-  await connection.query(
-    'INSERT INTO notifications (employee_id, title, message) VALUES (?, ?, ?)',
-    [chosenFinance.id, 'New Finance Claim Assigned', `You have been assigned a new claim ID ${claimId} to verify.`]
-  );
+  notificationService.createNotification({
+    recipientId: chosenFinance.id,
+    claimId,
+    notificationType: NOTIFICATION_TYPES.FINANCE_ASSIGNMENT,
+    title: 'New Finance Claim Assigned',
+    message: `You have been assigned a new claim ID ${claimId} to verify.`,
+    actionUrl: notificationRouteBuilder.buildFinanceClaimUrl(claimId)
+  });
 
   return chosenFinance.id;
 }

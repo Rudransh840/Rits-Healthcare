@@ -17,6 +17,7 @@ import {
   Collapse,
   Menu,
   MenuItem,
+  Button,
 } from '@mui/material';
 import {
   Notifications,
@@ -45,6 +46,11 @@ import {
   HourglassEmpty,
   AccountBalanceWallet,
   FileDownload,
+  CheckCircle,
+  Cancel,
+  Warning,
+  AttachMoney,
+  CloudUpload,
 } from '@mui/icons-material';
 import authService, { apiClient } from '../services/authService';
 import CompanyLogo from '../components/CompanyLogo';
@@ -184,12 +190,93 @@ const DashboardLayout = ({ children, title }) => {
 
   // Notifications Count State (default to 0, hidden when 0)
   const [notificationsCount, setNotificationsCount] = useState(0);
+  const [notificationsList, setNotificationsList] = useState([]);
+  const [notifAnchorEl, setNotifAnchorEl] = useState(null);
+  const openNotif = Boolean(notifAnchorEl);
+
+  const handleNotifClick = async (event) => {
+    setNotifAnchorEl(event.currentTarget);
+    try {
+      const res = await apiClient.get('/api/notifications');
+      setNotificationsList(res.data || []);
+    } catch (err) {
+      console.error('Failed to load notifications list:', err);
+    }
+  };
+
+  const handleNotifClose = () => {
+    setNotifAnchorEl(null);
+  };
+
+  const formatTimeAgo = (dateString) => {
+    if (!dateString) return '';
+    const date = new Date(dateString);
+    const now = new Date();
+    const seconds = Math.floor((now - date) / 1000);
+    if (seconds < 60) return 'Just now';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days === 1) return 'Yesterday';
+    if (days < 7) return `${days}d ago`;
+    return date.toLocaleDateString('en-IN');
+  };
+
+  const getNotifIcon = (type) => {
+    switch (type) {
+      case 'CLAIM_APPROVED':
+        return <CheckCircle sx={{ color: '#27AE60', fontSize: 20 }} />;
+      case 'CLAIM_REJECTED':
+        return <Cancel sx={{ color: '#C0392B', fontSize: 20 }} />;
+      case 'HR_CLARIFICATION':
+      case 'FINANCE_CLARIFICATION':
+        return <Warning sx={{ color: '#D35400', fontSize: 20 }} />;
+      case 'PAYMENT_RELEASED':
+      case 'VOUCHER_GENERATED':
+        return <AttachMoney sx={{ color: '#2980B9', fontSize: 20 }} />;
+      case 'CLAIM_ASSIGNED':
+      case 'FINANCE_ASSIGNMENT':
+        return <Assignment sx={{ color: '#7F8C8D', fontSize: 20 }} />;
+      case 'DOCUMENTS_UPLOADED':
+      case 'CLARIFICATION_RESUBMITTED':
+        return <CloudUpload sx={{ color: '#16A085', fontSize: 20 }} />;
+      default:
+        return <Notifications sx={{ color: '#7F8C8D', fontSize: 20 }} />;
+    }
+  };
+
+  const handleNotifItemClick = async (notif) => {
+    handleNotifClose();
+    try {
+      await apiClient.put(`/api/notifications/${notif.id}/read`);
+      if (!notif.isRead) {
+        setNotificationsCount(prev => Math.max(0, prev - 1));
+      }
+    } catch (err) {
+      console.error('Failed to mark notification as read:', err);
+    }
+    if (notif.actionUrl) {
+      navigate(notif.actionUrl);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    handleNotifClose();
+    try {
+      await apiClient.put('/api/notifications/read-all');
+      setNotificationsCount(0);
+    } catch (err) {
+      console.error('Failed to mark all notifications as read:', err);
+    }
+  };
 
   useEffect(() => {
     const fetchUnreadCount = async () => {
       try {
-        const res = await apiClient.get('/api/notifications/unread-count');
-        setNotificationsCount(res.data.unreadCount || 0);
+        const res = await apiClient.get('/api/notifications/count');
+        setNotificationsCount(res.data.unread || 0);
       } catch (err) {
         console.error('Error fetching unread notifications count:', err);
         setNotificationsCount(0);
@@ -198,7 +285,6 @@ const DashboardLayout = ({ children, title }) => {
 
     if (authService.getToken()) {
       fetchUnreadCount();
-      // Poll every 30 seconds to fetch live notifications count
       const interval = setInterval(fetchUnreadCount, 30000);
       return () => clearInterval(interval);
     }
@@ -459,11 +545,93 @@ const DashboardLayout = ({ children, title }) => {
 
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5 }}>
               
-              <IconButton size="small" color="primary">
+              <IconButton size="small" color="primary" onClick={handleNotifClick}>
                 <Badge badgeContent={notificationsCount} color="error" invisible={notificationsCount === 0}>
                   <Notifications sx={{ fontSize: 20 }} />
                 </Badge>
               </IconButton>
+
+              {/* Notifications Dropdown Popover */}
+              <Menu
+                anchorEl={notifAnchorEl}
+                open={openNotif}
+                onClose={handleNotifClose}
+                PaperProps={{
+                  sx: {
+                    width: 360,
+                    maxHeight: 480,
+                    mt: 1.5,
+                    borderRadius: '12px',
+                    boxShadow: '0 8px 30px rgba(0,0,0,0.12)',
+                    border: '1px solid rgba(0,0,0,0.06)'
+                  }
+                }}
+                transformOrigin={{ horizontal: 'right', vertical: 'top' }}
+                anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
+              >
+                {/* Popover Header */}
+                <Box sx={{ p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62' }}>
+                    Notifications
+                  </Typography>
+                  {notificationsCount > 0 && (
+                    <Button 
+                      size="small" 
+                      onClick={handleMarkAllRead}
+                      sx={{ textTransform: 'none', fontSize: '0.75rem', fontWeight: 700, color: '#008080' }}
+                    >
+                      Mark all as read
+                    </Button>
+                  )}
+                </Box>
+
+                {/* Notifications List */}
+                <Box sx={{ overflowY: 'auto', maxHeight: 380 }}>
+                  {notificationsList.length === 0 ? (
+                    <Box sx={{ p: 4, textAlign: 'center' }}>
+                      <Notifications sx={{ fontSize: 36, color: '#BDC3C7', mb: 1 }} />
+                      <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                        No notifications yet
+                      </Typography>
+                    </Box>
+                  ) : (
+                    notificationsList.map((notif) => (
+                      <MenuItem 
+                        key={notif.id} 
+                        onClick={() => handleNotifItemClick(notif)}
+                        sx={{ 
+                          py: 1.5, 
+                          px: 2, 
+                          borderBottom: '1px solid rgba(0,0,0,0.04)',
+                          whiteSpace: 'normal',
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: 1.5,
+                          bgcolor: notif.isRead ? 'transparent' : 'rgba(0, 128, 128, 0.04)',
+                          '&:hover': {
+                            bgcolor: notif.isRead ? 'transparent' : 'rgba(0, 128, 128, 0.07)'
+                          }
+                        }}
+                      >
+                        <Box sx={{ mt: 0.25 }}>
+                          {getNotifIcon(notif.notificationType)}
+                        </Box>
+                        <Box sx={{ flexGrow: 1 }}>
+                          <Typography variant="body2" sx={{ fontWeight: notif.isRead ? 600 : 800, color: '#2C3E50', fontSize: '0.82rem', mb: 0.25 }}>
+                            {notif.title}
+                          </Typography>
+                          <Typography variant="caption" sx={{ color: '#7F8C8D', display: 'block', mb: 0.5, lineHeight: 1.3 }}>
+                            {notif.message}
+                          </Typography>
+                          <Typography variant="caption" sx={{ color: '#BDC3C7', fontWeight: 600, fontSize: '0.68rem' }}>
+                            {formatTimeAgo(notif.createdAt)}
+                          </Typography>
+                        </Box>
+                      </MenuItem>
+                    ))
+                  )}
+                </Box>
+              </Menu>
 
               <Divider orientation="vertical" flexItem sx={{ my: 1.5 }} />
 

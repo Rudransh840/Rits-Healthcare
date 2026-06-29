@@ -9,7 +9,11 @@ const db = require('../config/db');
 // const Employee = require('../models/Employee'); // Backup
 const { verifyToken, authorizeRoles } = require('../middleware/auth');
 const { assignNextFinance, lazyAssignUnassignedFinanceClaims } = require('../services/assignmentService');
+const notificationService = require('../services/notificationService');
+const NOTIFICATION_TYPES = require('../constants/notificationTypes');
+const notificationRouteBuilder = require('../utils/notificationRouteBuilder');
 const { verifyClaimOwnership } = require('../middleware/claimOwnership');
+
 
 const router = express.Router();
 
@@ -644,6 +648,18 @@ console.log("REQ USER:", req.user);
       );
     }
 
+    if (claim.assigned_hr_id) {
+      const isResubmit = ['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(claim.status);
+      notificationService.createNotification({
+        recipientId: claim.assigned_hr_id,
+        claimId: id,
+        notificationType: isResubmit ? NOTIFICATION_TYPES.CLARIFICATION_RESUBMITTED : NOTIFICATION_TYPES.DOCUMENTS_UPLOADED,
+        title: isResubmit ? 'Clarification Resubmitted' : 'Documents Uploaded',
+        message: `Employee ${req.user.employee_id || req.user.username} ${isResubmit ? 'resubmitted documents' : 'uploaded medical documents'} for claim ID ${id}.`,
+        actionUrl: notificationRouteBuilder.buildHrClaimUrl(id)
+      });
+    }
+
     res.json({ message: 'Documents successfully uploaded and submitted for HR verification!' });
   } catch (error) {
     console.error('Checkup Docs Upload Error:', error);
@@ -1002,9 +1018,9 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     // Resolve payment destination and names for potential payment release
     const paymentDest = (req.body.payment_destination || 'EMPLOYEE').toUpperCase();
     
-    // Fetch employee name
+    // Fetch employee name and database id
     const [[empRow]] = await db.promise().query(
-      'SELECT name FROM employees WHERE employee_id = ?',
+      'SELECT id, name FROM employees WHERE employee_id = ?',
       [claim.employee_id]
     );
     const employeeName = empRow ? empRow.name : 'Employee';
@@ -1532,6 +1548,82 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
       }
     }
 
+    // Trigger Workflow Notifications
+    if (empRow && empRow.id) {
+      const employeeDbId = empRow.id;
+
+      // 1. HR Clarification
+      if ((effectiveRole === 'HR' || effectiveRole === 'ADMIN') && ['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(newDbStatus)) {
+        notificationService.createNotification({
+          recipientId: employeeDbId,
+          claimId: id,
+          notificationType: NOTIFICATION_TYPES.HR_CLARIFICATION,
+          title: 'Clarification Required',
+          message: `HR requested clarification on claim ID ${id}. Remarks: ${remarks}`,
+          actionUrl: notificationRouteBuilder.buildEmployeeClarificationUrl(id)
+        });
+      }
+
+      // 2. Finance Clarification
+      if (effectiveRole === 'FINANCE_PREPARER' && newDbStatus === 'HR_CLARIFICATION_REQUIRED') {
+        notificationService.createNotification({
+          recipientId: employeeDbId,
+          claimId: id,
+          notificationType: NOTIFICATION_TYPES.FINANCE_CLARIFICATION,
+          title: 'Clarification Requested by Finance',
+          message: `Finance Preparer requested clarification on claim ID ${id}. Remarks: ${remarks}`,
+          actionUrl: notificationRouteBuilder.buildEmployeeClarificationUrl(id)
+        });
+      }
+
+      // 3. Finance Approves Claim / Voucher Generated
+      if (effectiveRole === 'FINANCE_PREPARER' && newDbStatus === 'VOUCHER_GENERATED') {
+        // Send CLAIM_APPROVED
+        notificationService.createNotification({
+          recipientId: employeeDbId,
+          claimId: id,
+          notificationType: NOTIFICATION_TYPES.CLAIM_APPROVED,
+          title: 'Claim Approved by Finance',
+          message: `Your claim ID ${id} was verified and approved by Finance.`,
+          actionUrl: notificationRouteBuilder.buildEmployeeClaimUrl(id)
+        });
+
+        // Send VOUCHER_GENERATED
+        notificationService.createNotification({
+          recipientId: employeeDbId,
+          claimId: id,
+          notificationType: NOTIFICATION_TYPES.VOUCHER_GENERATED,
+          title: 'Voucher Generated',
+          message: `Voucher ${voucherNumber || 'N/A'} has been generated for claim ID ${id}.`,
+          actionUrl: notificationRouteBuilder.buildEmployeeClaimUrl(id)
+        });
+      }
+
+      // 4. Finance Rejects Claim
+      if (effectiveRole === 'FINANCE_PREPARER' && newDbStatus === 'FINANCE_REJECTED') {
+        notificationService.createNotification({
+          recipientId: employeeDbId,
+          claimId: id,
+          notificationType: NOTIFICATION_TYPES.CLAIM_REJECTED,
+          title: 'Claim Rejected by Finance',
+          message: `Your claim ID ${id} was rejected by Finance. Reason: ${remarks}`,
+          actionUrl: notificationRouteBuilder.buildEmployeeClaimUrl(id)
+        });
+      }
+
+      // 5. Payment Released
+      if (newDbStatus === 'PAID') {
+        notificationService.createNotification({
+          recipientId: employeeDbId,
+          claimId: id,
+          notificationType: NOTIFICATION_TYPES.PAYMENT_RELEASED,
+          title: 'Payment Released',
+          message: `Payment has been released for claim ID ${id}.`,
+          actionUrl: notificationRouteBuilder.buildEmployeeClaimUrl(id)
+        });
+      }
+    }
+
     res.json({
       message: `Claim was successfully ${status.toLowerCase()}`,
       claim: {
@@ -1587,6 +1679,40 @@ router.get('/view/:filename', verifyToken, async (req, res) => {
   } catch (error) {
     console.error('File View Error:', error);
     res.status(500).json({ message: 'Server error sending file' });
+  }
+});
+
+/**
+ * @route   GET /api/files/claims/:id
+ * @desc    Get details of a single claim
+ * @access  Private (Owner, HR, Finance, Admin)
+ */
+router.get('/claims/:id', verifyToken, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const [rows] = await db.promise().query(
+      `SELECT c.*, e.employee_id AS uploadedBy 
+       FROM claims c
+       JOIN employees e ON c.employee_id = e.employee_id
+       WHERE c.id = ?`,
+      [id]
+    );
+
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ message: 'Claim not found' });
+    }
+
+    const claim = rows[0];
+
+    // Enforce role-based access check
+    if (req.user.role === 'EMPLOYEE' && claim.uploadedBy.toLowerCase() !== req.user.username.toLowerCase()) {
+      return res.status(403).json({ message: 'Access Denied: You do not have permission to view this claim' });
+    }
+
+    res.json(claim);
+  } catch (error) {
+    console.error('Fetch claim detail error:', error);
+    res.status(500).json({ message: 'Server error retrieving claim details' });
   }
 });
 

@@ -1,4 +1,6 @@
 const db = require('../config/db');
+const CLAIM_TYPES = require('../constants/claimTypes');
+
 
 /**
  * Generates EHC report data for Admin
@@ -158,14 +160,10 @@ async function getAdminEHCReport(filters, user) {
  * @returns {Promise<object>} sheet config and filename
  */
 async function getFinanceApprovedClaims(filters, user) {
-  const preparerId = user.id;
+  const preparerId = user ? user.id : null;
+  const employeeId = user ? (user.employee_id || user.username) : null;
 
-  let statusList = filters.status;
-  if (!statusList) {
-    statusList = ['FINANCE_APPROVED', 'PAID'];
-  } else {
-    statusList = Array.isArray(statusList) ? statusList : [statusList];
-  }
+  const statusList = ['FINANCE_APPROVED', 'PAID'];
 
   let query = `
     SELECT 
@@ -188,9 +186,11 @@ async function getFinanceApprovedClaims(filters, user) {
     JOIN employees e ON c.employee_id = e.employee_id
     LEFT JOIN hospitals h ON c.hospital_id = h.id
     WHERE c.assigned_finance_preparer_id = ?
+      AND c.claim_type = ?
       AND c.status IN (?)
+      AND c.employee_id != ?
   `;
-  const params = [preparerId, statusList];
+  const params = [preparerId, CLAIM_TYPES.HEALTH_CHECKUP, statusList, employeeId];
 
   if (filters.fromDate) {
     query += ` AND COALESCE((SELECT MAX(approved_at) FROM approvals WHERE claim_id = c.id AND action_taken = 'FINANCE_PREPARER_APPROVED'), c.created_at) >= ?`;
@@ -248,11 +248,11 @@ async function getFinanceApprovedClaims(filters, user) {
           'Employee Name',
           'Hospital',
           'Checkup Type',
-          'Claim Amount',
+          'Claimed Amount',
           'Approved Amount',
           'Finance Remarks',
           'Payment Destination',
-          'Payment Status',
+          'Claim Status',
           'Finance Approval Date'
         ],
         rows: mappedRows,
@@ -260,8 +260,8 @@ async function getFinanceApprovedClaims(filters, user) {
         freezeHeader: true,
         hasMetadata: true,
         subtitle: 'My Approved Claims Report',
-        generatedBy: user ? user.username : 'FINANCE',
-        filtersText: `From: ${filters.fromDate || 'ALL'} | To: ${filters.toDate || 'ALL'} | Statuses: ${statusList.join(', ')}`
+        generatedBy: user ? (user.name || user.username) : 'FINANCE',
+        filtersText: `From: ${filters.fromDate || 'ALL'} | To: ${filters.toDate || 'ALL'}`
       }
     ]
   };

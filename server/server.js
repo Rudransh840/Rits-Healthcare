@@ -95,6 +95,9 @@ app.use((err, req, res, next) => {
 //     console.error('MongoDB connection error:', err.message);
 //     process.exit(1);
 //   });
+const runCleanup = require('./jobs/notificationCleanup');
+
 app.listen(PORT, () => {
   console.log(`RITES Healthcare server is running on port ${PORT}`);
+  runCleanup().catch(err => console.error('Initial cleanup job failed:', err));
 });

@@ -77,7 +77,6 @@ export const CheckupRequestPage = () => {
 const [empDetails, setEmpDetails] = useState({
   name: '',
   empNo: '',
-  designation: '',
   department: '',
   phoneNo: '',
 });
@@ -133,7 +132,6 @@ const [empDetails, setEmpDetails] = useState({
           setEmpDetails({
             name: emp.name || '',
             empNo: emp.employee_id || '',
-            designation: emp.designation || '',
             phoneNo: emp.mobile || '',
           });
           setMobile(emp.mobile || '');
@@ -320,16 +318,13 @@ const [empDetails, setEmpDetails] = useState({
             </Typography>
 
             <Grid container spacing={2} sx={{ mb: 3 }}>
-              <Grid item xs={12} sm={3}>
+              <Grid item xs={12} sm={4}>
                 <TextField label="Employee Code" value={empNo.toUpperCase()} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
               </Grid>
-              <Grid item xs={12} sm={3}>
+              <Grid item xs={12} sm={4}>
                 <TextField label="Employee Name" value={name} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
               </Grid>
-              <Grid item xs={12} sm={3}>
-                <TextField label="Designation" value={empDetails.designation} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
-              </Grid>
-              <Grid item xs={12} sm={6}>
+              <Grid item xs={12} sm={4}>
                 <TextField label="Contact Mobile Number" value={mobile} onChange={(e) => setMobile(e.target.value)} fullWidth size="small" required disabled={isFormLocked} />
               </Grid>
             </Grid>
@@ -1456,6 +1451,19 @@ export const ApproveRejectPage = () => {
     fetchDashboardStats();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (requests && requests.length > 0) {
+      const params = new URLSearchParams(window.location.search);
+      const claimIdParam = params.get('claimId');
+      if (claimIdParam) {
+        const match = requests.find(r => String(r.id || r._id) === String(claimIdParam));
+        if (match) {
+          setSelectedReq(match);
+        }
+      }
+    }
+  }, [requests]);
 
   const handleAction = async (status) => {
     if (!selectedReq) return;
@@ -3399,6 +3407,20 @@ export const EmployeeClaimsPage = () => {
     };
     fetch();
   }, []);
+
+  useEffect(() => {
+    if (!loading && claims && claims.length > 0) {
+      const params = new URLSearchParams(window.location.search);
+      const claimIdParam = params.get('claimId');
+      if (claimIdParam) {
+        const match = claims.find(c => String(c.id || c._id) === String(claimIdParam));
+        if (match) {
+          setTrackClaim(match);
+          setTrackOpen(true);
+        }
+      }
+    }
+  }, [loading, claims]);
 
   const claimsArr = Array.isArray(claims) ? claims : [];
 

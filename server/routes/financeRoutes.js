@@ -63,7 +63,13 @@ router.get('/payments', verifyToken, authorizeRoles('FINANCE_PREPARER', 'ADMIN')
  */
 router.get('/reports/my-approved-claims', verifyToken, authorizeRoles('FINANCE_PREPARER', 'ADMIN'), async (req, res) => {
   try {
-    const report = await getFinanceApprovedClaims(req.query, req.user);
+    const { fromDate, toDate } = req.query;
+    const report = await getFinanceApprovedClaims({ fromDate, toDate }, req.user);
+    
+    if (!report.sheets || report.sheets[0].rows.length === 0) {
+      return res.status(200).json({ empty: true, message: 'No approved claims were found for the selected date range.' });
+    }
+    
     await generateAndSendExcel(res, report.filename, report.sheets);
   } catch (error) {
     console.error('Export Finance Approved Claims Error:', error);
