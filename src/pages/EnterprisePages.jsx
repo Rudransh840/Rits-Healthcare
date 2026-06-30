@@ -602,35 +602,14 @@ const [empDetails, setEmpDetails] = useState({
             </Typography>
 
             <Grid container spacing={2} sx={{ mb: 3 }}>
-              <Grid item xs={12} sm={3}>
+              <Grid item xs={12} sm={4}>
                 <TextField label="Employee Code" value={empNo.toUpperCase()} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
               </Grid>
-              <Grid item xs={12} sm={3}>
+              <Grid item xs={12} sm={4}>
                 <TextField label="Employee Name" value={name} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
               </Grid>
-              <Grid item xs={12} sm={3}>
+              <Grid item xs={12} sm={4}>
                 <TextField label="Contact Mobile Number" value={mobile} onChange={(e) => setMobile(e.target.value)} fullWidth size="small" required disabled={isFormLocked} />
-              </Grid>
-              <Grid item xs={12} sm={3}>
-                <TextField
-                  label="Preferred Examination Date"
-                  type="date"
-                  value={preferredDate}
-                  onChange={(e) => setPreferredDate(e.target.value)}
-                  fullWidth
-                  size="small"
-                  required
-                  disabled={isFormLocked}
-                  InputLabelProps={{ shrink: true }}
-                  inputProps={{
-                    min: new Date().toISOString().split('T')[0],
-                    max: (() => {
-                      const maxDate = new Date();
-                      maxDate.setDate(maxDate.getDate() + 365);
-                      return maxDate.toISOString().split('T')[0];
-                    })()
-                  }}
-                />
               </Grid>
             </Grid>
 
@@ -838,6 +817,34 @@ const [empDetails, setEmpDetails] = useState({
                 </Stack>
               </Paper>
             )}
+
+            {/* Preferred Examination Date Section */}
+            <Typography variant="subtitle2" color="#0A3D62" sx={{ mt: 3, mb: 1.5, fontWeight: 700, borderBottom: '1px solid #BDC3C7', pb: 0.5 }}>
+              Preferred Examination Date *
+            </Typography>
+            <Box sx={{ mb: 3 }}>
+              <TextField
+                label="Preferred Examination Date"
+                type="date"
+                value={preferredDate}
+                onChange={(e) => setPreferredDate(e.target.value)}
+                required
+                disabled={isFormLocked}
+                InputLabelProps={{ shrink: true }}
+                inputProps={{
+                  min: new Date().toISOString().split('T')[0],
+                  max: (() => {
+                    const maxDate = new Date();
+                    maxDate.setDate(maxDate.getDate() + 365);
+                    return maxDate.toISOString().split('T')[0];
+                  })()
+                }}
+                sx={{
+                  width: { xs: '100%', sm: '290px' },
+                  bgcolor: isFormLocked ? '#F4F6F7' : undefined,
+                }}
+              />
+            </Box>
 
             <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 1.5, fontWeight: 700, borderBottom: '1px solid #BDC3C7', pb: 0.5 }}>
               Participant Selection
