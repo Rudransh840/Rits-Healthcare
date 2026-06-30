@@ -66,6 +66,138 @@ import {
 import DashboardLayout from '../layouts/DashboardLayout';
 import authService, { apiClient } from '../services/authService';
 
+// Helper to calculate age from DOB
+const calculateAge = (dobString) => {
+  if (!dobString) return null;
+  const birthDate = new Date(dobString);
+  if (isNaN(birthDate.getTime())) return null;
+  const today = new Date();
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const m = today.getMonth() - birthDate.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+    age--;
+  }
+  return age;
+};
+
+// Helper to determine empanelled status
+const getEmpanelledStatus = (validTill) => {
+  if (!validTill) return 'Yes (Permanent)';
+  const validDate = new Date(validTill);
+  if (isNaN(validDate.getTime())) return 'Yes';
+  const today = new Date();
+  today.setHours(0,0,0,0);
+  return validDate >= today ? 'Yes' : 'No (Expired)';
+};
+
+// Helper to calculate previous EHC gap
+const getEhcGap = (lastDateStr, currentDateStr) => {
+  if (!lastDateStr || !currentDateStr) return '—';
+  const lastDate = new Date(lastDateStr);
+  const currentDate = new Date(currentDateStr);
+  if (isNaN(lastDate.getTime()) || isNaN(currentDate.getTime())) return '—';
+  
+  const diffTime = Math.abs(currentDate - lastDate);
+  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  if (diffDays < 30) {
+    return `${diffDays} days`;
+  }
+  const diffMonths = Math.round(diffDays / 30.4375);
+  if (diffMonths < 12) {
+    return `${diffMonths} months`;
+  }
+  const diffYears = (diffDays / 365.25).toFixed(1);
+  return `${diffYears} years`;
+};
+
+// Helper to parse participants
+const parseParticipants = (scope) => {
+  if (!scope) return ['Self'];
+  if (scope === 'SELF') return ['Self'];
+  if (scope === 'SELF_AND_SPOUSE') return ['Self', 'Spouse'];
+  
+  return scope.split(',').map(p => {
+    if (p === 'SELF') return 'Self';
+    return p.charAt(0) + p.slice(1).toLowerCase();
+  });
+};
+
+// Helper to return extended employee details matching reference design
+const getExtendedEmployeeDetails = (empId, dbEmail, dbCreatedAt) => {
+  if (empId === '200') {
+    return {
+      dateOfJoining: '2023-08-21',
+      grade: 'E1',
+      location: 'Delhi',
+      intercom: '100145',
+      email: dbEmail || 'rudra.kumar@rites.com'
+    };
+  }
+  const joinDate = dbCreatedAt ? new Date(dbCreatedAt).toLocaleDateString('en-CA') : '2024-01-15';
+  return {
+    dateOfJoining: joinDate,
+    grade: 'E2',
+    location: 'Delhi',
+    intercom: '100146',
+    email: dbEmail || 'employee@rites.com'
+  };
+};
+
+// Helper to format dates to DD-MM-YYYY format
+const formatToDMY = (dateString) => {
+  if (!dateString) return '—';
+  const date = new Date(dateString);
+  if (isNaN(date.getTime())) return '—';
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  return `${day}-${month}-${year}`;
+};
+
+// Helper to build list of participants
+const buildParticipantsList = (scope, empName, empDob, empGender, empAge, dependents = []) => {
+  const parts = parseParticipants(scope);
+  const list = [];
+  
+  parts.forEach((p) => {
+    if (p.toLowerCase() === 'self') {
+      list.push({
+        name: empName,
+        relationship: 'Self (Employee)',
+        type: 'Employee',
+        dob: empDob,
+        gender: empGender,
+        age: empAge
+      });
+    } else {
+      // Find matching relation in dependents
+      const dep = dependents.find(d => d.relationship.toLowerCase() === p.toLowerCase());
+      if (dep) {
+        list.push({
+          name: dep.name,
+          relationship: dep.relationship,
+          type: 'Dependant',
+          dob: dep.dob,
+          gender: dep.gender,
+          age: dep.age
+        });
+      } else {
+        // Fallback placeholder if no database record exists
+        list.push({
+          name: '—',
+          relationship: p,
+          type: 'Dependant',
+          dob: '—',
+          gender: '—',
+          age: '—'
+        });
+      }
+    }
+  });
+  
+  return list;
+};
+
 // Helper for formatting Currency
 const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
 
@@ -97,35 +229,13 @@ const [empDetails, setEmpDetails] = useState({
   const [toastMsg, setToastMsg] = useState('');
   const [toastSeverity, setToastSeverity] = useState('success');
 
-  // Dependants list in form loaded from backend
-  const [dependants, setDependants] = useState([]);
+  // Combined Participants State: combines Self and dependants
+  const [participants, setParticipants] = useState([]);
   const [existingRequest, setExistingRequest] = useState(null);
   const TEST_MODE = true;
   const isFormLocked = existingRequest && !TEST_MODE;
   const [timeline, setTimeline] = useState([]);
-
-  useEffect(() => {
-    const fetchMe = async () => {
-      try {
-        const res = await apiClient.get('/api/ehc/dependants');
-        if (res.data && res.data.success && Array.isArray(res.data.dependants)) {
-          setDependants(res.data.dependants.map(d => ({
-            name: d.name,
-            relation: d.relationship || d.relation || 'Spouse',
-            dob: d.dob ? d.dob.split('T')[0] : '',
-            gender: d.gender || '',
-            selected: false
-          })));
-        } else {
-          setDependants([]);
-        }
-      } catch (err) {
-        console.error('Error fetching dependants:', err);
-        setDependants([]);
-      }
-    };
-    fetchMe();
-  }, []);
+  const [preferredDate, setPreferredDate] = useState('');
 
   // Fetch timeline from server when request exists
   useEffect(() => {
@@ -222,10 +332,8 @@ const [empDetails, setEmpDetails] = useState({
   };
 
   const handleCheckboxChange = (idx) => {
-    if (isFormLocked) return; // Disable if request already exists
-    const dep = dependants[idx];
-    if (dep.relation.toLowerCase() !== 'spouse') return;
-    setDependants(dependants.map((d, i) => i === idx ? { ...d, selected: !d.selected } : d));
+    if (isFormLocked) return;
+    setParticipants(participants.map((p, i) => i === idx ? { ...p, selected: !p.selected } : p));
   };
 
   const fetchCurrentRequestAndDetails = async () => {
@@ -233,8 +341,11 @@ const [empDetails, setEmpDetails] = useState({
       await loadStates();
 
       const currentRes = await apiClient.get('/api/ehc/current');
+      let emp = null;
+      let ehcReq = null;
       if (currentRes.data && currentRes.data.success) {
-        const emp = currentRes.data.employee;
+        emp = currentRes.data.employee;
+        ehcReq = currentRes.data.ehcRequest;
         if (emp) {
           setEmpDetails({
             name: emp.name || '',
@@ -243,16 +354,58 @@ const [empDetails, setEmpDetails] = useState({
           });
           setMobile(emp.mobile || '');
         }
-        if (currentRes.data.ehcRequest) {
-          setExistingRequest(currentRes.data.ehcRequest);
+        if (ehcReq) {
+          setExistingRequest(ehcReq);
+          setPreferredDate(ehcReq.preferred_examination_date ? ehcReq.preferred_examination_date.split('T')[0] : '');
         } else {
           setExistingRequest(null);
+          setPreferredDate('');
         }
+      }
+
+      // Fetch dependants
+      const depsRes = await apiClient.get('/api/ehc/dependants');
+      let depsList = [];
+      if (depsRes.data && depsRes.data.success && Array.isArray(depsRes.data.dependants)) {
+        depsList = depsRes.data.dependants;
+      }
+
+      // Build unified participants list (Self + dependants)
+      if (emp) {
+        const selfRow = {
+          id: 'self',
+          name: emp.name || '',
+          relation: 'Self',
+          type: 'Employee',
+          dob: emp.dob ? emp.dob.split('T')[0] : '',
+          gender: emp.gender || '',
+          selected: false
+        };
+
+        const depsMapped = depsList.map(d => ({
+          id: String(d.id || d._id || d.name),
+          name: d.name,
+          relation: d.relationship || d.relation || 'Spouse',
+          type: 'Dependant',
+          dob: d.dob ? d.dob.split('T')[0] : '',
+          gender: d.gender || '',
+          selected: false
+        }));
+
+        let combined = [selfRow, ...depsMapped];
+        if (ehcReq) {
+          const scopeParts = parseParticipants(ehcReq.request_scope);
+          combined = combined.map(p => {
+            const isSel = scopeParts.some(sp => sp.toLowerCase() === p.relation.toLowerCase());
+            return { ...p, selected: isSel };
+          });
+        }
+        setParticipants(combined);
       }
 
       const hospRes = await apiClient.get('/api/hospitals');
       if (hospRes.data && Array.isArray(hospRes.data)) {
-        const reqHospitalId = currentRes.data.ehcRequest?.hospital_id;
+        const reqHospitalId = ehcReq?.hospital_id;
         const matchedHosp = reqHospitalId ? hospRes.data.find(h => h.id === reqHospitalId) : null;
 
         if (matchedHosp) {
@@ -323,10 +476,8 @@ const [empDetails, setEmpDetails] = useState({
     setSelectedHospitalDetails(null);
     setCitiesList([]);
     setHospitalsList([]);
-
-    if (dependants && dependants.length > 0) {
-      setDependants(dependants.map(d => ({ ...d, selected: false })));
-    }
+    setPreferredDate('');
+    setParticipants(participants.map(p => ({ ...p, selected: false })));
   };
 
   const handleSubmit = async (e) => {
@@ -340,21 +491,53 @@ const [empDetails, setEmpDetails] = useState({
       return;
     }
 
+    if (!preferredDate) {
+      setToastSeverity('error');
+      setToastMsg('Please select your preferred examination date.');
+      setToastOpen(true);
+      return;
+    }
+
+    const prefDateObj = new Date(preferredDate);
+    prefDateObj.setHours(0,0,0,0);
+    const todayObj = new Date();
+    todayObj.setHours(0,0,0,0);
+
+    if (prefDateObj < todayObj) {
+      setToastSeverity('error');
+      setToastMsg('Preferred examination date cannot be in the past.');
+      setToastOpen(true);
+      return;
+    }
+
+    const maxDateObj = new Date();
+    maxDateObj.setDate(maxDateObj.getDate() + 365);
+    maxDateObj.setHours(0,0,0,0);
+    if (prefDateObj > maxDateObj) {
+      setToastSeverity('error');
+      setToastMsg('Preferred examination date cannot be more than 365 days in the future.');
+      setToastOpen(true);
+      return;
+    }
+
+    const selectedParts = participants.filter(p => p.selected);
+    if (selectedParts.length === 0) {
+      setToastSeverity('error');
+      setToastMsg('Please select at least one participant (Self or Dependant) for the health checkup.');
+      setToastOpen(true);
+      return;
+    }
+
     try {
-      const selectedDeps = dependants.filter(d => d.selected);
-      let requestScope = 'SELF';
-      if (selectedDeps.length > 0) {
-        const hasSpouse = selectedDeps.some(d => d.relation.toLowerCase() === 'spouse');
-        if (hasSpouse) {
-          requestScope = 'SELF_AND_SPOUSE';
-        }
-      }
+      const selectedScopes = selectedParts.map(p => p.relation.toUpperCase());
+      const requestScope = selectedScopes.join(',');
 
       const res = await apiClient.post('/api/ehc/request', {
         request_scope: requestScope,
         hospital_id: selectedHospitalId,
         state: state,
-        city: city
+        city: city,
+        preferredExaminationDate: preferredDate
       });
 
       setToastSeverity('success');
@@ -419,14 +602,35 @@ const [empDetails, setEmpDetails] = useState({
             </Typography>
 
             <Grid container spacing={2} sx={{ mb: 3 }}>
-              <Grid item xs={12} sm={4}>
+              <Grid item xs={12} sm={3}>
                 <TextField label="Employee Code" value={empNo.toUpperCase()} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
               </Grid>
-              <Grid item xs={12} sm={4}>
+              <Grid item xs={12} sm={3}>
                 <TextField label="Employee Name" value={name} fullWidth size="small" disabled InputProps={{ sx: { bgcolor: '#F4F6F7' } }} />
               </Grid>
-              <Grid item xs={12} sm={4}>
+              <Grid item xs={12} sm={3}>
                 <TextField label="Contact Mobile Number" value={mobile} onChange={(e) => setMobile(e.target.value)} fullWidth size="small" required disabled={isFormLocked} />
+              </Grid>
+              <Grid item xs={12} sm={3}>
+                <TextField
+                  label="Preferred Examination Date"
+                  type="date"
+                  value={preferredDate}
+                  onChange={(e) => setPreferredDate(e.target.value)}
+                  fullWidth
+                  size="small"
+                  required
+                  disabled={isFormLocked}
+                  InputLabelProps={{ shrink: true }}
+                  inputProps={{
+                    min: new Date().toISOString().split('T')[0],
+                    max: (() => {
+                      const maxDate = new Date();
+                      maxDate.setDate(maxDate.getDate() + 365);
+                      return maxDate.toISOString().split('T')[0];
+                    })()
+                  }}
+                />
               </Grid>
             </Grid>
 
@@ -636,7 +840,7 @@ const [empDetails, setEmpDetails] = useState({
             )}
 
             <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 1.5, fontWeight: 700, borderBottom: '1px solid #BDC3C7', pb: 0.5 }}>
-              Select Dependants for Joint Checkup
+              Participant Selection
             </Typography>
 
             <TableContainer component={Paper} elevation={0} sx={{ border: '1px solid #BDC3C7', borderRadius: 1, mb: 3 }}>
@@ -644,22 +848,26 @@ const [empDetails, setEmpDetails] = useState({
                 <TableHead sx={{ bgcolor: '#F4F6F7' }}>
                   <TableRow>
                     <TableCell width="60px" sx={{ fontWeight: 700, py: 1 }}>Select</TableCell>
-                    <TableCell sx={{ fontWeight: 700, py: 1 }}>Dependant Name</TableCell>
+                    <TableCell sx={{ fontWeight: 700, py: 1 }}>Name</TableCell>
                     <TableCell sx={{ fontWeight: 700, py: 1 }}>Relationship</TableCell>
+                    <TableCell sx={{ fontWeight: 700, py: 1 }}>Type</TableCell>
                     <TableCell sx={{ fontWeight: 700, py: 1 }}>DOB</TableCell>
                     <TableCell sx={{ fontWeight: 700, py: 1 }}>Gender</TableCell>
+                    <TableCell sx={{ fontWeight: 700, py: 1 }}>Age</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {dependants.map((dep, idx) => (
+                  {participants.map((p, idx) => (
                     <TableRow key={idx} hover>
                       <TableCell sx={{ py: 0.5 }}>
-                        <Checkbox checked={dep.selected} onChange={() => handleCheckboxChange(idx)} size="small" disabled={isFormLocked || dep.relation.toLowerCase() !== 'spouse'} />
+                        <Checkbox checked={p.selected} onChange={() => handleCheckboxChange(idx)} size="small" disabled={isFormLocked} />
                       </TableCell>
-                      <TableCell sx={{ py: 0.5, fontWeight: 600 }}>{dep.name}</TableCell>
-                      <TableCell sx={{ py: 0.5 }}>{dep.relation}</TableCell>
-                      <TableCell sx={{ py: 0.5 }}>{dep.dob}</TableCell>
-                      <TableCell sx={{ py: 0.5 }}>{dep.gender}</TableCell>
+                      <TableCell sx={{ py: 0.5, fontWeight: 600 }}>{p.name}</TableCell>
+                      <TableCell sx={{ py: 0.5 }}>{p.relation}</TableCell>
+                      <TableCell sx={{ py: 0.5 }}>{p.type}</TableCell>
+                      <TableCell sx={{ py: 0.5 }}>{p.dob ? formatToDMY(p.dob) : '—'}</TableCell>
+                      <TableCell sx={{ py: 0.5 }}>{p.gender}</TableCell>
+                      <TableCell sx={{ py: 0.5 }}>{p.dob ? calculateAge(p.dob) : '—'}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -1511,139 +1719,6 @@ const formatClarificationDate = (dateString) => {
   const hoursStr = String(hours).padStart(2, '0');
   return `${day}-${month}-${year} ${hoursStr}:${minutes} ${ampm}`;
 };
-
-// Helper to calculate age from DOB
-const calculateAge = (dobString) => {
-  if (!dobString) return null;
-  const birthDate = new Date(dobString);
-  if (isNaN(birthDate.getTime())) return null;
-  const today = new Date();
-  let age = today.getFullYear() - birthDate.getFullYear();
-  const m = today.getMonth() - birthDate.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-    age--;
-  }
-  return age;
-};
-
-// Helper to determine empanelled status
-const getEmpanelledStatus = (validTill) => {
-  if (!validTill) return 'Yes (Permanent)';
-  const validDate = new Date(validTill);
-  if (isNaN(validDate.getTime())) return 'Yes';
-  const today = new Date();
-  today.setHours(0,0,0,0);
-  return validDate >= today ? 'Yes' : 'No (Expired)';
-};
-
-// Helper to calculate previous EHC gap
-const getEhcGap = (lastDateStr, currentDateStr) => {
-  if (!lastDateStr || !currentDateStr) return '—';
-  const lastDate = new Date(lastDateStr);
-  const currentDate = new Date(currentDateStr);
-  if (isNaN(lastDate.getTime()) || isNaN(currentDate.getTime())) return '—';
-  
-  const diffTime = Math.abs(currentDate - lastDate);
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  if (diffDays < 30) {
-    return `${diffDays} days`;
-  }
-  const diffMonths = Math.round(diffDays / 30.4375);
-  if (diffMonths < 12) {
-    return `${diffMonths} months`;
-  }
-  const diffYears = (diffDays / 365.25).toFixed(1);
-  return `${diffYears} years`;
-};
-
-// Helper to parse participants
-const parseParticipants = (scope) => {
-  if (!scope) return ['Self'];
-  if (scope === 'SELF') return ['Self'];
-  if (scope === 'SELF_AND_SPOUSE') return ['Self', 'Spouse'];
-  
-  return scope.split(',').map(p => {
-    if (p === 'SELF') return 'Self';
-    return p.charAt(0) + p.slice(1).toLowerCase();
-  });
-};
-
-// Helper to return extended employee details matching reference design
-const getExtendedEmployeeDetails = (empId, dbEmail, dbCreatedAt) => {
-  if (empId === '200') {
-    return {
-      dateOfJoining: '2023-08-21',
-      grade: 'E1',
-      location: 'Delhi',
-      intercom: '100145',
-      email: dbEmail || 'rudra.kumar@rites.com'
-    };
-  }
-  const joinDate = dbCreatedAt ? new Date(dbCreatedAt).toLocaleDateString('en-CA') : '2024-01-15';
-  return {
-    dateOfJoining: joinDate,
-    grade: 'E2',
-    location: 'Delhi',
-    intercom: '100146',
-    email: dbEmail || 'employee@rites.com'
-  };
-};
-
-// Helper to format dates to DD-MM-YYYY format
-const formatToDMY = (dateString) => {
-  if (!dateString) return '—';
-  const date = new Date(dateString);
-  if (isNaN(date.getTime())) return '—';
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const year = date.getFullYear();
-  return `${day}-${month}-${year}`;
-};
-
-// Helper to build list of participants
-const buildParticipantsList = (scope, empName, empDob, empGender, empAge, dependents = []) => {
-  const parts = parseParticipants(scope);
-  const list = [];
-  
-  parts.forEach((p) => {
-    if (p.toLowerCase() === 'self') {
-      list.push({
-        name: empName,
-        relationship: 'Self (Employee)',
-        type: 'Employee',
-        dob: empDob,
-        gender: empGender,
-        age: empAge
-      });
-    } else {
-      // Find matching relation in dependents
-      const dep = dependents.find(d => d.relationship.toLowerCase() === p.toLowerCase());
-      if (dep) {
-        list.push({
-          name: dep.name,
-          relationship: dep.relationship,
-          type: 'Dependant',
-          dob: dep.dob,
-          gender: dep.gender,
-          age: dep.age
-        });
-      } else {
-        // Fallback placeholder if no database record exists
-        list.push({
-          name: '—',
-          relationship: p,
-          type: 'Dependant',
-          dob: '—',
-          gender: '—',
-          age: '—'
-        });
-      }
-    }
-  });
-  
-  return list;
-};
-
 // ─────────────────────────────────────────────────────────────────────────────
 // ── 3. APPROVE/REJECT REQUEST PAGE ───────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
