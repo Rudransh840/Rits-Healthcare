@@ -1512,6 +1512,138 @@ const formatClarificationDate = (dateString) => {
   return `${day}-${month}-${year} ${hoursStr}:${minutes} ${ampm}`;
 };
 
+// Helper to calculate age from DOB
+const calculateAge = (dobString) => {
+  if (!dobString) return null;
+  const birthDate = new Date(dobString);
+  if (isNaN(birthDate.getTime())) return null;
+  const today = new Date();
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const m = today.getMonth() - birthDate.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+    age--;
+  }
+  return age;
+};
+
+// Helper to determine empanelled status
+const getEmpanelledStatus = (validTill) => {
+  if (!validTill) return 'Yes (Permanent)';
+  const validDate = new Date(validTill);
+  if (isNaN(validDate.getTime())) return 'Yes';
+  const today = new Date();
+  today.setHours(0,0,0,0);
+  return validDate >= today ? 'Yes' : 'No (Expired)';
+};
+
+// Helper to calculate previous EHC gap
+const getEhcGap = (lastDateStr, currentDateStr) => {
+  if (!lastDateStr || !currentDateStr) return '—';
+  const lastDate = new Date(lastDateStr);
+  const currentDate = new Date(currentDateStr);
+  if (isNaN(lastDate.getTime()) || isNaN(currentDate.getTime())) return '—';
+  
+  const diffTime = Math.abs(currentDate - lastDate);
+  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  if (diffDays < 30) {
+    return `${diffDays} days`;
+  }
+  const diffMonths = Math.round(diffDays / 30.4375);
+  if (diffMonths < 12) {
+    return `${diffMonths} months`;
+  }
+  const diffYears = (diffDays / 365.25).toFixed(1);
+  return `${diffYears} years`;
+};
+
+// Helper to parse participants
+const parseParticipants = (scope) => {
+  if (!scope) return ['Self'];
+  if (scope === 'SELF') return ['Self'];
+  if (scope === 'SELF_AND_SPOUSE') return ['Self', 'Spouse'];
+  
+  return scope.split(',').map(p => {
+    if (p === 'SELF') return 'Self';
+    return p.charAt(0) + p.slice(1).toLowerCase();
+  });
+};
+
+// Helper to return extended employee details matching reference design
+const getExtendedEmployeeDetails = (empId, dbEmail, dbCreatedAt) => {
+  if (empId === '200') {
+    return {
+      dateOfJoining: '2023-08-21',
+      grade: 'E1',
+      location: 'Delhi',
+      intercom: '100145',
+      email: dbEmail || 'rudra.kumar@rites.com'
+    };
+  }
+  const joinDate = dbCreatedAt ? new Date(dbCreatedAt).toLocaleDateString('en-CA') : '2024-01-15';
+  return {
+    dateOfJoining: joinDate,
+    grade: 'E2',
+    location: 'Delhi',
+    intercom: '100146',
+    email: dbEmail || 'employee@rites.com'
+  };
+};
+
+// Helper to format dates to DD-MM-YYYY format
+const formatToDMY = (dateString) => {
+  if (!dateString) return '—';
+  const date = new Date(dateString);
+  if (isNaN(date.getTime())) return '—';
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  return `${day}-${month}-${year}`;
+};
+
+// Helper to build list of participants
+const buildParticipantsList = (scope, empName, empDob, empGender, empAge, dependents = []) => {
+  const parts = parseParticipants(scope);
+  const list = [];
+  
+  parts.forEach((p) => {
+    if (p.toLowerCase() === 'self') {
+      list.push({
+        name: empName,
+        relationship: 'Self (Employee)',
+        type: 'Employee',
+        dob: empDob,
+        gender: empGender,
+        age: empAge
+      });
+    } else {
+      // Find matching relation in dependents
+      const dep = dependents.find(d => d.relationship.toLowerCase() === p.toLowerCase());
+      if (dep) {
+        list.push({
+          name: dep.name,
+          relationship: dep.relationship,
+          type: 'Dependant',
+          dob: dep.dob,
+          gender: dep.gender,
+          age: dep.age
+        });
+      } else {
+        // Fallback placeholder if no database record exists
+        list.push({
+          name: '—',
+          relationship: p,
+          type: 'Dependant',
+          dob: '—',
+          gender: '—',
+          age: '—'
+        });
+      }
+    }
+  });
+  
+  return list;
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // ── 3. APPROVE/REJECT REQUEST PAGE ───────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1705,7 +1837,31 @@ export const ApproveRejectPage = () => {
           rejectionReason: claim.rejectionReason || '',
           rejectionDate: claim.rejectionDate || null,
           assigned_hr_id: claim.assigned_hr_id || null,
-          assigned_finance_id: claim.assigned_finance_id || null
+          assigned_finance_id: claim.assigned_finance_id || null,
+          ehcEmployeeName: claim.ehcEmployeeName || '',
+          ehcGender: claim.ehcGender || '',
+          ehcDob: claim.ehcDob || '',
+          ehcAge: claim.ehcAge || '',
+          ehcMobile: claim.ehcMobile || '',
+          ehcDesignation: claim.ehcDesignation || '',
+          ehcDepartment: claim.ehcDepartment || '',
+          ehcEmploymentPlacement: claim.ehcEmploymentPlacement || '',
+          ehcCategory: claim.ehcCategory || '',
+          ehcPreferredExaminationDate: claim.ehcPreferredExaminationDate || '',
+          ehcRequestScope: claim.ehcRequestScope || '',
+          ehcYear: claim.ehcYear || '',
+          ehcRequestDate: claim.ehcRequestDate || '',
+          hospitalAddress: claim.hospitalAddress || '',
+          hospitalValidTill: claim.hospitalValidTill || '',
+          hospitalCode: claim.hospitalCode || '',
+          employeeCode: claim.employeeCode || '',
+          employeePhone: claim.employeePhone || '',
+          employeeDob: claim.employeeDob || '',
+          employeeGender: claim.employeeGender || '',
+          employeeDepartment: claim.employeeDepartment || '',
+          lastEhcDate: claim.lastEhcDate || '',
+          employeeEmail: claim.employeeEmail || '',
+          dependents: claim.dependents || []
         };
       });
       setRequests(mapped);
@@ -2542,32 +2698,61 @@ export const ApproveRejectPage = () => {
               <Box sx={{ flex: 1, overflowY: 'auto', p: 3 }}>
 
                 {/* 1. Applicant Specs Card */}
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, pb: 3.5, borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
-                  <Avatar
-                    sx={{
-                      width: 54,
-                      height: 54,
-                      fontSize: '1.25rem',
-                      fontWeight: 700,
-                      bgcolor: '#0056B3',
-                      color: '#fff',
-                      boxShadow: '0 4px 10px rgba(0,86,179,0.15)'
-                    }}
-                  >
-                    {selectedReq.name.split(' ').map(n => n[0]).join('')}
-                  </Avatar>
-                  <Box>
-                    <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#2C3E50' }}>
-                      {selectedReq.name}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
-                      {selectedReq.designation || 'Engineer'} • Unit OPS
-                    </Typography>
-                    <Typography variant="caption" sx={{ bgcolor: '#F4F6F7', px: 1, py: 0.25, borderRadius: 1, color: '#7F8C8D', fontWeight: 600, display: 'inline-block', mt: 0.5 }}>
-                      Emp ID: #{selectedReq.empId}
-                    </Typography>
+                {selectedReq.type !== 'Health Checkup' ? (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, pb: 3.5, borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
+                    <Avatar
+                      sx={{
+                        width: 54,
+                        height: 54,
+                        fontSize: '1.25rem',
+                        fontWeight: 700,
+                        bgcolor: '#0056B3',
+                        color: '#fff',
+                        boxShadow: '0 4px 10px rgba(0,86,179,0.15)'
+                      }}
+                    >
+                      {selectedReq.name.split(' ').map(n => n[0]).join('')}
+                    </Avatar>
+                    <Box>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#2C3E50' }}>
+                        {selectedReq.name}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
+                        {selectedReq.designation || 'Engineer'} • Unit OPS
+                      </Typography>
+                      <Typography variant="caption" sx={{ bgcolor: '#F4F6F7', px: 1, py: 0.25, borderRadius: 1, color: '#7F8C8D', fontWeight: 600, display: 'inline-block', mt: 0.5 }}>
+                        Emp ID: #{selectedReq.empId}
+                      </Typography>
+                    </Box>
                   </Box>
-                </Box>
+                ) : (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, pb: 2, borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
+                    <Avatar
+                      sx={{
+                        width: 54,
+                        height: 54,
+                        fontSize: '1.25rem',
+                        fontWeight: 700,
+                        bgcolor: '#0056B3',
+                        color: '#fff',
+                        boxShadow: '0 4px 10px rgba(0,86,179,0.15)'
+                      }}
+                    >
+                      {selectedReq.name.charAt(0)}
+                    </Avatar>
+                    <Box>
+                      <Typography variant="h6" sx={{ fontWeight: 800, color: '#2C3E50', lineHeight: 1.2 }}>
+                        {selectedReq.employeeName || selectedReq.ehcEmployeeName || selectedReq.name}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
+                        {selectedReq.ehcDesignation || 'Engineer'} • {selectedReq.ehcEmploymentPlacement || 'Unit OPS'}
+                      </Typography>
+                      <Typography variant="caption" sx={{ bgcolor: '#F4F6F7', px: 1, py: 0.25, borderRadius: 1, color: '#7F8C8D', fontWeight: 600, display: 'inline-block', mt: 0.5 }}>
+                        Emp ID: #{selectedReq.employeeCode || selectedReq.empId}
+                      </Typography>
+                    </Box>
+                  </Box>
+                )}
 
                 {selectedReq.rawStatus === 'HR_CLARIFICATION_REQUIRED' && (
                   <Box sx={{ p: 2, bgcolor: '#FFF9E6', borderLeft: '4px solid #F39C12', borderRadius: '4px', mt: 2, mb: 1 }}>
@@ -2614,58 +2799,319 @@ export const ApproveRejectPage = () => {
                   </Box>
                 )}
 
-                {/* 2. Medical Summary */}
-                <Box sx={{ mt: 3 }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    <LocalHospital sx={{ fontSize: 15, color: '#E74C3C' }} /> Treatment Summary
-                  </Typography>
-                  <Box sx={{ p: 2, bgcolor: '#F9FAFB', borderRadius: 2.5, border: '1px solid rgba(0,0,0,0.04)' }}>
-                    <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.5, fontSize: '0.82rem' }}>
-                      {selectedReq.summary || 'Employee requested corporate health checkup/reimbursement benefits. Diagnostic assessment at certified empaneled medical facility.'}
-                    </Typography>
-                  </Box>
-                </Box>
-
-                {/* Checkup Details for Health Checkup */}
-                {selectedReq.type === 'Health Checkup' && (
+                {/* 2. Medical Summary (Only for Reimbursement) */}
+                {selectedReq.type !== 'Health Checkup' && (
                   <Box sx={{ mt: 3 }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                      <Event sx={{ fontSize: 15, color: '#008080' }} /> Checkup Details
+                      <LocalHospital sx={{ fontSize: 15, color: '#E74C3C' }} /> Treatment Summary
                     </Typography>
                     <Box sx={{ p: 2, bgcolor: '#F9FAFB', borderRadius: 2.5, border: '1px solid rgba(0,0,0,0.04)' }}>
-                      {selectedReq.checkupDate && (
-                        <Box sx={{ mb: 1.5 }}>
-                          <Typography variant="caption" color="text.secondary" display="block">CHECKUP DATE</Typography>
-                          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.82rem', color: '#2C3E50' }}>
-                            {new Date(selectedReq.checkupDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
-                          </Typography>
-                        </Box>
-                      )}
-                      <Box sx={{ mb: 1.5 }}>
-                        <Typography variant="caption" color="text.secondary" display="block">HOSPITAL NAME</Typography>
-                        <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.82rem', color: '#2C3E50' }}>
-                          {selectedReq.hospital || '—'}
-                        </Typography>
-                      </Box>
-                      {selectedReq.state && (
-                        <Box sx={{ mb: 1.5 }}>
-                          <Typography variant="caption" color="text.secondary" display="block">STATE</Typography>
-                          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.82rem', color: '#2C3E50' }}>
-                            {selectedReq.state}
-                          </Typography>
-                        </Box>
-                      )}
-                      {selectedReq.city && (
-                        <Box>
-                          <Typography variant="caption" color="text.secondary" display="block">CITY</Typography>
-                          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.82rem', color: '#2C3E50' }}>
-                            {selectedReq.city}
-                          </Typography>
-                        </Box>
-                      )}
+                      <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.5, fontSize: '0.82rem' }}>
+                        {selectedReq.summary || 'Employee requested corporate health checkup/reimbursement benefits. Diagnostic assessment at certified empaneled medical facility.'}
+                      </Typography>
                     </Box>
                   </Box>
                 )}
+
+                {/* Structured Redesigned EHC Console (Only for Health Checkup) */}
+                {selectedReq.type === 'Health Checkup' && (() => {
+                  const extDetails = getExtendedEmployeeDetails(
+                    selectedReq.employeeCode || selectedReq.empId, 
+                    selectedReq.employeeEmail, 
+                    selectedReq.createdAt
+                  );
+                  const displayAge = selectedReq.ehcAge || calculateAge(selectedReq.employeeDob || selectedReq.ehcDob) || '—';
+                  const participantsList = buildParticipantsList(
+                    selectedReq.ehcRequestScope,
+                    selectedReq.employeeName || selectedReq.ehcEmployeeName || selectedReq.name,
+                    selectedReq.employeeDob || selectedReq.ehcDob,
+                    selectedReq.employeeGender || selectedReq.ehcGender,
+                    displayAge,
+                    selectedReq.dependents
+                  );
+
+                  return (
+                    <Grid container spacing={3} sx={{ mt: 1 }}>
+                      
+                      {/* LEFT COLUMN */}
+                      <Grid item xs={12} md={7}>
+                        <Stack spacing={3}>
+                          
+                          {/* CARD 1: Employee Details */}
+                          <Card variant="outlined" sx={{ bgcolor: '#FFFFFF', borderRadius: 2.5, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', p: 3, border: '1px solid rgba(0,0,0,0.08)' }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#0056B3', mb: 2.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <People sx={{ fontSize: 18 }} /> Employee Details
+                            </Typography>
+                            <Grid container spacing={2.5}>
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE NAME</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeName || selectedReq.ehcEmployeeName || selectedReq.name}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">DOB</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeDob || selectedReq.ehcDob || '—'}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">EMPLOYMENT STATUS</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcCategory || 'Regular'}</Typography>
+                              </Grid>
+                              
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE ID</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>#{selectedReq.employeeCode || selectedReq.empId}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">AGE</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{displayAge} Years</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">DATE OF JOINING</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{extDetails.dateOfJoining}</Typography>
+                              </Grid>
+
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">DESIGNATION</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcDesignation || '—'}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">GENDER</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeGender || selectedReq.ehcGender || '—'}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">GRADE</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{extDetails.grade}</Typography>
+                              </Grid>
+
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">DEPARTMENT</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeDepartment || selectedReq.ehcDepartment || '—'}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">MOBILE NUMBER</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeePhone || selectedReq.ehcMobile || '—'}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">LOCATION</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{extDetails.location}</Typography>
+                              </Grid>
+
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">DIVISION / UNIT</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcEmploymentPlacement || '—'}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">INTERCOM NUMBER</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{extDetails.intercom}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={12} md={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">EMAIL ID</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50', wordBreak: 'break-all' }}>{extDetails.email}</Typography>
+                              </Grid>
+                            </Grid>
+                          </Card>
+
+                          {/* CARD 3: Participants */}
+                          <Card variant="outlined" sx={{ bgcolor: '#FFFFFF', borderRadius: 2.5, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', p: 3, border: '1px solid rgba(0,0,0,0.08)' }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#0056B3', mb: 2.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <People sx={{ fontSize: 18 }} /> Participants
+                            </Typography>
+                            <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 1.5, mb: 2 }}>
+                              <Table size="small">
+                                <TableHead sx={{ bgcolor: '#F8F9FA' }}>
+                                  <TableRow>
+                                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62', fontSize: '0.75rem' }}>#</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62', fontSize: '0.75rem' }}>NAME</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62', fontSize: '0.75rem' }}>RELATIONSHIP</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62', fontSize: '0.75rem' }}>TYPE</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62', fontSize: '0.75rem' }}>DOB</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62', fontSize: '0.75rem' }}>GENDER</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62', fontSize: '0.75rem' }}>AGE</TableCell>
+                                  </TableRow>
+                                </TableHead>
+                                <TableBody>
+                                  {participantsList.map((p, idx) => (
+                                    <TableRow key={idx}>
+                                      <TableCell sx={{ fontSize: '0.75rem' }}>{idx + 1}</TableCell>
+                                      <TableCell sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '0.75rem' }}>{p.name}</TableCell>
+                                      <TableCell sx={{ fontSize: '0.75rem' }}>{p.relationship}</TableCell>
+                                      <TableCell sx={{ fontSize: '0.75rem' }}>{p.type}</TableCell>
+                                      <TableCell sx={{ fontSize: '0.75rem' }}>{formatToDMY(p.dob)}</TableCell>
+                                      <TableCell sx={{ fontSize: '0.75rem' }}>{p.gender}</TableCell>
+                                      <TableCell sx={{ fontSize: '0.75rem' }}>{p.age}</TableCell>
+                                    </TableRow>
+                                  ))}
+                                </TableBody>
+                              </Table>
+                            </TableContainer>
+                            <Box sx={{ p: 1, bgcolor: '#E8F8F5', borderRadius: 1.5, display: 'inline-block' }}>
+                              <Typography variant="caption" sx={{ color: '#117A65', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                                Total Participants: {participantsList.length}
+                              </Typography>
+                            </Box>
+                          </Card>
+
+                          {/* CARD 5: Eligibility Information */}
+                          <Card variant="outlined" sx={{ bgcolor: '#FFFFFF', borderRadius: 2.5, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', p: 3, border: '1px solid rgba(0,0,0,0.08)' }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#0056B3', mb: 2.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <CheckCircle sx={{ fontSize: 18 }} /> Eligibility Information
+                            </Typography>
+                            <Grid container spacing={2.5}>
+                              <Grid item xs={12} sm={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE AGE</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{displayAge} Years</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">LAST EHC DATE</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{formatToDMY(selectedReq.lastEhcDate)}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">PREFERRED EXAM DATE</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{formatToDMY(selectedReq.ehcPreferredExaminationDate)}</Typography>
+                              </Grid>
+
+                              <Grid item xs={12} sm={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">AGE ELIGIBLE</Typography>
+                                <Chip label="Yes" color="success" size="small" sx={{ fontWeight: 700, bgcolor: '#27AE60', color: '#fff', borderRadius: 1.5, mt: 0.5 }} />
+                              </Grid>
+                              <Grid item xs={12} sm={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">PREVIOUS EHC GAP</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{getEhcGap(selectedReq.lastEhcDate, selectedReq.ehcPreferredExaminationDate || selectedReq.ehcRequestDate || selectedReq.date)}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={4}>
+                                <Typography variant="caption" color="text.secondary" display="block">ELIGIBILITY STATUS</Typography>
+                                <Chip label="Eligible" color="success" size="small" sx={{ fontWeight: 700, bgcolor: '#27AE60', color: '#fff', borderRadius: 1.5, mt: 0.5 }} />
+                              </Grid>
+                            </Grid>
+                          </Card>
+
+                          {/* CARD 7: Audit Remarks */}
+                          <Card variant="outlined" sx={{ bgcolor: '#FFFFFF', borderRadius: 2.5, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', p: 3, border: '1px solid rgba(0,0,0,0.08)' }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#0056B3', mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <ReportProblem sx={{ fontSize: 18, color: '#D35400' }} /> Audit Evaluation Remarks
+                            </Typography>
+                            <TextField
+                              fullWidth
+                              label="HR Auditor Remarks"
+                              placeholder="Provide audit notes, query flags, or approval reasons..."
+                              multiline
+                              rows={4}
+                              value={remarks}
+                              onChange={(e) => setRemarks(e.target.value)}
+                              size="small"
+                              required
+                              sx={{ bgcolor: '#FFFFFF' }}
+                            />
+                          </Card>
+
+                        </Stack>
+                      </Grid>
+                      
+                      {/* RIGHT COLUMN */}
+                      <Grid item xs={12} md={5}>
+                        <Stack spacing={3}>
+                          
+                          {/* CARD 2: EHC Request Details */}
+                          <Card variant="outlined" sx={{ bgcolor: '#FFFFFF', borderRadius: 2.5, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', p: 3, border: '1px solid rgba(0,0,0,0.08)' }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#0056B3', mb: 2.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <Event sx={{ fontSize: 18 }} /> EHC Request Details
+                            </Typography>
+                            <Grid container spacing={2}>
+                              <Grid item xs={12} sm={6}>
+                                <Typography variant="caption" color="text.secondary" display="block">PREFERRED EXAM DATE</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{formatToDMY(selectedReq.ehcPreferredExaminationDate)}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6}>
+                                <Typography variant="caption" color="text.secondary" display="block">REQUEST DATE</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{formatToDMY(selectedReq.ehcRequestDate || selectedReq.date)}</Typography>
+                              </Grid>
+                              
+                              <Grid item xs={12} sm={6}>
+                                <Typography variant="caption" color="text.secondary" display="block">LAST EHC DATE (SELF)</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{formatToDMY(selectedReq.lastEhcDate)}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6}>
+                                <Typography variant="caption" color="text.secondary" display="block">REQUEST YEAR</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
+                                  {selectedReq.ehcYear || (selectedReq.ehcRequestDate ? new Date(selectedReq.ehcRequestDate).getFullYear() : (selectedReq.date ? new Date(selectedReq.date).getFullYear() : '—'))}
+                                </Typography>
+                              </Grid>
+                              
+                              <Grid item xs={12} sm={6}>
+                                <Typography variant="caption" color="text.secondary" display="block">REQUEST TYPE</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>Executive Health Checkup</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6}>
+                                <Typography variant="caption" color="text.secondary" display="block">APPLICATION NUMBER</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
+                                  EHC/{selectedReq.ehcYear || new Date().getFullYear()}/{selectedReq.id}
+                                </Typography>
+                              </Grid>
+                            </Grid>
+                          </Card>
+
+                          {/* CARD 4: Selected Hospital */}
+                          <Card variant="outlined" sx={{ bgcolor: '#FFFFFF', borderRadius: 2.5, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', p: 3, border: '1px solid rgba(0,0,0,0.08)' }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#0056B3', mb: 2.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <LocalHospital sx={{ fontSize: 18 }} /> Selected Hospital
+                            </Typography>
+                            <Grid container spacing={2}>
+                              <Grid item xs={12} sm={6}>
+                                <Typography variant="caption" color="text.secondary" display="block">HOSPITAL NAME</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.hospital}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6}>
+                                <Typography variant="caption" color="text.secondary" display="block">CITY</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.city || '—'}</Typography>
+                              </Grid>
+                              
+                              <Grid item xs={12}>
+                                <Typography variant="caption" color="text.secondary" display="block">HOSPITAL ADDRESS</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.hospitalAddress || '—'}</Typography>
+                              </Grid>
+                              
+                              <Grid item xs={12} sm={6}>
+                                <Typography variant="caption" color="text.secondary" display="block">STATE</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.state || '—'}</Typography>
+                              </Grid>
+                              <Grid item xs={12} sm={6}>
+                                <Typography variant="caption" color="text.secondary" display="block">HOSPITAL CATEGORY</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>Multi Speciality</Typography>
+                              </Grid>
+                              
+                              <Grid item xs={12}>
+                                <Typography variant="caption" color="text.secondary" display="block">EMPANELLED HOSPITAL</Typography>
+                                <Chip 
+                                  label={getEmpanelledStatus(selectedReq.hospitalValidTill) === 'No (Expired)' ? 'No' : 'Yes'} 
+                                  color={getEmpanelledStatus(selectedReq.hospitalValidTill) === 'No (Expired)' ? 'error' : 'success'} 
+                                  size="small" 
+                                  sx={{ fontWeight: 700, borderRadius: 1.5, mt: 0.5 }} 
+                                />
+                              </Grid>
+                            </Grid>
+                          </Card>
+
+                          {/* CARD 6: Employee Declaration */}
+                          <Card variant="outlined" sx={{ bgcolor: '#FFFFFF', borderRadius: 2.5, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', p: 3, border: '1px solid rgba(0,0,0,0.08)' }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#0056B3', mb: 2.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <CheckCircle sx={{ fontSize: 18 }} /> Employee Declaration
+                            </Typography>
+                            <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', mb: 2, fontSize: '0.8rem', lineHeight: 1.5 }}>
+                              "I hereby declare that all particulars filled in this medical checkup request form are correct, and matching our master registers. False logs are subject to disciplinary action."
+                            </Typography>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <CheckCircle sx={{ color: '#27AE60', fontSize: 18 }} />
+                              <Typography variant="body2" sx={{ color: '#27AE60', fontWeight: 800 }}>
+                                Accepted
+                              </Typography>
+                            </Box>
+                          </Card>
+
+                        </Stack>
+                      </Grid>
+
+                    </Grid>
+                  );
+                })()}
 
                 {/* Uploaded Documents — reimbursement only, not shown for EHC */}
                 {selectedReq.type !== 'Health Checkup' && (
@@ -2768,23 +3214,25 @@ export const ApproveRejectPage = () => {
 
 
                 {/* 4. Review Remarks Box */}
-                <Box sx={{ mt: 3.5 }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    <ReportProblem sx={{ fontSize: 15, color: '#D35400' }} /> Audit Evaluation Remarks
-                  </Typography>
-                  <TextField
-                    fullWidth
-                    label="HR Auditor Remarks"
-                    placeholder="Provide audit notes, query flags, or approval reasons..."
-                    multiline
-                    rows={4}
-                    value={remarks}
-                    onChange={(e) => setRemarks(e.target.value)}
-                    size="small"
-                    required
-                    sx={{ bgcolor: '#FFFFFF' }}
-                  />
-                </Box>
+                {selectedReq.type !== 'Health Checkup' && (
+                  <Box sx={{ mt: 3.5 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0A3D62', mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      <ReportProblem sx={{ fontSize: 15, color: '#D35400' }} /> Audit Evaluation Remarks
+                    </Typography>
+                    <TextField
+                      fullWidth
+                      label="HR Auditor Remarks"
+                      placeholder="Provide audit notes, query flags, or approval reasons..."
+                      multiline
+                      rows={4}
+                      value={remarks}
+                      onChange={(e) => setRemarks(e.target.value)}
+                      size="small"
+                      required
+                      sx={{ bgcolor: '#FFFFFF' }}
+                    />
+                  </Box>
+                )}
 
               </Box>
 

@@ -1,18 +1,19 @@
 const db = require('../server/config/db');
 
-(async () => {
+async function main() {
   try {
-    const [claimsCols] = await db.promise().query('DESCRIBE claims');
-    console.log('--- CLAIMS COLUMNS ---');
-    console.table(claimsCols);
+    const [ehcMasterFields] = await db.promise().query("DESCRIBE ehc_master");
+    console.log("ehc_master columns:");
+    console.log(ehcMasterFields.map(f => `${f.Field} (${f.Type})`));
 
-    const [docsCols] = await db.promise().query('DESCRIBE documents');
-    console.log('\n--- DOCUMENTS COLUMNS ---');
-    console.table(docsCols);
-
+    const [claimsFields] = await db.promise().query("DESCRIBE claims");
+    console.log("\nclaims columns:");
+    console.log(claimsFields.map(f => `${f.Field} (${f.Type})`));
   } catch (err) {
-    console.error(err);
+    console.error("Error:", err);
   } finally {
     process.exit(0);
   }
-})();
+}
+
+main();

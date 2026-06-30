@@ -98,6 +98,32 @@ router.post('/request', verifyToken, async (req, res) => {
     const hospitalId = req.body.hospitalId || req.body.hospital_id || null;
     const submittedState = req.body.state || null;
     const submittedCity = req.body.city || null;
+    const preferredExaminationDate = req.body.preferredExaminationDate || null;
+
+    if (!preferredExaminationDate) {
+      return res.status(400).json({ success: false, message: 'Please select your preferred examination date.' });
+    }
+    const prefDate = new Date(preferredExaminationDate);
+    if (isNaN(prefDate.getTime())) {
+      return res.status(400).json({ success: false, message: 'Invalid preferred examination date.' });
+    }
+    
+    // Normalize dates to midnight
+    prefDate.setHours(0,0,0,0);
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    
+    if (prefDate < today) {
+      return res.status(400).json({ success: false, message: 'Preferred examination date cannot be in the past.' });
+    }
+    
+    const maxDate = new Date();
+    maxDate.setDate(maxDate.getDate() + 365);
+    maxDate.setHours(0,0,0,0);
+    
+    if (prefDate > maxDate) {
+      return res.status(400).json({ success: false, message: 'Preferred examination date cannot be more than 365 days in the future.' });
+    }
 
     if (!hospitalId || !submittedState || !submittedCity) {
       return res.status(400).json({ success: false, message: 'State, City, and Hospital ID are required' });
@@ -156,8 +182,9 @@ router.post('/request', verifyToken, async (req, res) => {
           `INSERT INTO ehc_master (
             employee_id, ehc_year, employee_name, gender, dob, age, blood_group, mobile, email, 
             address, designation, department, employment_placement, category, eligibility_status, 
-            request_status, requested_by, request_scope, hospital_id, assigned_hr_id, claim_id
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ELIGIBLE', 'REQUEST_RAISED', ?, ?, ?, ?, ?)`,
+            request_status, requested_by, request_scope, hospital_id, assigned_hr_id, claim_id,
+            preferred_examination_date
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ELIGIBLE', 'REQUEST_RAISED', ?, ?, ?, ?, ?, ?, ?)`,
           [
             resolvedId,
             currentYear,
@@ -177,7 +204,8 @@ router.post('/request', verifyToken, async (req, res) => {
             requestScope,
             hospitalId,
             assignedHrDbId, // consistent integer id
-            claimId
+            claimId,
+            preferredExaminationDate
           ]
         );
       } catch (dbErr) {

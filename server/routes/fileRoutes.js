@@ -124,7 +124,31 @@ const mapClaim = (row, userRole, claimApprovals = [], claimDocs = []) => {
     sapReference: row.sapReference || null,
     paymentDate: row.paymentDate || null,
     assigned_hr_id: row.assigned_hr_id || null,
-    assigned_finance_id: row.assigned_finance_id || null
+    assigned_finance_id: row.assigned_finance_id || null,
+    ehcEmployeeName: row.ehcEmployeeName || '',
+    ehcGender: row.ehcGender || '',
+    ehcDob: row.ehcDob || '',
+    ehcAge: row.ehcAge || '',
+    ehcMobile: row.ehcMobile || '',
+    ehcDesignation: row.ehcDesignation || '',
+    ehcDepartment: row.ehcDepartment || '',
+    ehcEmploymentPlacement: row.ehcEmploymentPlacement || '',
+    ehcCategory: row.ehcCategory || '',
+    ehcPreferredExaminationDate: row.ehcPreferredExaminationDate || '',
+    ehcRequestScope: row.ehcRequestScope || '',
+    ehcYear: row.ehcYear || '',
+    ehcRequestDate: row.ehcRequestDate || '',
+    hospitalAddress: row.hospitalAddress || '',
+    hospitalValidTill: row.hospitalValidTill || '',
+    hospitalCode: row.hospitalCode || '',
+    employeeCode: row.employeeCode || '',
+    employeePhone: row.employeePhone || '',
+    employeeDob: row.employeeDob || '',
+    employeeGender: row.employeeGender || '',
+    employeeDepartment: row.employeeDepartment || '',
+    employeeEmail: row.employeeEmail || '',
+    lastEhcDate: row.lastEhcDate || '',
+    dependents: row.dependents || []
   };
 };
 
@@ -905,7 +929,32 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'
           WHEN c.document_url LIKE '%.png' THEN 'image/png'
           WHEN c.document_url LIKE '%.jpg' OR c.document_url LIKE '%.jpeg' THEN 'image/jpeg'
           ELSE 'application/octet-stream'
-        END AS filetype
+        END AS filetype,
+        m.employee_name AS ehcEmployeeName,
+        m.gender AS ehcGender,
+        DATE_FORMAT(m.dob, "%Y-%m-%d") AS ehcDob,
+        m.age AS ehcAge,
+        m.mobile AS ehcMobile,
+        m.designation AS ehcDesignation,
+        m.department AS ehcDepartment,
+        m.employment_placement AS ehcEmploymentPlacement,
+        m.category AS ehcCategory,
+        DATE_FORMAT(m.preferred_examination_date, "%Y-%m-%d") AS ehcPreferredExaminationDate,
+        m.request_scope AS ehcRequestScope,
+        m.ehc_year AS ehcYear,
+        DATE_FORMAT(m.created_at, "%Y-%m-%d") AS ehcRequestDate,
+        h.address AS hospitalAddress,
+        h.valid_till AS hospitalValidTill,
+        h.hospital_code AS hospitalCode,
+        e.employee_id AS employeeCode,
+        e.phone AS employeePhone,
+        DATE_FORMAT(e.dob, "%Y-%m-%d") AS employeeDob,
+        e.gender AS employeeGender,
+        e.department AS employeeDepartment,
+        (SELECT DATE_FORMAT(m2.created_at, "%Y-%m-%d") 
+         FROM ehc_master m2 
+         WHERE m2.employee_id = e.employee_id AND m2.ehc_year < m.ehc_year 
+         ORDER BY m2.ehc_year DESC LIMIT 1) AS lastEhcDate
       FROM claims c
       JOIN employees e ON c.employee_id = e.employee_id
       LEFT JOIN hospitals h ON c.hospital_id = h.id
@@ -935,6 +984,29 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'
     console.log("PARAMS:", params);
 
     const [rows] = await db.promise().query(query, params);
+
+    // Fetch and group dependents for these claims
+    const employeeIds = [...new Set(rows.map(r => r.uploadedBy))];
+    let depsMap = {};
+    if (employeeIds.length > 0) {
+      const [dependents] = await db.promise().query(
+        `SELECT d.employee_id, d.name, d.relationship, 
+         DATE_FORMAT(d.dob, "%Y-%m-%d") AS dob, d.gender,
+         TIMESTAMPDIFF(YEAR, d.dob, CURDATE()) AS age
+         FROM dependents d
+         WHERE d.employee_id IN (?) AND d.active = 1`,
+        [employeeIds]
+      );
+      depsMap = dependents.reduce((acc, d) => {
+        if (!acc[d.employee_id]) acc[d.employee_id] = [];
+        acc[d.employee_id].push(d);
+        return acc;
+      }, {});
+    }
+
+    rows.forEach(r => {
+      r.dependents = depsMap[r.uploadedBy] || [];
+    });
 
     console.log("ROWS:", rows);
 
@@ -1704,9 +1776,37 @@ router.get('/claims/:id', verifyToken, async (req, res) => {
   try {
     const { id } = req.params;
     const [rows] = await db.promise().query(
-      `SELECT c.*, e.employee_id AS uploadedBy 
+      `SELECT c.*, e.employee_id AS uploadedBy,
+        m.employee_name AS ehcEmployeeName,
+        m.gender AS ehcGender,
+        DATE_FORMAT(m.dob, "%Y-%m-%d") AS ehcDob,
+        m.age AS ehcAge,
+        m.mobile AS ehcMobile,
+        m.designation AS ehcDesignation,
+        m.department AS ehcDepartment,
+        m.employment_placement AS ehcEmploymentPlacement,
+        m.category AS ehcCategory,
+        DATE_FORMAT(m.preferred_examination_date, "%Y-%m-%d") AS ehcPreferredExaminationDate,
+        m.request_scope AS ehcRequestScope,
+        m.ehc_year AS ehcYear,
+        DATE_FORMAT(m.created_at, "%Y-%m-%d") AS ehcRequestDate,
+        h.address AS hospitalAddress,
+        h.valid_till AS hospitalValidTill,
+        h.hospital_code AS hospitalCode,
+        e.employee_id AS employeeCode,
+        e.phone AS employeePhone,
+        DATE_FORMAT(e.dob, "%Y-%m-%d") AS employeeDob,
+        e.gender AS employeeGender,
+        e.department AS employeeDepartment,
+        e.email AS employeeEmail,
+        (SELECT DATE_FORMAT(m2.created_at, "%Y-%m-%d") 
+         FROM ehc_master m2 
+         WHERE m2.employee_id = e.employee_id AND m2.ehc_year < m.ehc_year 
+         ORDER BY m2.ehc_year DESC LIMIT 1) AS lastEhcDate
        FROM claims c
        JOIN employees e ON c.employee_id = e.employee_id
+       LEFT JOIN ehc_master m ON c.id = m.claim_id
+       LEFT JOIN hospitals h ON c.hospital_id = h.id
        WHERE c.id = ?`,
       [id]
     );
@@ -1722,7 +1822,20 @@ router.get('/claims/:id', verifyToken, async (req, res) => {
       return res.status(403).json({ message: 'Access Denied: You do not have permission to view this claim' });
     }
 
-    res.json(claim);
+    // Fetch employee's dependants
+    const [deps] = await db.promise().query(
+      `SELECT d.name, d.relationship, 
+       DATE_FORMAT(d.dob, "%Y-%m-%d") AS dob, d.gender, 
+       TIMESTAMPDIFF(YEAR, d.dob, CURDATE()) AS age
+       FROM dependents d
+       JOIN employees e ON d.employee_id = e.employee_id
+       WHERE e.employee_id = ? AND d.active = 1`,
+      [claim.uploadedBy]
+    );
+    claim.dependents = deps;
+
+    const mapped = mapClaim(claim, req.user.role);
+    res.json({ ...claim, ...mapped });
   } catch (error) {
     console.error('Fetch claim detail error:', error);
     res.status(500).json({ message: 'Server error retrieving claim details' });
