@@ -824,13 +824,15 @@ const [empDetails, setEmpDetails] = useState({
             </Typography>
             <Box sx={{ mb: 3 }}>
               <TextField
-                label="Preferred Examination Date"
                 type="date"
-                value={preferredDate}
+                size="small"
+                value={preferredDate || ""}
                 onChange={(e) => setPreferredDate(e.target.value)}
                 required
                 disabled={isFormLocked}
-                InputLabelProps={{ shrink: true }}
+                InputLabelProps={{
+                  shrink: false
+                }}
                 inputProps={{
                   min: new Date().toISOString().split('T')[0],
                   max: (() => {
@@ -840,7 +842,7 @@ const [empDetails, setEmpDetails] = useState({
                   })()
                 }}
                 sx={{
-                  width: { xs: '100%', sm: '290px' },
+                  width: { xs: '100%', sm: 300 },
                   bgcolor: isFormLocked ? '#F4F6F7' : undefined,
                 }}
               />
