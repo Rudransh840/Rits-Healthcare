@@ -34,10 +34,12 @@ import {
   Avatar,
   CircularProgress,
   Radio,
-RadioGroup,
-FormControlLabel,
+  RadioGroup,
+  FormControlLabel,
   Paper,
   LinearProgress,
+  Tabs,
+  Tab,
 } from '@mui/material';
 import {
   Close,
@@ -242,13 +244,13 @@ export const FinanceExtendedDashboard = () => {
         <Grid container spacing={3}>
           {[
             { title: 'Pending Reviews', value: cards.pendingReviews, icon: <HourglassEmpty sx={{ color: '#D35400' }} />, color: '#FEF9E7' },
-            { title: 'Vouchers Generated', value: cards.vouchersGenerated, icon: <CheckCircle sx={{ color: '#3498DB' }} />, color: '#EAF2F8' },
-            { title: 'Sent To SAP', value: cards.sentToSap, icon: <TrendingUp sx={{ color: '#9B59B6' }} />, color: '#F5EEF8' },
-            { title: 'Payments Released', value: cards.paymentsReleased, icon: <CheckCircle sx={{ color: '#1E8449' }} />, color: '#E8F8F5' },
-            { title: 'Pending Payment Value', value: formatCurrency(cards.pendingPaymentValue), icon: <AccountBalanceWallet sx={{ color: '#C0392B' }} />, color: '#FDEDEC' },
-            { title: 'Total Payment Value', value: formatCurrency(cards.totalPaymentValue), icon: <AccountBalanceWallet sx={{ color: '#008080' }} />, color: '#E0F2F1' },
+            { title: 'Approved Today', value: cards.approvedToday, icon: <CheckCircle sx={{ color: '#1E8449' }} />, color: '#E8F8F5' },
+            { title: 'Vouchers Generated Today', value: cards.vouchersGeneratedToday, icon: <CheckCircle sx={{ color: '#3498DB' }} />, color: '#EAF2F8' },
+            { title: 'Sent To SAP Today', value: cards.sentToSapToday, icon: <TrendingUp sx={{ color: '#9B59B6' }} />, color: '#F5EEF8' },
+            { title: 'Claims Value Today', value: formatCurrency(cards.claimsValueToday), icon: <AccountBalanceWallet sx={{ color: '#C0392B' }} />, color: '#FDEDEC' },
+            { title: 'Avg Processing Time', value: `${cards.avgProcessingTime.toFixed(1)} hrs`, icon: <AccountBalanceWallet sx={{ color: '#008080' }} />, color: '#E0F2F1' },
           ].map((card, idx) => (
-            <Grid item xs={12} sm={6} md={3} lg={idx >= 4 ? 6 : 3} key={idx}>
+            <Grid item xs={12} sm={6} md={4} lg={idx >= 4 ? 6 : 3} key={idx}>
               <Card variant="outlined" sx={{ borderRadius: 3, border: '1px solid rgba(0,0,0,0.06)', transition: 'transform 0.2s', '&:hover': { transform: 'translateY(-2px)' } }}>
                 <CardContent sx={{ p: 2.5, display: 'flex', alignItems: 'center', gap: 2 }}>
                   <Box sx={{ width: 44, height: 44, borderRadius: 2.5, bgcolor: card.color, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -350,7 +352,7 @@ export const FinanceExtendedDashboard = () => {
           <Grid item xs={12}>
             <Card variant="outlined" sx={{ borderRadius: 3, border: '1px solid rgba(0,0,0,0.06)', p: 3 }}>
               <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A3D62', mb: 3 }}>
-                Hospital Payment Distribution (Released Value)
+                Hospital Distribution (Released Value)
               </Typography>
               <Stack spacing={2.5}>
                 {(charts?.hospitalPaymentDistribution || []).map((hosp, idx) => {
@@ -367,7 +369,7 @@ export const FinanceExtendedDashboard = () => {
                   );
                 })}
                 {(charts?.hospitalPaymentDistribution || []).length === 0 && (
-                  <Typography variant="body2" color="text.secondary">No hospital disbursement statistics.</Typography>
+                  <Typography variant="body2" color="text.secondary">No hospital distribution statistics.</Typography>
                 )}
               </Stack>
             </Card>
@@ -487,6 +489,48 @@ export const FinanceExtendedDashboard = () => {
               </Table>
             </TableContainer>
           </Box>
+        </Card>
+
+        {/* Finance Preparers Workload Overview */}
+        <Card variant="outlined" sx={{ borderRadius: 3, border: '1px solid rgba(0,0,0,0.06)', p: 3 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A3D62', mb: 2.5 }}>
+            Finance Preparers Workload Overview
+          </Typography>
+          <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden' }}>
+            <Table size="medium">
+              <TableHead sx={{ bgcolor: '#F9FAFB' }}>
+                <TableRow>
+                  <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Preparer ID</TableCell>
+                  <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Name</TableCell>
+                  <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Assigned Claims</TableCell>
+                  <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Pending Reviews</TableCell>
+                  <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Generated Vouchers</TableCell>
+                  <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Sent to SAP</TableCell>
+                  <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>Completed Payments</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {(data.financeWorkloads || []).map((row) => (
+                  <TableRow key={row.finance_id} hover>
+                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.finance_id}</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>{row.finance_name}</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>{row.assigned_claims}</TableCell>
+                    <TableCell sx={{ fontWeight: 600, color: '#E67E22' }}>{row.pending_reviews}</TableCell>
+                    <TableCell sx={{ fontWeight: 600, color: '#3498DB' }}>{row.generated_vouchers}</TableCell>
+                    <TableCell sx={{ fontWeight: 600, color: '#9B59B6' }}>{row.sent_to_sap}</TableCell>
+                    <TableCell sx={{ fontWeight: 600, color: '#2ECC71' }}>{row.completed_payments}</TableCell>
+                  </TableRow>
+                ))}
+                {(data.financeWorkloads || []).length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
+                      <Typography variant="body2" color="text.secondary">No Finance Preparers active.</Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </Card>
       </Stack>
     </DashboardLayout>
@@ -1126,15 +1170,15 @@ export const FinanceExportPage = () => {
   };
 
   return (
-    <DashboardLayout title="My Approved Claims">
+    <DashboardLayout title="Approval History">
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%', py: 1 }}>
         {/* Page Header */}
         <Box sx={{ mb: 1 }}>
           <Typography variant="h5" sx={{ fontWeight: 800, color: '#0A1E36', mb: 0.5 }}>
-            My Approved Claims
+            Approval History
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Export Executive Health Checkup claims approved by you.
+            Export claims and voucher history assigned to you.
           </Typography>
         </Box>
 
@@ -1163,7 +1207,7 @@ export const FinanceExportPage = () => {
           >
             <FileDownload sx={{ color: '#0A3D62', fontSize: '1.4rem' }} />
             <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>
-              Export Approved Claims
+              Export Approval History
             </Typography>
           </Box>
 
@@ -1211,7 +1255,7 @@ export const FinanceExportPage = () => {
                     boxShadow: 'none'
                   }}
                 >
-                  {exporting ? 'Exporting...' : 'Export My Approved Claims'}
+                  {exporting ? 'Exporting...' : 'Export Approval History'}
                 </Button>
               </Stack>
             </form>
@@ -1234,10 +1278,10 @@ export const FinanceExportPage = () => {
               >
                 <FolderOff sx={{ fontSize: 48, color: '#7F8C8D', mb: 1 }} />
                 <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#2C3E50' }}>
-                  No Approved Claims Found
+                  No Approval History Found
                 </Typography>
                 <Typography variant="body2" sx={{ color: '#7F8C8D', maxWidth: 400 }}>
-                  There are no approved claims matching the selected date range.
+                  There are no claims or vouchers matching the selected criteria.
                 </Typography>
               </Box>
             )}
@@ -1336,19 +1380,10 @@ export const FinanceReimbursementReviewPage = () => {
       setError('');
       const res = await apiClient.get('/api/files/all');
       const role = currentRole || userRole || authService.getRole() || '';
-      
       const filtered = (res.data || [])
         .filter(claim => {
           const s = String(claim.rawStatus || claim.status || '').toUpperCase();
-          
-          let statusMatch = false;
-          if (role === 'FINANCE_PREPARER') {
-            statusMatch = ['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'VOUCHER_GENERATED', 'FINANCE_APPROVED'].includes(s);
-          } else {
-            statusMatch = ['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'VOUCHER_GENERATED', 'FINANCE_APPROVED', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(s);
-          }
-          
-          return statusMatch;
+          return ['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(s);
         })
         .map(claim => ({
           id: String(claim.id),
@@ -1950,7 +1985,7 @@ export const FinanceReimbursementReviewPage = () => {
 
             {/* Footer Actions */}
             <Box sx={{ px: 3, py: 2.5, borderTop: '1px solid rgba(0,0,0,0.06)', bgcolor: '#F9FAFB' }}>
-              {((selectedClaim.claimType !== 'Health Checkup' &&selectedClaim.type !== 'Health Checkup')||selectedClaim.assigned_finance_id?.toUpperCase() ===authService.getEmpNo()?.toUpperCase()) ? 
+              {(selectedClaim.assigned_finance_id?.toUpperCase() === authService.getEmpNo()?.toUpperCase() || userRole === 'ADMIN') ? 
               (
 
                <>
@@ -2099,7 +2134,8 @@ export const FinanceReimbursementReviewPage = () => {
 export const FinanceVouchersPage = () => {
   const [vouchers, setVouchers] = useState([]);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('GENERATED');
+  const [counts, setCounts] = useState({ generated: 0, sentToSap: 0 });
   const [selectedVoucher, setSelectedVoucher] = useState(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -2123,8 +2159,21 @@ export const FinanceVouchersPage = () => {
     }
   };
 
+  const fetchCounts = async () => {
+    try {
+      const res = await apiClient.get('/api/vouchers/counts');
+      setCounts(res.data || { generated: 0, sentToSap: 0 });
+    } catch (err) {
+      console.error('Error fetching voucher counts:', err);
+    }
+  };
+
+  const fetchAllData = async () => {
+    await Promise.all([fetchVouchers(), fetchCounts()]);
+  };
+
   useEffect(() => {
-    fetchVouchers();
+    fetchAllData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter, search]);
 
@@ -2141,7 +2190,7 @@ export const FinanceVouchersPage = () => {
         setSelectedVoucher(prev => ({ ...prev, status: 'SENT_TO_SAP' }));
       }
       
-      fetchVouchers();
+      await fetchAllData();
     } catch (err) {
       console.error('Error sending voucher to SAP:', err);
       const errMsg = err.response?.data?.message || 'Server error transmitting voucher';
@@ -2189,38 +2238,52 @@ export const FinanceVouchersPage = () => {
 
         {/* Filters */}
         <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', p: 2.5, bgcolor: '#FFFFFF' }}>
-          <Grid container spacing={2} alignItems="center">
-            <Grid item xs={12} md={6}>
-              <TextField
-                fullWidth
-                placeholder="Search by Voucher Number, Claim ID, or Payee..."
-                size="small"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                InputProps={{
-                  startAdornment: <Search sx={{ color: 'text.secondary', mr: 1, fontSize: 20 }} />,
-                }}
-              />
-            </Grid>
-            <Grid item xs={12} md={6}>
-              <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}>
-                <FormControl size="small" sx={{ minWidth: 200 }}>
-                  <InputLabel>Status Filter</InputLabel>
-                  <Select
-                    value={statusFilter}
-                    label="Status Filter"
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                  >
-                    <MenuItem value="ALL">All Statuses</MenuItem>
-                    <MenuItem value="GENERATED">Generated</MenuItem>
-                    <MenuItem value="SENT_TO_SAP">Sent to SAP</MenuItem>
-                    <MenuItem value="PAID">Paid</MenuItem>
-                  </Select>
-                </FormControl>
-              </Box>
-            </Grid>
-          </Grid>
+          <TextField
+            fullWidth
+            placeholder="Search by Voucher Number, Claim ID, or Payee..."
+            size="small"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            InputProps={{
+              startAdornment: <Search sx={{ color: 'text.secondary', mr: 1, fontSize: 20 }} />,
+            }}
+          />
         </Card>
+
+        {/* Tab Badges */}
+        <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+          <Tabs
+            value={statusFilter}
+            onChange={(e, newVal) => setStatusFilter(newVal)}
+            indicatorColor="primary"
+            textColor="primary"
+            sx={{
+              '& .MuiTab-root': {
+                fontWeight: 800,
+                fontSize: '0.9rem',
+                py: 1.5,
+                textTransform: 'none',
+                color: '#64748B',
+                '&.Mui-selected': {
+                  color: '#0A3D62',
+                }
+              },
+              '& .MuiTabs-indicator': {
+                bgcolor: '#0A3D62',
+                height: 3
+              }
+            }}
+          >
+            <Tab 
+              label={`Generated Vouchers (${counts.generated})`} 
+              value="GENERATED" 
+            />
+            <Tab 
+              label={`SAP History (${counts.sentToSap})`} 
+              value="SENT_TO_SAP" 
+            />
+          </Tabs>
+        </Box>
 
         {/* Vouchers Table */}
         <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', overflow: 'hidden' }}>

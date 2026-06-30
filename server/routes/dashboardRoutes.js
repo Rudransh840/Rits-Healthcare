@@ -228,172 +228,169 @@ router.get('/finance-summary', verifyToken, authorizeRoles('FINANCE_PREPARER', '
       targetFinanceDbId = req.user.id;
     }
 
-    // 1. Fetch claims count for each card metric
-    const [pending] = await db.promise().query(
+    // 1. Fetch live cards metrics from MySQL
+    // - Pending Reviews: count active review queue claims
+    const [pendingReviewsQuery] = await db.promise().query(
       `SELECT COUNT(*) AS count 
        FROM claims c 
-       WHERE c.status = 'FINANCE_REVIEW_PENDING' 
+       WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') 
          AND (? IS NULL OR c.assigned_finance_preparer_id = ?)`,
       [targetFinanceDbId, targetFinanceDbId]
     );
 
-    const [vouchers] = await db.promise().query(
+    // - Approved Today: claims approved by this preparer today
+    const [approvedTodayQuery] = await db.promise().query(
+      `SELECT COUNT(DISTINCT claim_id) AS count 
+       FROM approvals 
+       WHERE approver_role = 'FINANCE_PREPARER' 
+         AND (? IS NULL OR approver_id = ?) 
+         AND action_taken = 'FINANCE_PREPARER_APPROVED' 
+         AND DATE(approved_at) = CURDATE()`,
+      [targetFinanceDbId, targetFinanceDbId]
+    );
+
+    // - Voucher Generated Today: count vouchers generated today by this preparer
+    const [voucherGeneratedTodayQuery] = await db.promise().query(
       `SELECT COUNT(*) AS count 
-       FROM claims c 
-       WHERE c.status = 'VOUCHER_GENERATED' 
-         AND (? IS NULL OR c.assigned_finance_preparer_id = ?)`,
+       FROM vouchers 
+       WHERE (? IS NULL OR generated_by = ?) 
+         AND DATE(generated_at) = CURDATE()`,
       [targetFinanceDbId, targetFinanceDbId]
     );
 
-    const [sap] = await db.promise().query(
-      `SELECT COUNT(*) AS count 
-       FROM claims c 
-       WHERE c.status = 'SENT_TO_SAP' 
-         AND (? IS NULL OR c.assigned_finance_preparer_id = ?)`,
+    // - Sent to SAP Today: count vouchers sent today by this preparer
+    const [sentToSapTodayQuery] = await db.promise().query(
+      `SELECT COUNT(DISTINCT claim_id) AS count 
+       FROM approvals 
+       WHERE approver_role = 'FINANCE_PREPARER' 
+         AND (? IS NULL OR approver_id = ?) 
+         AND action_taken = 'SENT_TO_SAP' 
+         AND DATE(approved_at) = CURDATE()`,
       [targetFinanceDbId, targetFinanceDbId]
     );
 
-    const [payments] = await db.promise().query(
-      `SELECT COUNT(*) AS count 
-       FROM claims c 
-       WHERE c.status = 'PAID' 
-         AND (? IS NULL OR c.assigned_finance_preparer_id = ?)`,
+    // - Claims Value Today: sum of approved claims today
+    const [claimsValueTodayQuery] = await db.promise().query(
+      `SELECT COALESCE(SUM(c.admissible_amount), 0) AS value 
+       FROM approvals a 
+       JOIN claims c ON a.claim_id = c.id 
+       WHERE a.approver_role = 'FINANCE_PREPARER' 
+         AND (? IS NULL OR a.approver_id = ?) 
+         AND a.action_taken = 'FINANCE_PREPARER_APPROVED' 
+         AND DATE(a.approved_at) = CURDATE()`,
       [targetFinanceDbId, targetFinanceDbId]
     );
 
-    const [pendingValue] = await db.promise().query(
-      `SELECT COALESCE(SUM(resolved_amount), 0) AS value
-       FROM (
-          SELECT c.id,
-            COALESCE(
-              (SELECT SUM(v.voucher_amount) FROM vouchers v WHERE v.claim_id = c.id),
-              c.admissible_amount,
-              c.hr_recommended_amount,
-              c.amount,
-              0
-            ) AS resolved_amount
-          FROM claims c
-          WHERE c.status IN ('FINANCE_REVIEW_PENDING', 'VOUCHER_GENERATED', 'SENT_TO_SAP')
-            AND (? IS NULL OR c.assigned_finance_preparer_id = ?)
-       ) t`,
+    // - Average Processing Time: time in hours from HR forward to Finance Approval
+    const [avgProcessingTimeQuery] = await db.promise().query(
+      `SELECT COALESCE(AVG(TIMESTAMPDIFF(HOUR, a1.approved_at, a2.approved_at)), 0) AS avg_hours
+       FROM approvals a2
+       JOIN approvals a1 ON a2.claim_id = a1.claim_id AND a1.action_taken = 'FORWARDED_TO_FINANCE'
+       WHERE a2.action_taken = 'FINANCE_PREPARER_APPROVED'
+         AND (? IS NULL OR a2.approver_id = ?)`,
       [targetFinanceDbId, targetFinanceDbId]
     );
 
-    const [totalValue] = await db.promise().query(
-      `SELECT COALESCE(SUM(resolved_amount), 0) AS value
-       FROM (
-          SELECT c.id,
-            COALESCE(
-              (SELECT SUM(p.paid_amount) FROM payments p WHERE p.claim_id = c.id),
-              (SELECT SUM(v.voucher_amount) FROM vouchers v WHERE v.claim_id = c.id),
-              c.admissible_amount,
-              c.hr_recommended_amount,
-              c.amount,
-              0
-            ) AS resolved_amount
-          FROM claims c
-          WHERE c.status = 'PAID'
-            AND (? IS NULL OR c.assigned_finance_preparer_id = ?)
-       ) t`,
+    // 2. Fetch Finance Chart datasets (strictly filtered by targetFinanceDbId)
+    // Claims by Status
+    const [claimsByStatus] = await db.promise().query(
+      `SELECT status AS name, COUNT(*) AS value 
+       FROM claims 
+       WHERE (? IS NULL OR assigned_finance_preparer_id = ?) 
+       GROUP BY status`,
       [targetFinanceDbId, targetFinanceDbId]
     );
 
-    // 2. Fetch Finance Chart datasets (strictly filtered by Finance ID if not admin)
-    // Monthly Payment Trend
-    const [paymentTrendRows] = await db.promise().query(
-      `SELECT MONTHNAME(p.payment_date) AS name, MONTH(p.payment_date) AS month_num, SUM(p.paid_amount) AS amount
-       FROM claims c
-       JOIN payments p ON c.id = p.claim_id
-       WHERE (? IS NULL OR c.assigned_finance_preparer_id = ?) AND YEAR(p.payment_date) = YEAR(CURRENT_DATE())
-       GROUP BY MONTHNAME(p.payment_date), MONTH(p.payment_date)
+    // Claims by Month (approval month trend)
+    const [claimsByMonth] = await db.promise().query(
+      `SELECT MONTHNAME(created_at) AS name, MONTH(created_at) AS month_num, COUNT(*) AS count 
+       FROM claims 
+       WHERE (? IS NULL OR assigned_finance_preparer_id = ?) AND YEAR(created_at) = YEAR(CURRENT_DATE())
+       GROUP BY MONTHNAME(created_at), MONTH(created_at)
        ORDER BY month_num`,
       [targetFinanceDbId, targetFinanceDbId]
     );
 
-    // Voucher Generation Trend
-    const [voucherTrendRows] = await db.promise().query(
-      `SELECT MONTHNAME(v.generated_at) AS name, MONTH(v.generated_at) AS month_num, COUNT(*) AS count
-       FROM claims c
-       JOIN vouchers v ON c.id = v.claim_id
-       WHERE (? IS NULL OR c.assigned_finance_preparer_id = ?) AND YEAR(v.generated_at) = YEAR(CURRENT_DATE())
-       GROUP BY MONTHNAME(v.generated_at), MONTH(v.generated_at)
-       ORDER BY month_num`,
-      [targetFinanceDbId, targetFinanceDbId]
-    );
-
-    // Hospital Payment Distribution
-    const [hospRows] = await db.promise().query(
-      `SELECT name, SUM(resolved_amount) AS value
-       FROM (
-         SELECT COALESCE(h.hospital_name, 'Unknown') AS name,
-           COALESCE(
-             (SELECT SUM(p.paid_amount) FROM payments p WHERE p.claim_id = c.id),
-             (SELECT SUM(v.voucher_amount) FROM vouchers v WHERE v.claim_id = c.id),
-             c.admissible_amount,
-             c.hr_recommended_amount,
-             c.amount,
-             0
-           ) AS resolved_amount
-         FROM claims c
-         LEFT JOIN hospitals h ON c.hospital_id = h.id
-         WHERE (? IS NULL OR c.assigned_finance_preparer_id = ?)
-       ) t
-       GROUP BY name
+    // Hospital Distribution
+    const [hospitalDistribution] = await db.promise().query(
+      `SELECT COALESCE(hospital_name, 'Unknown') AS name, COUNT(*) AS value 
+       FROM claims 
+       WHERE (? IS NULL OR assigned_finance_preparer_id = ?)
+       GROUP BY COALESCE(hospital_name, 'Unknown')
        ORDER BY value DESC`,
       [targetFinanceDbId, targetFinanceDbId]
     );
 
-    // 3. Fetch active claims workload
+    // Department Distribution
+    const [departmentDistribution] = await db.promise().query(
+      `SELECT e.department AS name, COUNT(*) AS value 
+       FROM claims c 
+       JOIN employees e ON c.employee_id = e.employee_id
+       WHERE (? IS NULL OR c.assigned_finance_preparer_id = ?)
+       GROUP BY e.department
+       ORDER BY value DESC`,
+      [targetFinanceDbId, targetFinanceDbId]
+    );
+
+    // Voucher Status Distribution
+    const [voucherStatusDistribution] = await db.promise().query(
+      `SELECT v.status AS name, COUNT(*) AS value 
+       FROM vouchers v
+       JOIN claims c ON v.claim_id = c.id
+       WHERE (? IS NULL OR c.assigned_finance_preparer_id = ?)
+       GROUP BY v.status`,
+      [targetFinanceDbId, targetFinanceDbId]
+    );
+
+    // 3. Active Claims Workload breakdown for tabular listing
     const [workloadClaims] = await db.promise().query(
       `SELECT c.id, c.status, c.claim_type, c.amount, c.created_at,
               e.name AS employee_name,
               e.department,
-              h.hospital_name,
+              c.hospital_name,
               v.voucher_amount,
               p.paid_amount
        FROM claims c
        JOIN employees e ON c.employee_id = e.employee_id
-       LEFT JOIN hospitals h ON c.hospital_id = h.id
        LEFT JOIN vouchers v ON c.id = v.claim_id
        LEFT JOIN payments p ON c.id = p.claim_id
-       WHERE c.status IN (
-            'HR_APPROVED',
-            'FINANCE_REVIEW_PENDING',
-            'FINANCE_PREPARER_CLARIFICATION_REQUIRED',
-            'VOUCHER_GENERATED',
-            'SENT_TO_SAP',
-            'PAID'
-       )
-       AND (? IS NULL OR c.assigned_finance_preparer_id = ?)`,
+       WHERE c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID')
+         AND (? IS NULL OR c.assigned_finance_preparer_id = ?)`,
       [targetFinanceDbId, targetFinanceDbId]
     );
 
-    // 4. Admin Workload breakdown
-    let financeWorkloads = [];
-    if (isCtrlAdmin) {
-      const [finRows] = await db.promise().query(
-        `SELECT e.employee_id AS finance_id, COUNT(*) AS count
-         FROM claims c
-         JOIN employees e ON c.assigned_finance_preparer_id = e.id
-         WHERE c.assigned_finance_preparer_id IS NOT NULL
-         GROUP BY e.employee_id`
-      );
-      financeWorkloads = finRows;
-    }
+    // 4. Finance Preparers dynamic workload overview (Admin or individual view)
+    const [financeWorkloads] = await db.promise().query(
+      `SELECT 
+        e.employee_id AS finance_id,
+        e.name AS finance_name,
+        COUNT(c.id) AS assigned_claims,
+        SUM(CASE WHEN c.status IN ('HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED') THEN 1 ELSE 0 END) AS pending_reviews,
+        SUM(CASE WHEN c.status = 'VOUCHER_GENERATED' THEN 1 ELSE 0 END) AS generated_vouchers,
+        SUM(CASE WHEN c.status = 'SENT_TO_SAP' THEN 1 ELSE 0 END) AS sent_to_sap,
+        SUM(CASE WHEN c.status = 'PAID' THEN 1 ELSE 0 END) AS completed_payments
+      FROM employees e
+      LEFT JOIN claims c ON e.id = c.assigned_finance_preparer_id
+      WHERE e.role = 'FINANCE_PREPARER' AND e.is_active = 1
+      GROUP BY e.id, e.employee_id, e.name
+      ORDER BY finance_id ASC`
+    );
 
     res.json({
       cards: {
-        pendingReviews: pending[0].count,
-        vouchersGenerated: vouchers[0].count,
-        sentToSap: sap[0].count,
-        paymentsReleased: payments[0].count,
-        pendingPaymentValue: parseFloat(pendingValue[0].value),
-        totalPaymentValue: parseFloat(totalValue[0].value)
+        pendingReviews: pendingReviewsQuery[0].count,
+        approvedToday: approvedTodayQuery[0].count,
+        vouchersGeneratedToday: voucherGeneratedTodayQuery[0].count,
+        sentToSapToday: sentToSapTodayQuery[0].count,
+        claimsValueToday: parseFloat(claimsValueTodayQuery[0].value),
+        avgProcessingTime: parseFloat(avgProcessingTimeQuery[0].avg_hours || 0)
       },
       charts: {
-        monthlyPaymentTrend: paymentTrendRows,
-        voucherGenerationTrend: voucherTrendRows,
-        hospitalPaymentDistribution: hospRows
+        claimsByStatus,
+        claimsByMonth,
+        hospitalDistribution,
+        departmentDistribution,
+        voucherStatusDistribution
       },
       workloadClaims,
       financeWorkloads

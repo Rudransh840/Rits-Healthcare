@@ -163,7 +163,7 @@ async function getFinanceApprovedClaims(filters, user) {
   const preparerId = user ? user.id : null;
   const employeeId = user ? (user.employee_id || user.username) : null;
 
-  const statusList = ['FINANCE_APPROVED', 'PAID'];
+  const statusList = ['FINANCE_APPROVED', 'VOUCHER_GENERATED', 'SENT_TO_SAP', 'PAID'];
 
   let query = `
     SELECT 

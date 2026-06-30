@@ -1047,17 +1047,24 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     }
   }
 
+  const connection = await db.promise().getConnection();
   try {
-    const [claims] = await db.promise().query('SELECT * FROM claims WHERE id = ?', [id]);
+    await connection.beginTransaction();
+
+    const [claims] = await connection.query('SELECT * FROM claims WHERE id = ? FOR UPDATE', [id]);
     if (!claims || claims.length === 0) {
+      await connection.rollback();
+      connection.release();
       return res.status(404).json({ message: 'Claim document not found' });
     }
 
     const claim = claims[0];
-    const isCreator =claim.created_by === req.user.id ||claim.employee_id === req.user.employee_id;
+    const isCreator = claim.created_by === req.user.id || claim.employee_id === req.user.employee_id;
 
     if (isCreator) {
       if (effectiveRole === 'HR' || effectiveRole === 'ADMIN' || effectiveRole === 'FINANCE_PREPARER') {
+        await connection.rollback();
+        connection.release();
         return res.status(400).json({ message: 'You cannot approve your own claim.' });
       } 
     }
@@ -1066,7 +1073,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     const paymentDest = (req.body.payment_destination || 'EMPLOYEE').toUpperCase();
     
     // Fetch employee name and database id
-    const [[empRow]] = await db.promise().query(
+    const [[empRow]] = await connection.query(
       'SELECT id, name FROM employees WHERE employee_id = ?',
       [claim.employee_id]
     );
@@ -1075,7 +1082,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     // Fetch hospital name
     let hospitalName = claim.hospital_name;
     if (!hospitalName && claim.hospital_id) {
-      const [[hospRow]] = await db.promise().query(
+      const [[hospRow]] = await connection.query(
         'SELECT hospital_name FROM hospitals WHERE id = ?',
         [claim.hospital_id]
       );
@@ -1087,7 +1094,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
 
     // Lookup approver name
     let approverName = req.user.username;
-    const [[approverRow]] = await db.promise().query(
+    const [[approverRow]] = await connection.query(
       'SELECT name FROM employees WHERE id = ?',
       [req.user.id]
     );
@@ -1101,6 +1108,8 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
 
     if (effectiveRole === 'FINANCE_PREPARER') {
       if (!['FORWARD', 'APPROVED', 'FINANCE_APPROVED', 'HR_CLARIFICATION_REQUIRED', 'REJECTED', 'FINANCE_REJECTED', 'PAID'].includes(status.toUpperCase())) {
+        await connection.rollback();
+        connection.release();
         return res.status(403).json({ message: 'Forbidden: Finance Preparer cannot perform this action.' });
       }
       if (status.toUpperCase() === 'HR_CLARIFICATION_REQUIRED') {
@@ -1111,6 +1120,8 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         auditAction = 'FINANCE_REJECTED';
       } else if (status.toUpperCase() === 'PAID') {
         if (!['VOUCHER_GENERATED', 'FINANCE_APPROVED'].includes(claim.status)) {
+          await connection.rollback();
+          connection.release();
           return res.status(400).json({ message: 'Payment can only be released for claims in VOUCHER_GENERATED or FINANCE_APPROVED status.' });
         }
         newDbStatus = 'PAID';
@@ -1133,6 +1144,8 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         auditAction = 'FINANCE_APPROVED';
       } else if (status.toUpperCase() === 'PAID') {
         if (!['VOUCHER_GENERATED', 'FINANCE_APPROVED'].includes(claim.status)) {
+          await connection.rollback();
+          connection.release();
           return res.status(400).json({ message: 'Payment can only be released for claims in VOUCHER_GENERATED or FINANCE_APPROVED status.' });
         }
         newDbStatus = 'PAID';
@@ -1147,15 +1160,19 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         newDbStatus = 'EMPLOYEE_CLARIFICATION_REQUIRED';
         auditAction = 'EMPLOYEE_CLARIFICATION_REQUESTED';
       } else {
+        await connection.rollback();
+        connection.release();
         return res.status(400).json({ message: 'Invalid action for HR.' });
       }
     }
     else {
-      // Catch-all or Employee mock resubmit
+      // Catch-all or Employee resubmit
       if (['HR_VERIFICATION_PENDING'].includes(status.toUpperCase())) {
         newDbStatus = status.toUpperCase();
         auditAction = 'EMPLOYEE_CLARIFICATION_RESPONDED';
       } else {
+        await connection.rollback();
+        connection.release();
         return res.status(400).json({ message: 'Invalid action.' });
       }
     }
@@ -1191,9 +1208,9 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     let voucherNumber = null;
     let voucherId = null;
     if (newDbStatus === 'VOUCHER_GENERATED') {
-      // 1. Check whether the claim already has a voucher
-      const [existingVouchers] = await db.promise().query(
-        'SELECT id, voucher_number FROM vouchers WHERE claim_id = ?',
+      // 1. Check whether the claim already has a linked voucher
+      const [existingVouchers] = await connection.query(
+        'SELECT id, voucher_number FROM vouchers WHERE claim_id = ? FOR UPDATE',
         [id]
       );
 
@@ -1202,65 +1219,57 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         voucherNumber = existingVouchers[0].voucher_number;
         voucherId = existingVouchers[0].id;
       } else {
-        // Generate voucher number dynamically using new format VCH-YYYY-EMPLOYEE_ID
+        // Generate unique voucher number: VCH-YYYY-EMPID
         const year = new Date().getFullYear();
         if (!claim.employee_id) {
+          await connection.rollback();
+          connection.release();
           return res.status(400).json({ message: 'Employee ID missing while generating voucher' });
         }
-        const voucherNumberProposed = `VCH-${year}-${claim.employee_id}`;
+        voucherNumber = `VCH-${year}-${claim.employee_id}`;
 
-        // Ensure employee does not already have a voucher for this year
-        const [existingYearVoucher] = await db.promise().query(
-          'SELECT id, voucher_number FROM vouchers WHERE voucher_number = ?',
-          [voucherNumberProposed]
-        );
-
-        if (existingYearVoucher && existingYearVoucher.length > 0) {
-          // Reuse the existing voucher instead of creating a new one
-          voucherNumber = existingYearVoucher[0].voucher_number;
-          voucherId = existingYearVoucher[0].id;
-        } else {
-          voucherNumber = voucherNumberProposed;
-
-          // Get details
-          const admAmt = req.body.admissible_amount !== undefined && req.body.admissible_amount !== null ? parseFloat(req.body.admissible_amount) : null;
-          const amount = admAmt !== null ? admAmt : (claim.admissible_amount || claim.hr_recommended_amount || claim.amount || 0);
-          
-          // Payee name
-          let payeeName = req.body.paid_to_name || claim.paid_to_name;
-          if (!payeeName) {
-            const [[empRow]] = await db.promise().query(
-              'SELECT name FROM employees WHERE employee_id = ?',
-              [claim.employee_id]
-            );
-            const employeeName = empRow ? empRow.name : 'Employee';
-            
-            let hospitalName = claim.hospital_name;
-            if (!hospitalName && claim.hospital_id) {
-              const [[hospRow]] = await db.promise().query(
-                'SELECT hospital_name FROM hospitals WHERE id = ?',
-                [claim.hospital_id]
-              );
-              if (hospRow) hospitalName = hospRow.hospital_name;
-            }
-            if (!hospitalName) hospitalName = 'Hospital';
-            payeeName = paymentDest === 'HOSPITAL' ? hospitalName : employeeName;
-          }
-
-          // Create voucher record in DB with status = GENERATED
-          const [voucherInsert] = await db.promise().query(
-            `INSERT INTO vouchers (claim_id, voucher_number, voucher_amount, payment_destination, payee_name, status, generated_by, remarks) 
-             VALUES (?, ?, ?, ?, ?, 'GENERATED', ?, ?)`,
-            [id, voucherNumber, amount, paymentDest, payeeName, req.user.id, remarks || 'Voucher automatically generated.']
-          );
-          voucherId = voucherInsert.insertId;
+        // Get details
+        const admAmt = req.body.admissible_amount !== undefined && req.body.admissible_amount !== null ? parseFloat(req.body.admissible_amount) : null;
+        const amount = admAmt !== null ? admAmt : (claim.admissible_amount || claim.hr_recommended_amount || claim.amount || 0);
+        
+        // Payee name
+        let payeeName = req.body.paid_to_name || claim.paid_to_name;
+        if (!payeeName) {
+          payeeName = paidToName;
         }
+
+        // Create voucher record with full financial snapshot
+        const [voucherInsert] = await connection.query(
+          `INSERT INTO vouchers (
+            claim_id, voucher_number, voucher_amount, payment_destination, payee_name, 
+            status, generated_by, remarks, employee_id, employee_name, 
+            hospital_name, approved_amount, claim_amount, finance_preparer, 
+            voucher_status, generated_by_finance_id
+          ) VALUES (?, ?, ?, ?, ?, 'GENERATED', ?, ?, ?, ?, ?, ?, ?, ?, 'GENERATED', ?)`,
+          [
+            id, 
+            voucherNumber, 
+            amount, 
+            paymentDest, 
+            payeeName, 
+            req.user.id, 
+            remarks || 'Voucher automatically generated.',
+            claim.employee_id,
+            employeeName,
+            hospitalName,
+            amount,
+            claim.amount,
+            approverName,
+            req.user.employee_id
+          ]
+        );
+        voucherId = voucherInsert.insertId;
       }
     }
 
     if (voucherNumber) {
-      updateQuery += ', voucher_number = ?';
-      updateParams.push(voucherNumber);
+      updateQuery += ', voucher_number = ?, voucher_id = ?';
+      updateParams.push(voucherNumber, voucherId);
     }
 
     let nextOwner = 'HR'; // default
@@ -1285,178 +1294,80 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     updateQuery += ' WHERE id = ?';
     updateParams.push(id);
 
-    // Update claim status and approver identity in MySQL
-    await db.promise().query(updateQuery, updateParams);
-    // ─── EHC Approval Email Notifications + PDF Authorization Letters ────────────
-    // PDFs are generated and attached AFTER the DB update.
-    // Email/PDF failures NEVER block the approval response.
-    if (
-      (effectiveRole === 'HR' || effectiveRole === 'ADMIN') &&
-      claim.claim_type === 'Health Checkup' &&
-      newDbStatus === 'WAITING_DOCUMENT_UPLOAD'
-    ) {
-      try {
-        // Fetch approver (HR officer) name
-        const [[approverRow]] = await db.promise().query(
-          'SELECT name FROM employees WHERE id = ?',
-          [req.user.id]
+    // Update claim status and details
+    await connection.query(updateQuery, updateParams);
+
+    // Update EHC Master request_status & timeline if EHC claim
+    if (claim.claim_type === 'Health Checkup' || claim.claimType === 'Health Checkup') {
+      const validEhcStatuses = [
+        'REQUEST_RAISED',
+        'HR_APPROVED',
+        'WAITING_DOCUMENT_UPLOAD',
+        'DOCUMENTS_SUBMITTED',
+        'HR_DOCUMENT_VERIFIED',
+        'FINANCE_REVIEW_PENDING',
+        'VOUCHER_GENERATED',
+        'SENT_TO_SAP',
+        'PAID',
+        'HR_REJECTED',
+        'EMPLOYEE_CLARIFICATION_REQUIRED'
+      ];
+      if (validEhcStatuses.includes(newDbStatus)) {
+        const [[ehcMaster]] = await connection.query(
+          'SELECT employee_id, ehc_year, request_status FROM ehc_master WHERE claim_id = ?',
+          [id]
         );
-        const approverName = approverRow ? approverRow.name : 'HR';
-
-        // Fetch employee details
-        const [[employee]] = await db.promise().query(
-          'SELECT name, email, department, employee_id FROM employees WHERE employee_id = ?',
-          [claim.employee_id]
-        );
-
-        // Fetch hospital details
-        const [[hospital]] = await db.promise().query(
-          'SELECT hospital_name, email, contact_person, address FROM hospitals WHERE id = ?',
-          [claim.hospital_id]
-        );
-
-        const approvalDate = new Date().toLocaleDateString('en-IN', {
-          day: '2-digit', month: 'long', year: 'numeric'
-        });
-        const claimRef      = `EHC-${String(claim.id).padStart(6, '0')}`;
-        const hospitalName  = (hospital && hospital.hospital_name) || claim.hospital_name || 'Assigned Hospital';
-        const hospitalAddr  = (hospital && hospital.address) || '';
-
-        // ── Shared PDF options ────────────────────────────────────────────────────
-        const pdfBaseOpts = {
-          claimRef,
-          approvalDate,
-          employeeName  : employee ? employee.name        : 'RITES Employee',
-          employeeId    : employee ? employee.employee_id : '',
-          designation   : '',
-          department    : employee ? (employee.department || '') : '',
-          spouseName    : claim.spouse_name  || '',
-          hospitalName,
-          hospitalAddress: hospitalAddr,
-          contactPerson : hospital ? (hospital.contact_person || '') : '',
-          hrOfficerName : approverName,
-        };
-
-        // ── Email 1: Employee – short body + PDF attachment ───────────────────────
-        if (employee && employee.email) {
-          console.log('[EHC-PDF] Creating Employee PDF...');
-          let empPdfPath = null;
-          try {
-            const empPdf = await generateAuthorizationPDF({ ...pdfBaseOpts, type: 'EMPLOYEE' });
-            console.log('[EHC-PDF] Employee PDF Result:', empPdf);
-            empPdfPath = empPdf.filePath;
-          } catch (pdfErr) {
-            console.warn(`[EHC-PDF] Employee PDF generation failed (email will send without attachment): ${pdfErr.message}`);
-          }
-
-          const empAttachments = empPdfPath
-            ? [{ filename: `AuthorizationLetter_${claimRef}_Employee.pdf`, path: empPdfPath }]
-            : [];
-
-          console.log('[EHC-PDF] Employee Attachments:', empAttachments);
-
-          const employeeEmailSent = await sendEmail(
-            employee.email,
-            `Executive Health Checkup Approved – Authorization Letter (${claimRef})`,
-            `<p>Dear <strong>${employee.name}</strong>,</p>
-<p>Your Executive Health Checkup request has been approved by HR.</p>
-<p>Please find attached the official RITES Authorization Letter for your visit to the empanelled hospital.</p>
-<p>After completion of the health checkup, please upload the required documents through the <strong>RITES Healthcare portal</strong>.</p>
-<br/>
-<p>Regards,<br/><strong>${approverName}</strong><br/>HR Department – RITES Healthcare</p>`,
-            empAttachments
-          );
-
-          console.log('[EHC-PDF] Employee Email Result:', employeeEmailSent);
-
-          // Cleanup temp PDF regardless of email success
-          if (empPdfPath) {
-            console.log('[EHC-PDF] Cleanup Employee:', empPdfPath);
-            cleanupPDF(empPdfPath);
-          }
-
-          if (employeeEmailSent) {
-            await db.promise().query(
-              'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
-              [id, req.user.id, req.user.role, 'EMAIL_SENT_EMPLOYEE',
-               `Authorization letter emailed to employee: ${employee.email}${empAttachments.length ? ' (with PDF attachment)' : ' (no PDF — generation failed)'}`]
+        if (ehcMaster) {
+          if (ehcMaster.request_status !== newDbStatus) {
+            await connection.query(
+              `UPDATE ehc_master SET request_status = ? WHERE claim_id = ?`,
+              [newDbStatus, id]
             );
-            console.log(`[EHC] Employee authorization email sent → ${employee.email} (Claim: ${claimRef})`);
-          } else {
-            console.warn(`[EHC] Employee email FAILED for claim ${claimRef} → ${employee.email}`);
-          }
-        } else {
-          console.warn(`[EHC] Skipping employee email — no email address found for employee_id=${claim.employee_id}`);
-        }
-
-        // ── Email 2: Hospital – short body + PDF attachment ───────────────────────
-        if (hospital && hospital.email) {
-          console.log('[EHC-PDF] Creating Hospital PDF...');
-          let hospPdfPath = null;
-          try {
-            const hospPdf = await generateAuthorizationPDF({ ...pdfBaseOpts, type: 'HOSPITAL' });
-            console.log('[EHC-PDF] Hospital PDF Result:', hospPdf);
-            hospPdfPath = hospPdf.filePath;
-          } catch (pdfErr) {
-            console.warn(`[EHC-PDF] Hospital PDF generation failed (email will send without attachment): ${pdfErr.message}`);
           }
 
-          const hospAttachments = hospPdfPath
-            ? [{ filename: `AuthorizationLetter_${claimRef}_Hospital.pdf`, path: hospPdfPath }]
-            : [];
+          let shouldInsert = true;
+          let timelineRemarks = remarks || `Status updated to ${newDbStatus}`;
 
-          console.log('[EHC-PDF] Hospital Attachments:', hospAttachments);
-
-          const hospitalEmailSent = await sendEmail(
-            hospital.email,
-            `Executive Health Checkup – Authorization Letter (${claimRef})`,
-            `<p>Dear ${hospital.contact_person || 'Sir/Madam'},</p>
-<p>Please find attached the official RITES Authorization Letter for the approved Executive Health Checkup.</p>
-<p>Kindly arrange the checkup for the employee as per the details in the attached letter and hand over the medical reports to the employee upon completion.</p>
-<br/>
-<p>Regards,<br/><strong>${approverName}</strong><br/>HR Department – RITES Healthcare<br/><a href="mailto:${process.env.EMAIL_USER}">${process.env.EMAIL_USER}</a></p>`,
-            hospAttachments
-          );
-
-          console.log('[EHC-PDF] Hospital Email Result:', hospitalEmailSent);
-
-          // Cleanup temp PDF regardless of email success
-          if (hospPdfPath) {
-            console.log('[EHC-PDF] Cleanup Hospital:', hospPdfPath);
-            cleanupPDF(hospPdfPath);
-          }
-
-          if (hospitalEmailSent) {
-            await db.promise().query(
-              'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
-              [id, req.user.id, req.user.role, 'EMAIL_SENT_HOSPITAL',
-               `Authorization letter emailed to hospital: ${hospital.email}${hospAttachments.length ? ' (with PDF attachment)' : ' (no PDF — generation failed)'}`]
+          if (newDbStatus === 'WAITING_DOCUMENT_UPLOAD') {
+            await connection.query(
+              `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
+               VALUES (?, ?, 'HR_APPROVED', 'HR approved EHC request', ?, ?)`,
+              [ehcMaster.employee_id, ehcMaster.ehc_year, req.user.username || 'HR', req.user.role]
             );
-            console.log(`[EHC] Hospital authorization email sent → ${hospital.email} (Claim: ${claimRef})`);
-          } else {
-            console.warn(`[EHC] Hospital email FAILED for claim ${claimRef} → ${hospital.email}`);
+          } else if (newDbStatus === 'PAID') {
+            timelineRemarks = 'Payment released successfully';
+            const [existingPaid] = await connection.query(
+              "SELECT id FROM ehc_status_history WHERE employee_id = ? AND ehc_year = ? AND status = 'PAID'",
+              [ehcMaster.employee_id, ehcMaster.ehc_year]
+            );
+            if (existingPaid.length > 0) {
+              shouldInsert = false;
+            }
           }
-        } else {
-          console.warn(`[EHC] Skipping hospital email — no email address found for hospital_id=${claim.hospital_id}`);
-        }
 
-      } catch (emailErr) {
-        // Email/PDF failures MUST NOT block or fail the approval
-        console.error('[EHC] Email/PDF notification error (approval still succeeded):', emailErr.message);
+          if (shouldInsert) {
+            await connection.query(
+              `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
+               VALUES (?, ?, ?, ?, ?, ?)`,
+              [ehcMaster.employee_id, ehcMaster.ehc_year, newDbStatus, timelineRemarks, req.user.username || 'HR', req.user.role]
+            );
+          }
+        }
       }
     }
+
     // Update voucher status when payment is released
     let vId = null;
     let vNum = null;
     if (newDbStatus === 'PAID') {
-      const [voucherRows] = await db.promise().query(
+      const [voucherRows] = await connection.query(
         'SELECT id, voucher_number FROM vouchers WHERE claim_id = ?',
         [id]
       );
       if (voucherRows && voucherRows.length > 0) {
         vId = voucherRows[0].id;
         vNum = voucherRows[0].voucher_number;
-        await db.promise().query(
+        await connection.query(
           "UPDATE vouchers SET status = 'PAYMENT_RELEASED', payment_date = CURRENT_TIMESTAMP WHERE id = ?",
           [vId]
         );
@@ -1488,8 +1399,8 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
       auditLogDescription = structuredRemarks;
     }
 
-    // Insert approval record in MySQL
-    await db.promise().query(
+    // Insert approval record
+    await connection.query(
       'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks, old_status, new_status) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [
         id,
@@ -1502,8 +1413,8 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
       ]
     );
 
-    // Insert into compliance audit_logs table
-    await db.promise().query(
+    // Insert into compliance audit_logs
+    await connection.query(
       'INSERT INTO audit_logs (employee_id, action, entity_type, entity_id, description) VALUES (?, ?, ?, ?, ?)',
       [
         req.user.id,
@@ -1514,16 +1425,16 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
       ]
     );
 
-    // Payments Integration: If payment is released, record the payment transaction details
+    // Payments Integration: Record payment transaction details
     if (newDbStatus === 'PAID') {
-      const [existingPayments] = await db.promise().query(
+      const [existingPayments] = await connection.query(
         'SELECT id FROM payments WHERE claim_id = ?',
         [id]
       );
       if (!existingPayments || existingPayments.length === 0) {
         const transactionRef = 'TXN' + Math.floor(100000 + Math.random() * 900000);
         const paidAmount = claim.hr_recommended_amount || claim.admissible_amount || claim.amount || 0;
-        await db.promise().query(
+        await connection.query(
           'INSERT INTO payments (claim_id, paid_amount, payment_status, transaction_ref, payment_destination, paid_to_name) VALUES (?, ?, ?, ?, ?, ?)',
           [
             id,
@@ -1537,61 +1448,120 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
       }
     }
 
-    if (claim.claim_type === 'Health Checkup' || claim.claimType === 'Health Checkup') {
-      const validEhcStatuses = [
-        'REQUEST_RAISED',
-        'HR_APPROVED',
-        'WAITING_DOCUMENT_UPLOAD',
-        'DOCUMENTS_SUBMITTED',
-        'HR_DOCUMENT_VERIFIED',
-        'FINANCE_REVIEW_PENDING',
-        'VOUCHER_GENERATED',
-        'SENT_TO_SAP',
-        'PAID',
-        'HR_REJECTED',
-        'EMPLOYEE_CLARIFICATION_REQUIRED'
-      ];
-      if (validEhcStatuses.includes(newDbStatus)) {
-        const [[ehcMaster]] = await db.promise().query(
-          'SELECT employee_id, ehc_year, request_status FROM ehc_master WHERE claim_id = ?',
-          [id]
+    // Commit dynamic database updates transaction successfully
+    await connection.commit();
+    connection.release();
+
+    // ─── EHC Approval Email Notifications + PDF Authorization Letters ────────────
+    // Execute after transaction commits. Failed emails should not roll back the approval.
+    if (
+      (effectiveRole === 'HR' || effectiveRole === 'ADMIN') &&
+      claim.claim_type === 'Health Checkup' &&
+      newDbStatus === 'WAITING_DOCUMENT_UPLOAD'
+    ) {
+      try {
+        const [[hospital]] = await db.promise().query(
+          'SELECT hospital_name, email, contact_person, address FROM hospitals WHERE id = ?',
+          [claim.hospital_id]
         );
-        if (ehcMaster) {
-          if (ehcMaster.request_status !== newDbStatus) {
-            await db.promise().query(
-              `UPDATE ehc_master SET request_status = ? WHERE claim_id = ?`,
-              [newDbStatus, id]
-            );
+        const [[employee]] = await db.promise().query(
+          'SELECT name, email, department, employee_id FROM employees WHERE employee_id = ?',
+          [claim.employee_id]
+        );
+
+        const approvalDate = new Date().toLocaleDateString('en-IN', {
+          day: '2-digit', month: 'long', year: 'numeric'
+        });
+        const claimRef = `EHC-${String(claim.id).padStart(6, '0')}`;
+        const hospitalNameResolved = (hospital && hospital.hospital_name) || claim.hospital_name || 'Assigned Hospital';
+        const hospitalAddr = (hospital && hospital.address) || '';
+
+        const pdfBaseOpts = {
+          claimRef,
+          approvalDate,
+          employeeName: employee ? employee.name : 'RITES Employee',
+          employeeId: employee ? employee.employee_id : '',
+          designation: '',
+          department: employee ? (employee.department || '') : '',
+          spouseName: claim.spouse_name || '',
+          hospitalName: hospitalNameResolved,
+          hospitalAddress: hospitalAddr,
+          contactPerson: hospital ? (hospital.contact_person || '') : '',
+          hrOfficerName: approverName,
+        };
+
+        if (employee && employee.email) {
+          let empPdfPath = null;
+          try {
+            const empPdf = await generateAuthorizationPDF({ ...pdfBaseOpts, type: 'EMPLOYEE' });
+            empPdfPath = empPdf.filePath;
+          } catch (pdfErr) {
+            console.warn(`[EHC-PDF] Employee PDF generation failed: ${pdfErr.message}`);
           }
 
-          let shouldInsert = true;
-          let timelineRemarks = approvalRemarks || `Status updated to ${newDbStatus}`;
+          const empAttachments = empPdfPath
+            ? [{ filename: `AuthorizationLetter_${claimRef}_Employee.pdf`, path: empPdfPath }]
+            : [];
 
-          if (newDbStatus === 'WAITING_DOCUMENT_UPLOAD') {
-            await db.promise().query(
-              `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
-               VALUES (?, ?, 'HR_APPROVED', 'HR approved EHC request', ?, ?)`,
-              [ehcMaster.employee_id, ehcMaster.ehc_year, req.user.username || 'HR', req.user.role]
-            );
-          } else if (newDbStatus === 'PAID') {
-            timelineRemarks = 'Payment released successfully';
-            const [existingPaid] = await db.promise().query(
-              "SELECT id FROM ehc_status_history WHERE employee_id = ? AND ehc_year = ? AND status = 'PAID'",
-              [ehcMaster.employee_id, ehcMaster.ehc_year]
-            );
-            if (existingPaid.length > 0) {
-              shouldInsert = false;
-            }
-          }
+          const employeeEmailSent = await sendEmail(
+            employee.email,
+            `Executive Health Checkup Approved – Authorization Letter (${claimRef})`,
+            `<p>Dear <strong>${employee.name}</strong>,</p>
+<p>Your Executive Health Checkup request has been approved by HR.</p>
+<p>Please find attached the official RITES Authorization Letter for your visit to the empanelled hospital.</p>
+<p>After completion of the health checkup, please upload the required documents through the <strong>RITES Healthcare portal</strong>.</p>
+<br/>
+<p>Regards,<br/><strong>${approverName}</strong><br/>HR Department – RITES Healthcare</p>`,
+            empAttachments
+          );
 
-          if (shouldInsert) {
+          if (empPdfPath) cleanupPDF(empPdfPath);
+
+          if (employeeEmailSent) {
             await db.promise().query(
-              `INSERT INTO ehc_status_history (employee_id, ehc_year, status, remarks, action_by, action_role) 
-               VALUES (?, ?, ?, ?, ?, ?)`,
-              [ehcMaster.employee_id, ehcMaster.ehc_year, newDbStatus, timelineRemarks, req.user.username || 'HR', req.user.role]
+              'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
+              [id, req.user.id, req.user.role, 'EMAIL_SENT_EMPLOYEE',
+               `Authorization letter emailed to employee: ${employee.email}${empAttachments.length ? ' (with PDF attachment)' : ' (no PDF)'}`]
             );
           }
         }
+
+        if (hospital && hospital.email) {
+          let hospPdfPath = null;
+          try {
+            const hospPdf = await generateAuthorizationPDF({ ...pdfBaseOpts, type: 'HOSPITAL' });
+            hospPdfPath = hospPdf.filePath;
+          } catch (pdfErr) {
+            console.warn(`[EHC-PDF] Hospital PDF generation failed: ${pdfErr.message}`);
+          }
+
+          const hospAttachments = hospPdfPath
+            ? [{ filename: `AuthorizationLetter_${claimRef}_Hospital.pdf`, path: hospPdfPath }]
+            : [];
+
+          const hospitalEmailSent = await sendEmail(
+            hospital.email,
+            `Executive Health Checkup – Authorization Letter (${claimRef})`,
+            `<p>Dear ${hospital.contact_person || 'Sir/Madam'},</p>
+<p>Please find attached the official RITES Authorization Letter for the approved Executive Health Checkup.</p>
+<p>Kindly arrange the checkup for the employee as per the details in the attached letter and hand over the medical reports to the employee upon completion.</p>
+<br/>
+<p>Regards,<br/><strong>${approverName}</strong><br/>HR Department – RITES Healthcare</p>`,
+            hospAttachments
+          );
+
+          if (hospPdfPath) cleanupPDF(hospPdfPath);
+
+          if (hospitalEmailSent) {
+            await db.promise().query(
+              'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
+              [id, req.user.id, req.user.role, 'EMAIL_SENT_HOSPITAL',
+               `Authorization letter emailed to hospital: ${hospital.email}${hospAttachments.length ? ' (with PDF attachment)' : ' (no PDF)'}`]
+            );
+          }
+        }
+      } catch (emailErr) {
+        console.error('[EHC] Email/PDF notification error:', emailErr.message);
       }
     }
 
@@ -1599,7 +1569,6 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
     if (empRow && empRow.id) {
       const employeeDbId = empRow.id;
 
-      // 1. HR Clarification
       if ((effectiveRole === 'HR' || effectiveRole === 'ADMIN') && ['CLARIFICATION_REQUIRED', 'EMPLOYEE_CLARIFICATION_REQUIRED'].includes(newDbStatus)) {
         notificationService.createNotification({
           recipientId: employeeDbId,
@@ -1611,7 +1580,6 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         });
       }
 
-      // 2. Finance Clarification
       if (effectiveRole === 'FINANCE_PREPARER' && newDbStatus === 'HR_CLARIFICATION_REQUIRED') {
         notificationService.createNotification({
           recipientId: employeeDbId,
@@ -1623,9 +1591,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         });
       }
 
-      // 3. Finance Approves Claim / Voucher Generated
       if (effectiveRole === 'FINANCE_PREPARER' && newDbStatus === 'VOUCHER_GENERATED') {
-        // Send CLAIM_APPROVED
         notificationService.createNotification({
           recipientId: employeeDbId,
           claimId: id,
@@ -1635,7 +1601,6 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
           actionUrl: notificationRouteBuilder.buildEmployeeClaimUrl(id)
         });
 
-        // Send VOUCHER_GENERATED
         notificationService.createNotification({
           recipientId: employeeDbId,
           claimId: id,
@@ -1646,7 +1611,6 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         });
       }
 
-      // 4. Finance Rejects Claim
       if (effectiveRole === 'FINANCE_PREPARER' && newDbStatus === 'FINANCE_REJECTED') {
         notificationService.createNotification({
           recipientId: employeeDbId,
@@ -1658,7 +1622,6 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         });
       }
 
-      // 5. Payment Released
       if (newDbStatus === 'PAID') {
         notificationService.createNotification({
           recipientId: employeeDbId,
@@ -1671,7 +1634,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
       }
     }
 
-    res.json({
+    return res.json({
       message: `Claim was successfully ${status.toLowerCase()}`,
       claim: {
         id: claim.id,
@@ -1680,9 +1643,12 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         remarks: remarks || ''
       }
     });
+
   } catch (error) {
+    await connection.rollback();
+    connection.release();
     console.error('Approve Claim Error:', error);
-    res.status(500).json({ message: 'Server error updating claim' });
+    return res.status(500).json({ message: 'Server error updating claim' });
   }
 });
 
