@@ -452,74 +452,121 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'AD
 
 /**
  * @route   GET /api/files/hr-dashboard-stats
- * @desc    Get counts and totals for HR dashboard stats
+ * @desc    Live SQL metrics for the HR dashboard summary cards
  * @access  Private (HR, ADMIN)
+ *
+ * Two separate concerns kept strictly separate:
+ *   Queue stats   → claims table  (current workflow position)
+ *   Approval stats → approvals table (immutable audit, date-scoped)
+ *
+ * Workflow facts:
+ *   HR approves EHC   → claims.status='WAITING_DOCUMENT_UPLOAD', approvals.action_taken='APPROVED'
+ *   HR approves other → claims.status='HR_APPROVED',             approvals.action_taken='APPROVED'
+ *   HR rejects        → claims.status='HR_REJECTED',             approvals.action_taken='HR_REJECTED'
  */
 router.get('/hr-dashboard-stats', verifyToken, authorizeRoles('HR', 'ADMIN'), async (req, res) => {
   try {
-    let queryCounts = `
-      SELECT 
-        COALESCE(SUM(CASE WHEN c.status IN ('PENDING', 'HR_VERIFICATION_PENDING', 'DOCUMENTS_SUBMITTED') THEN 1 ELSE 0 END), 0) as pendingCount,
-        COALESCE(SUM(CASE WHEN c.status IN ('HR_APPROVED', 'PAID') THEN 1 ELSE 0 END), 0) as approvedCount,
-        COALESCE(SUM(CASE WHEN c.status IN ('HR_REJECTED', 'REJECTED') THEN 1 ELSE 0 END), 0) as rejectedCount
-      FROM claims c
-    `;
+    const isHR = req.user.role === 'HR';
+    const hrId = req.user.id;
 
-    let queryValue = `
-      SELECT COALESCE(SUM(c.amount), 0) AS claimsValueToday
-      FROM claims c
-      WHERE c.status IN ('HR_APPROVED', 'FINANCE_APPROVED', 'APPROVED', 'PAID')
-        AND c.id IN (
-          SELECT DISTINCT claim_id 
-          FROM approvals 
-          WHERE action_taken = 'APPROVED' 
-            AND DATE(approved_at) = CURDATE()
-        )
-    `;
+    let queueQuery, approvalQuery, params;
+    console.log("========== HR DASHBOARD ==========");
+    console.log(req.user);
+    console.log("HR ID:", req.user.id);
+    console.log("Employee Code:", req.user.employee_id);
+    console.log("=================================");
 
-    let params = [];
-    if (req.user.role === 'HR') {
-      queryCounts = `
-        SELECT 
-          COALESCE(SUM(CASE WHEN c.status IN ('PENDING', 'HR_VERIFICATION_PENDING', 'DOCUMENTS_SUBMITTED') THEN 1 ELSE 0 END), 0) as pendingCount,
-          COALESCE(SUM(CASE WHEN c.status IN ('HR_APPROVED', 'PAID') THEN 1 ELSE 0 END), 0) as approvedCount,
-          COALESCE(SUM(CASE WHEN c.status IN ('HR_REJECTED', 'REJECTED') THEN 1 ELSE 0 END), 0) as rejectedCount
-        FROM claims c
-        WHERE (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?)
+    if (isHR) {
+      // ── Queue stats from claims table ────────────────────────────────────────
+      queueQuery = `
+        SELECT
+          COUNT(*)                                                      AS assignedRequests,
+          SUM(status = 'PENDING')                                       AS pendingApprovals,
+          SUM(status = 'WAITING_DOCUMENT_UPLOAD')                       AS waitingDocuments,
+          SUM(status = 'DOCUMENTS_SUBMITTED')                           AS documentsSubmitted,
+          SUM(status = 'EMPLOYEE_CLARIFICATION_REQUIRED')               AS clarificationsRaised
+        FROM claims
+        WHERE assigned_hr_id = ?
       `;
 
-      queryValue = `
-        SELECT COALESCE(SUM(c.amount), 0) AS claimsValueToday
-        FROM claims c
-        WHERE c.status IN ('HR_APPROVED', 'FINANCE_APPROVED', 'APPROVED', 'PAID')
-          AND (c.claim_type != 'Health Checkup' OR c.assigned_hr_id = ?)
-          AND c.id IN (
-            SELECT DISTINCT claim_id 
-            FROM approvals 
-            WHERE action_taken = 'APPROVED' 
-              AND DATE(approved_at) = CURDATE()
-          )
+      // ── Approval stats from approvals table (date-scoped, never touches claims.status) ──
+      approvalQuery = `
+        SELECT
+          COUNT(DISTINCT CASE WHEN action_taken='APPROVED'    THEN claim_id END) AS approvedToday,
+          COUNT(DISTINCT CASE WHEN action_taken='HR_REJECTED' THEN claim_id END) AS rejectedToday,
+          (SELECT COALESCE(SUM(c.amount), 0)
+           FROM approvals a2
+           JOIN claims c ON c.id = a2.claim_id
+           WHERE a2.approver_id   = ?
+             AND a2.approver_role = 'HR'
+             AND a2.action_taken  = 'APPROVED'
+             AND DATE(a2.approved_at) = CURDATE()) AS claimsValueToday
+        FROM approvals
+        WHERE approver_id   = ?
+          AND approver_role = 'HR'
+          AND DATE(approved_at) = CURDATE()
       `;
-      params = [req.user.id];
+      params = { queue: [hrId], approval: [hrId, hrId] };
+
+    } else {
+      // ADMIN: global view across all HR users
+      queueQuery = `
+        SELECT
+          COUNT(*)                                                      AS assignedRequests,
+          SUM(status = 'PENDING')                                       AS pendingApprovals,
+          SUM(status = 'WAITING_DOCUMENT_UPLOAD')                       AS waitingDocuments,
+          SUM(status = 'DOCUMENTS_SUBMITTED')                           AS documentsSubmitted,
+          SUM(status = 'EMPLOYEE_CLARIFICATION_REQUIRED')               AS clarificationsRaised
+        FROM claims
+      `;
+      approvalQuery = `
+        SELECT
+          COUNT(DISTINCT CASE WHEN action_taken='APPROVED'    THEN claim_id END) AS approvedToday,
+          COUNT(DISTINCT CASE WHEN action_taken='HR_REJECTED' THEN claim_id END) AS rejectedToday,
+          (SELECT COALESCE(SUM(c.amount), 0)
+           FROM approvals a2
+           JOIN claims c ON c.id = a2.claim_id
+           WHERE a2.approver_role = 'HR'
+             AND a2.action_taken  = 'APPROVED'
+             AND DATE(a2.approved_at) = CURDATE()) AS claimsValueToday
+        FROM approvals
+        WHERE approver_role = 'HR'
+          AND DATE(approved_at) = CURDATE()
+      `;
+      params = { queue: [], approval: [] };
     }
 
-    const [countsRows] = await db.promise().query(queryCounts, params);
-    const counts = countsRows[0];
+    const [[queueRow]] = await db.promise().query(queueQuery, params.queue);
+    const [[approvalRow]] = await db.promise().query(approvalQuery, params.approval);
 
-    const [valueRows] = await db.promise().query(queryValue, params);
-    const totalClaimsValue = valueRows[0].claimsValueToday;
+    const cards = {
+      assignedRequests:    Number(queueRow.assignedRequests    || 0),
+      pendingApprovals:    Number(queueRow.pendingApprovals    || 0),
+      waitingDocuments:    Number(queueRow.waitingDocuments    || 0),
+      documentsSubmitted:  Number(queueRow.documentsSubmitted  || 0),
+      clarificationsRaised:Number(queueRow.clarificationsRaised|| 0),
+      approvedToday:       Number(approvalRow.approvedToday    || 0),
+      rejectedToday:       Number(approvalRow.rejectedToday    || 0),
+      claimsValueToday:    Number(approvalRow.claimsValueToday || 0)
+    };
 
     res.json({
-      pendingCount: Number(counts.pendingCount),
-      approvedCount: Number(counts.approvedCount),
-      rejectedCount: Number(counts.rejectedCount),
-      totalClaimsValue: Number(totalClaimsValue)
+      // Full spec-defined shape
+      cards,
+      // Flat backward-compat aliases so existing frontend bindings keep working
+      pendingCount:     cards.pendingApprovals,
+      approvedCount:    cards.approvedToday,
+      rejectedCount:    cards.rejectedToday,
+      totalClaimsValue: cards.claimsValueToday
     });
+
   } catch (error) {
     console.error('HR Dashboard Stats Fetch Error:', error);
     res.status(500).json({ message: 'Server error retrieving HR dashboard statistics' });
   }
 });
+
+
 
 /**
  * @route   POST /api/files/upload-checkup-docs/:id

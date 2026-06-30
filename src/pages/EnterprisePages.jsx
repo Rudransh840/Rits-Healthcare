@@ -1518,10 +1518,14 @@ const formatClarificationDate = (dateString) => {
 export const ApproveRejectPage = () => {
   const [requests, setRequests] = useState([]);
   const [dashboardStats, setDashboardStats] = useState({
-    pendingCount: 0,
-    approvedCount: 0,
-    rejectedCount: 0,
-    totalClaimsValue: 0
+    pendingApprovals:     0,
+    approvedToday:        0,
+    rejectedToday:        0,
+    claimsValueToday:     0,
+    waitingDocuments:     0,
+    documentsSubmitted:   0,
+    clarificationsRaised: 0,
+    assignedRequests:     0
   });
 
   const [search, setSearch] = useState('');
@@ -1529,6 +1533,7 @@ export const ApproveRejectPage = () => {
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [filterHospital, setFilterHospital] = useState('ALL');
   const [filterDate, setFilterDate] = useState('');
+  const [hospitalOptions, setHospitalOptions] = useState([]); // loaded from Hospital Master
   const [remarks, setRemarks] = useState('');
   const [selectedReq, setSelectedReq] = useState(null);
   const [clarifyDialogOpen, setClarifyDialogOpen] = useState(false);
@@ -1676,19 +1681,20 @@ export const ApproveRejectPage = () => {
           id: String(claim.id || claim._id),
           empId: claim.uploadedBy || 'N/A',
           name: claim.employeeName || claim.uploadedBy || 'Employee',
-          designation: 'Enterprise Staff',
-          type: claim.claimType || 'MEDICAL_BILL',
+          type: claim.claimType || 'N/A',
           hospital: claim.hospitalName || 'N/A',
           amount: claim.claimAmount || 0,
           date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
           status: raw,
           rawStatus: raw,
-          priority: 'MEDIUM',
-          summary: claim.remarks || 'Medical reimbursement claim submission.',
+          priority: claim.priority || 'MEDIUM',
+          summary: claim.remarks || '',
           attachments: claim.filename ? [{ name: claim.filename, path: claim.filepath }] : [],
           approvalDate: claim.approvalDate ? new Date(claim.approvalDate).toISOString().split('T')[0] : '',
           checkupDate: claim.checkupDate || null,
           spouseName: claim.spouseName || 'N/A',
+          state: claim.state || '',
+          city: claim.city || '',
           clarificationRemarks: claim.clarificationRemarks || claim.clarification_remarks || '',
           employee_clarification_response: claim.employee_clarification_response || '',
           clarification_response_date: claim.clarification_response_date || null,
@@ -1712,20 +1718,50 @@ export const ApproveRejectPage = () => {
   const fetchDashboardStats = async () => {
     try {
       const res = await apiClient.get('/api/files/hr-dashboard-stats');
+      // Prefer the full cards shape; fall back to flat compat fields
+      const c = res.data.cards || {};
       setDashboardStats({
-        pendingCount: res.data.pendingCount || 0,
-        approvedCount: res.data.approvedCount || 0,
-        rejectedCount: res.data.rejectedCount || 0,
-        totalClaimsValue: res.data.totalClaimsValue || 0
+        pendingApprovals:     c.pendingApprovals     ?? res.data.pendingCount     ?? 0,
+        approvedToday:        c.approvedToday        ?? res.data.approvedCount    ?? 0,
+        rejectedToday:        c.rejectedToday        ?? res.data.rejectedCount    ?? 0,
+        claimsValueToday:     c.claimsValueToday     ?? res.data.totalClaimsValue ?? 0,
+        waitingDocuments:     c.waitingDocuments     ?? 0,
+        documentsSubmitted:   c.documentsSubmitted   ?? 0,
+        clarificationsRaised: c.clarificationsRaised ?? 0,
+        assignedRequests:     c.assignedRequests     ?? 0
       });
     } catch (err) {
       console.error('Error fetching dashboard stats:', err);
     }
   };
 
+  // Load active hospitals from Hospital Master for the filter dropdown
+  const loadHospitalOptions = async () => {
+    try {
+      const res = await apiClient.get('/api/hospitals');
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const active = (res.data || []).filter(h => {
+        if (!h.valid_till) return true;
+        return new Date(h.valid_till) >= today;
+      });
+      setHospitalOptions(active);
+    } catch (err) {
+      console.error('Error loading hospital options:', err);
+    }
+  };
+
   useEffect(() => {
     fetchRequests();
     fetchDashboardStats();
+    loadHospitalOptions();
+
+    // Auto-refresh dashboard stats every 30 seconds
+    const statsInterval = setInterval(() => {
+      fetchDashboardStats();
+    }, 30000);
+
+    return () => clearInterval(statsInterval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1815,33 +1851,104 @@ export const ApproveRejectPage = () => {
   };
 
   const handleExport = () => {
-    setToastMsg("Exporting approval reports to Excel/PDF format...");
-    setToastOpen(true);
+    try {
+      const rows = filteredRequests.map(r => ({
+        'Claim ID': r.id,
+        'Employee ID': r.empId,
+        'Employee Name': r.name,
+        'Category': r.type,
+        'Hospital': r.hospital,
+        'Amount (₹)': r.amount,
+        'Date': r.date,
+        'Status': r.rawStatus,
+        'Priority': r.priority
+      }));
+      if (rows.length === 0) {
+        setToastMsg('No records to export for the current filter selection.');
+        setToastSeverity('warning');
+        setToastOpen(true);
+        return;
+      }
+      const headers = Object.keys(rows[0]);
+      const csvLines = [
+        headers.join(','),
+        ...rows.map(row =>
+          headers.map(h => `"${String(row[h] ?? '').replace(/"/g, '""')}"`).join(',')
+        )
+      ];
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `HR_Claims_Export_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setToastMsg(`Exported ${rows.length} record${rows.length !== 1 ? 's' : ''} successfully.`);
+      setToastSeverity('success');
+      setToastOpen(true);
+    } catch (err) {
+      console.error('Export error:', err);
+      setToastMsg('Export failed. Please try again.');
+      setToastSeverity('error');
+      setToastOpen(true);
+    }
   };
 
-  // Stats Calculations
-  const pendingLabel = 'Pending Requests';
+  // Stats labels
+  const pendingLabel  = 'Pending Requests';
   const approvedLabel = 'Approved Today';
-  const rejectedLabel = 'Rejected Requests';
+  const rejectedLabel = 'Rejected Today';
 
-  const pendingRequestsCount = dashboardStats.pendingCount;
-  const approvedTodayCount = dashboardStats.approvedCount;
-  const rejectedRequestsCount = dashboardStats.rejectedCount;
-  const totalClaimsValue = dashboardStats.totalClaimsValue;
+  // Dashboard card values — all sourced from SQL via fetchDashboardStats
+  const pendingRequestsCount  = dashboardStats.pendingApprovals;
+  const approvedTodayCount    = dashboardStats.approvedToday;
+  const rejectedRequestsCount = dashboardStats.rejectedToday;
+  const totalClaimsValue      = dashboardStats.claimsValueToday;
 
-  // Categorized List filters
+  // Dynamic Category options — derived from SQL-backed requests, deduplicated
+  const categoryOptions = [...new Set(requests.map(r => r.type).filter(Boolean))].sort();
+
+  // Dynamic Status options — grouped by workflow stage
+  const STATUS_FILTER_OPTIONS = [
+    { value: 'PENDING',       label: 'Pending Approval' },
+    { value: 'DOCS SUBMITTED', label: 'Docs Submitted – Verify' },
+    { value: 'WAITING DOCS',  label: 'Waiting for Documents' },
+    { value: 'APPROVED',      label: 'Approved' },
+    { value: 'REJECTED',      label: 'Rejected' },
+    { value: 'UNDER REVIEW',  label: 'Under Review' },
+  ].filter(opt => {
+    return requests.some(r => {
+      if (opt.value === 'PENDING')        return ['PENDING'].includes(r.rawStatus);
+      if (opt.value === 'DOCS SUBMITTED') return ['DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING'].includes(r.rawStatus);
+      if (opt.value === 'WAITING DOCS')  return ['WAITING_DOCUMENT_UPLOAD'].includes(r.rawStatus);
+      if (opt.value === 'APPROVED')      return ['HR_APPROVED','FINANCE_APPROVED','PAID'].includes(r.rawStatus);
+      if (opt.value === 'REJECTED')      return ['HR_REJECTED','FINANCE_REJECTED','REJECTED'].includes(r.rawStatus);
+      if (opt.value === 'UNDER REVIEW')  return ['CLARIFICATION_REQUIRED','EMPLOYEE_CLARIFICATION_REQUIRED'].includes(r.rawStatus);
+      return false;
+    });
+  });
+
   const filteredRequests = requests.filter(r => {
     const matchesSearch = r.name.toLowerCase().includes(search.toLowerCase()) ||
       r.empId.includes(search) ||
       r.id.toLowerCase().includes(search.toLowerCase());
     const matchesCategory = filterCategory === 'ALL' || r.type === filterCategory;
 
-    // Completely separated status matching logic for HR mode
+    // Status matching — each filter value maps to its workflow stage
     let matchesStatus = false;
     if (filterStatus === 'ALL') {
       matchesStatus = true;
     } else if (filterStatus === 'PENDING') {
-      matchesStatus = ['PENDING', 'HR_VERIFICATION_PENDING', 'DOCUMENTS_SUBMITTED'].includes(r.rawStatus);
+      // Initial approval queue: only claims awaiting the first HR decision
+      matchesStatus = ['PENDING'].includes(r.rawStatus);
+    } else if (filterStatus === 'DOCS SUBMITTED') {
+      // Document verification queue: employee has uploaded, HR needs to verify
+      matchesStatus = ['DOCUMENTS_SUBMITTED', 'HR_VERIFICATION_PENDING'].includes(r.rawStatus);
+    } else if (filterStatus === 'WAITING DOCS') {
+      // Monitoring queue: HR approved, waiting for employee to upload documents
+      matchesStatus = ['WAITING_DOCUMENT_UPLOAD'].includes(r.rawStatus);
     } else if (filterStatus === 'APPROVED') {
       matchesStatus = ['HR_APPROVED', 'FINANCE_APPROVED', 'PAID'].includes(r.rawStatus);
     } else if (filterStatus === 'REJECTED') {
@@ -1857,11 +1964,14 @@ export const ApproveRejectPage = () => {
     return matchesSearch && matchesCategory && matchesStatus && matchesHospital && matchesDate;
   });
 
+  // Default table view — only the initial approval queue (PENDING)
+  // WAITING_DOCUMENT_UPLOAD → monitoring only, not actionable here
+  // DOCUMENTS_SUBMITTED / HR_VERIFICATION_PENDING → verification queue, shown via filter
   const displayClaims = filteredRequests.filter(r => {
     if (filterStatus === 'ALL') {
-      return ['PENDING', 'HR_VERIFICATION_PENDING', 'DOCUMENTS_SUBMITTED'].includes(r.rawStatus);
+      return ['PENDING'].includes(r.rawStatus);
     }
-    return true; // Use dropdown filter matchesStatus selection
+    return true;
   });
 
   return (
@@ -2090,7 +2200,7 @@ export const ApproveRejectPage = () => {
               />
             </Grid>
 
-            {/* Category Dropdown */}
+            {/* Category Dropdown — dynamic from SQL-backed requests */}
             <Grid item xs={6} sm={4} md={1.7}>
               <FormControl fullWidth size="small">
                 <InputLabel sx={{ fontSize: '0.85rem' }}>Category</InputLabel>
@@ -2101,14 +2211,14 @@ export const ApproveRejectPage = () => {
                   sx={{ fontSize: '0.82rem' }}
                 >
                   <MenuItem value="ALL" sx={{ fontSize: '0.82rem' }}>All Categories</MenuItem>
-                  <MenuItem value="Health Checkup" sx={{ fontSize: '0.82rem' }}>Health Checkup</MenuItem>
-                  <MenuItem value="Medical Bill Reimburse" sx={{ fontSize: '0.82rem' }}>Medical Bill</MenuItem>
-                  <MenuItem value="Lab Report Review" sx={{ fontSize: '0.82rem' }}>Lab Report</MenuItem>
+                  {categoryOptions.map((cat) => (
+                    <MenuItem key={cat} value={cat} sx={{ fontSize: '0.82rem' }}>{cat}</MenuItem>
+                  ))}
                 </Select>
               </FormControl>
             </Grid>
 
-            {/* Status Dropdown */}
+            {/* Status Dropdown — dynamic from SQL-backed requests */}
             <Grid item xs={6} sm={4} md={1.7}>
               <FormControl fullWidth size="small">
                 <InputLabel sx={{ fontSize: '0.85rem' }}>Status</InputLabel>
@@ -2119,10 +2229,9 @@ export const ApproveRejectPage = () => {
                   sx={{ fontSize: '0.82rem' }}
                 >
                   <MenuItem value="ALL" sx={{ fontSize: '0.82rem' }}>All Statuses</MenuItem>
-                  <MenuItem value="PENDING" sx={{ fontSize: '0.82rem' }}>Pending</MenuItem>
-                  <MenuItem value="APPROVED" sx={{ fontSize: '0.82rem' }}>Approved</MenuItem>
-                  <MenuItem value="REJECTED" sx={{ fontSize: '0.82rem' }}>Rejected</MenuItem>
-                  <MenuItem value="UNDER REVIEW" sx={{ fontSize: '0.82rem' }}>Under Review</MenuItem>
+                  {STATUS_FILTER_OPTIONS.map((opt) => (
+                    <MenuItem key={opt.value} value={opt.value} sx={{ fontSize: '0.82rem' }}>{opt.label}</MenuItem>
+                  ))}
                 </Select>
               </FormControl>
             </Grid>
@@ -2138,11 +2247,11 @@ export const ApproveRejectPage = () => {
                   sx={{ fontSize: '0.82rem' }}
                 >
                   <MenuItem value="ALL" sx={{ fontSize: '0.82rem' }}>All Hospitals</MenuItem>
-                  <MenuItem value="Fortis Gurugram" sx={{ fontSize: '0.82rem' }}>Fortis Gurugram</MenuItem>
-                  <MenuItem value="Max Saket" sx={{ fontSize: '0.82rem' }}>Max Saket</MenuItem>
-                  <MenuItem value="Medanta Medicity" sx={{ fontSize: '0.82rem' }}>Medanta Medicity</MenuItem>
-                  <MenuItem value="Sir Ganga Ram Hospital" sx={{ fontSize: '0.82rem' }}>Sir Ganga Ram</MenuItem>
-                  <MenuItem value="Apollo Indraprastha" sx={{ fontSize: '0.82rem' }}>Apollo Delhi</MenuItem>
+                  {hospitalOptions.map((h) => (
+                    <MenuItem key={h.id} value={h.hospital_name} sx={{ fontSize: '0.82rem' }}>
+                      {h.hospital_name}
+                    </MenuItem>
+                  ))}
                 </Select>
               </FormControl>
             </Grid>
