@@ -265,7 +265,7 @@ router.get('/current', verifyToken, async (req, res) => {
 
     // 2. Fetch employee details
     const [employees] = await db.promise().query(
-      `SELECT employee_id, name, gender, dob, blood_group, phone AS mobile, email, address, department 
+      `SELECT employee_id, name, gender, dob, blood_group, phone AS mobile, email, address, department, intercom_number 
        FROM employees WHERE employee_id = ?`,
       [resolvedId]
     );
