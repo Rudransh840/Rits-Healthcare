@@ -1756,26 +1756,6 @@ export const HrWaitingDocsPage = () => {
               </IconButton>
             </Box>
 
-            {selectedReq.rawStatus === 'HR_VERIFICATION_PENDING' && (
-              <Box sx={{ mx: 3, mt: 3, mb: -1.5 }}>
-                <Chip
-                  label="Clarification Resubmitted - Updated Files"
-                  color="warning"
-                  variant="filled"
-                  icon={<FilePresent />}
-                  sx={{
-                    fontWeight: 800,
-                    fontSize: '0.72rem',
-                    textTransform: 'uppercase',
-                    borderRadius: 1.5,
-                    px: 1,
-                    bgcolor: '#FFF5E6',
-                    color: '#D35400',
-                    border: '1px solid rgba(211,84,0,0.15)'
-                  }}
-                />
-              </Box>
-            )}
 
             {/* Content */}
             <Box sx={{ flex: 1, overflowY: 'auto', p: 3 }}>
@@ -1786,6 +1766,60 @@ export const HrWaitingDocsPage = () => {
                 </Typography>
                 <ClaimTimeline status={selectedReq.rawStatus || selectedReq.status} claimType={selectedReq.claimType || selectedReq.type || 'Health Checkup'} />
               </Box>
+
+              {/* Clarification Resubmitted Banner */}
+              {selectedReq.rawStatus === 'HR_VERIFICATION_PENDING' && (
+                <Box sx={{ position: 'relative', mb: 2.5, display: 'flex' }}>
+                  <Chip
+                    label="Clarification Resubmitted - Updated Files"
+                    color="warning"
+                    variant="filled"
+                    icon={<FilePresent />}
+                    sx={{
+                      fontWeight: 800,
+                      fontSize: '0.72rem',
+                      textTransform: 'uppercase',
+                      borderRadius: 1.5,
+                      px: 1,
+                      bgcolor: '#FFF5E6',
+                      color: '#D35400',
+                      border: '1px solid rgba(211,84,0,0.15)',
+                      width: '100%',
+                      justifyContent: 'flex-start',
+                      '& .MuiChip-label': { width: '100%', textAlign: 'left' }
+                    }}
+                  />
+                </Box>
+              )}
+
+              {/* Employee Response (Clarification History) */}
+              {selectedReq.clarification_response_date && (
+                <Box sx={{ p: 2, bgcolor: '#FFFBF0', borderLeft: '4px solid #E67E22', borderRadius: 2.5, mb: 2.5, border: '1px solid rgba(230,126,34,0.12)' }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#D35400', mb: 1.5, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    Clarification History
+                  </Typography>
+                  <Stack spacing={1.5}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" display="block">HR CLARIFICATION REQUEST</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50', fontStyle: 'italic', bgcolor: 'rgba(0,0,0,0.02)', p: 1, borderRadius: 1, whiteSpace: 'pre-wrap' }}>
+                        "{selectedReq.clarificationRemarks || 'No remarks provided.'}"
+                      </Typography>
+                    </Box>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE CLARIFICATION RESPONSE</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50', bgcolor: 'rgba(230,126,34,0.03)', p: 1, borderRadius: 1, whiteSpace: 'pre-wrap' }}>
+                        {(selectedReq.employee_clarification_response && selectedReq.employee_clarification_response.trim()) ? selectedReq.employee_clarification_response.trim() : 'No response provided'}
+                      </Typography>
+                    </Box>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" display="block">CLARIFICATION RESPONSE DATE</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
+                        {formatClarificationDate(selectedReq.clarification_response_date)}
+                      </Typography>
+                    </Box>
+                  </Stack>
+                </Box>
+              )}
 
               {/* Section 1 – Request Information */}
               <Box sx={{ mb: 2.5 }}>
@@ -1863,34 +1897,6 @@ export const HrWaitingDocsPage = () => {
                   </Box>
                 </Card>
               </Box>
-
-              {selectedReq.clarification_response_date && (
-                <Box sx={{ p: 2, bgcolor: '#FFFBF0', borderLeft: '4px solid #E67E22', borderRadius: 2.5, mb: 2.5, border: '1px solid rgba(230,126,34,0.12)' }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#D35400', mb: 1.5, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    Clarification History
-                  </Typography>
-                  <Stack spacing={1.5}>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" display="block">HR CLARIFICATION REQUEST</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50', fontStyle: 'italic', bgcolor: 'rgba(0,0,0,0.02)', p: 1, borderRadius: 1, whiteSpace: 'pre-wrap' }}>
-                        "{selectedReq.clarificationRemarks || 'No remarks provided.'}"
-                      </Typography>
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE CLARIFICATION RESPONSE</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50', bgcolor: 'rgba(230,126,34,0.03)', p: 1, borderRadius: 1, whiteSpace: 'pre-wrap' }}>
-                        {(selectedReq.employee_clarification_response && selectedReq.employee_clarification_response.trim()) ? selectedReq.employee_clarification_response.trim() : 'No response provided'}
-                      </Typography>
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" display="block">CLARIFICATION RESPONSE DATE</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
-                        {formatClarificationDate(selectedReq.clarification_response_date)}
-                      </Typography>
-                    </Box>
-                  </Stack>
-                </Box>
-              )}
 
               {/* Section 2 - Uploaded Documents */}
               <Box sx={{ mb: 2.5 }}>
