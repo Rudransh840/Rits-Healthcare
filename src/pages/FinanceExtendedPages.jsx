@@ -9,10 +9,6 @@ import {
   Box,
   TextField,
   Button,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
   Table,
   TableBody,
   TableCell,
@@ -24,7 +20,6 @@ import {
   Snackbar,
   IconButton,
   Stack,
-  Checkbox,
   Tooltip,
   Dialog,
   DialogTitle,
@@ -51,10 +46,6 @@ import {
   AccountBalanceWallet,
   HourglassEmpty,
   Visibility,
-  Cancel,
-  LocalHospital,
-  Event,
-  People,
   FilterList,
   HelpOutlined,
   ChevronRight,
@@ -162,7 +153,7 @@ export const FinanceExtendedDashboard = () => {
     { label: 'Finance Dashboard', path: '/finance/dashboard', active: true },
     { label: 'Review Queue', path: '/finance/reimbursement-review', active: false },
     { label: 'Voucher Management', path: '/finance/vouchers', active: false },
-    { label: 'Payments', path: '/finance/settlement', active: false }
+    { label: 'Payment History', path: '/finance/history', active: false }
   ];
 
   const workloadGroups = {
@@ -191,7 +182,7 @@ export const FinanceExtendedDashboard = () => {
   const workloadMeta = {
     FINANCE_REVIEW_PENDING: { label: 'Pending Review', color: '#F39C12', link: '/finance/reimbursement-review', desc: 'Claims approved by HR, awaiting finance validation and audit' },
     VOUCHER_GENERATED: { label: 'Voucher Generated', color: '#3498DB', link: '/finance/vouchers', desc: 'Vouchers created by preparer and ready to be pushed to SAP' },
-    SENT_TO_SAP: { label: 'Sent to SAP', color: '#9B59B6', link: '/finance/process', desc: 'Vouchers dispatched to SAP ERP, waiting bank settlement confirmation' },
+    SENT_TO_SAP: { label: 'Sent to SAP', color: '#9B59B6', link: '/finance/history', desc: 'Vouchers dispatched to SAP ERP, waiting bank settlement confirmation' },
     PAID: { label: 'Paid', color: '#2ECC71', link: '/finance/history', desc: 'Disbursements settled, bank reference generated, and payments released' }
   };
 
@@ -667,198 +658,7 @@ export const FinancePendingPage = () => {
   );
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ── 2. PROCESS PAYMENTS PAGE ─────────────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────────────────────
-export const FinanceProcessPage = () => {
-  const [claims, setClaims] = useState([]);
-  const [toastMsg, setToastMsg] = useState('');
-  const [toastOpen, setToastOpen] = useState(false);
-  const [selectedClaim, setSelectedClaim] = useState(null);
-  const [openDialog, setOpenDialog] = useState(false);
-  const [paymentDestination, setPaymentDestination] = useState('EMPLOYEE');
 
-  const fetchProcessClaims = async () => {
-    try {
-      const allRes = await apiClient.get('/api/files/all');
-      const filesAll = allRes.data || [];
-
-      const res = await apiClient.get('/api/finance/payments');
-      const mapped = res.data.map(claim => {
-        const rawDbStatus = claim.claim_status || 'PENDING';
-        let internalStatus = 'PENDING';
-        if (claim.payment_status === 'PAID') {
-          internalStatus = 'COMPLETED';
-        } else {
-          internalStatus = 'APPROVED';
-        }
-
-        const matchingFile = filesAll.find(f => String(f.id) === String(claim.claim_id));
-        const enrichedClaim = {
-          ...claim,
-          hr_recommended_amount: matchingFile ? matchingFile.hrRecommendedAmount : claim.hr_recommended_amount,
-          admissible_amount: matchingFile ? matchingFile.admissibleAmount : claim.admissible_amount,
-        };
-
-        return {
-          id: String(claim.claim_id),
-          empId: claim.employee_code || 'N/A',
-          name: claim.employee_name || 'Employee',
-          designation: 'Enterprise Staff',
-          type: claim.claim_type || 'MEDICAL_BILL',
-          hospital: claim.hospital_name || 'RITES HQ Dispensary',
-          amount: getApprovedAmount(enrichedClaim),
-          requested_amount: Number(claim.amount || 0),
-          hr_recommended_amount: enrichedClaim.hr_recommended_amount,
-          admissible_amount: enrichedClaim.admissible_amount,
-          paid_amount: claim.paid_amount,
-          date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
-          status: internalStatus,
-          rawStatus: rawDbStatus,
-          priority: 'MEDIUM',
-          bankAcc: '50100' + String(claim.claim_id).padStart(4, '0'),
-          ifsc: 'HDFC0000240',
-          remarks: claim.remarks || ''
-        };
-      });
-      setClaims(mapped.filter(c => c.rawStatus === 'VOUCHER_GENERATED' || c.rawStatus === 'FINANCE_APPROVED'));
-    } catch (err) {
-      console.error('Error fetching process claims:', err);
-      setClaims([]);
-    }
-  };
-
-  useEffect(() => {
-    fetchProcessClaims();
-  }, []);
-
-  const handleAction = async (id, actionType, dest = 'EMPLOYEE') => {
-    try {
-      await apiClient.put(`/api/files/approve/${id}`, {
-        status: actionType === 'RELEASE' ? 'PAID' : 'REJECTED',
-        remarks: actionType === 'RELEASE' ? 'Payment released' : 'Payment rejected',
-        payment_destination: dest
-      });
-      setToastMsg(`Claim ${id} payment processed and marked as ${actionType === 'RELEASE' ? 'PAID' : 'REJECTED'}.`);
-      setToastOpen(true);
-      fetchProcessClaims();
-    } catch (err) {
-      console.error('Error processing claim payment:', err);
-      setToastMsg('Failed to process payment');
-      setToastOpen(true);
-    }
-  };
-
-  return (
-    <DashboardLayout title="Electronic Fund Disbursements">
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
-        <Box sx={{ background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', borderRadius: 3, p: 3, color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.08)' }}>
-          <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>Process Claims Payments</Typography>
-          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>Initiate immediate bank transfer clearances and settle executive health program expenses.</Typography>
-        </Box>
-
-        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', overflow: 'hidden' }}>
-          <TableContainer>
-            <Table size="medium">
-              <TableHead sx={{ bgcolor: '#0A1E36' }}>
-                <TableRow>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Request ID</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Payee Target</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Bank Account Details</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Approved Net Value</TableCell>
-                  <TableCell align="center" sx={{ color: '#fff', fontWeight: 700 }}>Action Actions</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {claims.length > 0 ? (
-                  claims.map((row) => (
-                    <TableRow key={row.id} hover>
-                      <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
-                      <TableCell sx={{ fontWeight: 600 }}>{row.name}</TableCell>
-                      <TableCell>{row.bankAcc} (IFSC: {row.ifsc})</TableCell>
-                      <TableCell sx={{ fontWeight: 700 }}>{formatCurrency(row.amount)}</TableCell>
-                      <TableCell align="center">
-                        <Stack direction="row" spacing={1.5} justifyContent="center">
-                          <Button size="small" variant="contained" color="success" onClick={() => { setSelectedClaim(row); setPaymentDestination('EMPLOYEE'); setOpenDialog(true); }} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
-                            Release Payment
-                          </Button>
-                          <Button size="small" variant="outlined" color="error" onClick={() => handleAction(row.id, 'REJECTED')} sx={{ fontSize: '0.7rem', textTransform: 'none', py: 0.25 }}>
-                            Reject Payment
-                          </Button>
-                        </Stack>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={5} align="center" sx={{ py: 6 }}>
-                      <Typography variant="body2" color="text.secondary">All payment batches processed successfully.</Typography>
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Card>
-      </Box>
-
-      {/* Release Payment Dialog */}
-      <Dialog open={openDialog} onClose={() => setOpenDialog(false)} fullWidth maxWidth="xs">
-        {selectedClaim && (
-          <>
-            <DialogTitle sx={{ bgcolor: '#0A1E36', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Typography variant="h6" sx={{ fontWeight: 800 }}>Release Payment: {selectedClaim.id}</Typography>
-              <IconButton size="small" onClick={() => setOpenDialog(false)} sx={{ color: '#fff' }}><Close sx={{ fontSize: 18 }} /></IconButton>
-            </DialogTitle>
-            <DialogContent sx={{ p: 3, mt: 1 }}>
-              <Stack spacing={2.5}>
-                <Box>
-                  <Typography variant="caption" color="text.secondary">PAYEE TARGET</Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{selectedClaim.name}</Typography>
-                </Box>
-                <Box>
-                  <Typography variant="caption" color="text.secondary">BANK DETAILS</Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>Account: {selectedClaim.bankAcc}</Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>IFSC: {selectedClaim.ifsc}</Typography>
-                </Box>
-                <Box>
-                  <Typography variant="caption" color="text.secondary">APPROVED NET VALUE</Typography>
-                  <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#C0392B' }}>{formatCurrency(selectedClaim.amount)}</Typography>
-                </Box>
-                <Box>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Payment Destination</Typography>
-                  <RadioGroup
-                    value={paymentDestination}
-                    onChange={(e) => setPaymentDestination(e.target.value)}
-                  >
-                    <FormControlLabel
-                      value="EMPLOYEE"
-                      control={<Radio />}
-                      label="Employee Reimbursement"
-                    />
-                    <FormControlLabel
-                      value="HOSPITAL"
-                      control={<Radio />}
-                      label="Direct Hospital Payment"
-                    />
-                  </RadioGroup>
-                </Box>
-              </Stack>
-            </DialogContent>
-            <DialogActions sx={{ p: 2, bgcolor: '#F8FAFC' }}>
-              <Button onClick={() => setOpenDialog(false)} variant="outlined" color="inherit" sx={{ textTransform: 'none' }}>Cancel</Button>
-              <Button onClick={() => { handleAction(selectedClaim.id, 'RELEASE', paymentDestination); setOpenDialog(false); }} variant="contained" color="success" sx={{ textTransform: 'none', px: 3, bgcolor: '#27AE60', '&:hover': { bgcolor: '#219653' } }}>Release Payment</Button>
-            </DialogActions>
-          </>
-        )}
-      </Dialog>
-
-      <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
-        <Alert severity="success" onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>{toastMsg}</Alert>
-      </Snackbar>
-    </DashboardLayout>
-  );
-};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ── 3. PAYMENT HISTORY PAGE ──────────────────────────────────────────────────
@@ -984,106 +784,7 @@ export const FinanceHistoryPage = () => {
   );
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ── 4. CLAIM SETTLEMENT PAGE ─────────────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────────────────────
-export const FinanceSettlementPage = () => {
-  const [claims, setClaims] = useState([]);
 
-  const fetchSettlementClaims = async () => {
-    try {
-      const allRes = await apiClient.get('/api/files/all');
-      const filesAll = allRes.data || [];
-
-      const res = await apiClient.get('/api/finance/payments');
-      const mapped = res.data
-        .filter(claim => claim.payment_status === 'PAID')
-        .map(claim => {
-          const matchingFile = filesAll.find(f => String(f.id) === String(claim.claim_id));
-          const enrichedClaim = {
-            ...claim,
-            hr_recommended_amount: matchingFile ? matchingFile.hrRecommendedAmount : claim.hr_recommended_amount,
-            admissible_amount: matchingFile ? matchingFile.admissibleAmount : claim.admissible_amount,
-          };
-
-          const requested = Number(claim.amount || 0);
-          const HRApproved = getApprovedAmount(enrichedClaim);
-          const paid = claim.paid_amount !== null && claim.paid_amount !== undefined ? Number(claim.paid_amount) : 0;
-          return {
-            id: String(claim.claim_id),
-            name: claim.employee_name || 'Employee',
-            requested: requested,
-            HRApproved: HRApproved,
-            paid: paid,
-            date: claim.payment_date ? new Date(claim.payment_date).toISOString().split('T')[0] : (claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : ''),
-            status: 'Settled',
-            payment_destination: claim.payment_destination || 'EMPLOYEE'
-          };
-        });
-      setClaims(mapped);
-    } catch (err) {
-      console.error('Error fetching settlement claims:', err);
-      setClaims([]);
-    }
-  };
-
-  useEffect(() => {
-    fetchSettlementClaims();
-  }, []);
-
-
-  return (
-    <DashboardLayout title="Ledger Claims Settlement Audits">
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
-        <Box sx={{ background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', borderRadius: 3, p: 3, color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.08)' }}>
-          <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>Claim Settlement Auditing</Typography>
-          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>Analyze difference variances between employee requested, HR approved, and treasury settled sums.</Typography>
-        </Box>
-
-        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', overflow: 'hidden' }}>
-          <TableContainer>
-            <Table size="medium">
-              <TableHead sx={{ bgcolor: '#0A1E36' }}>
-                <TableRow>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Request ID</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Employee Payee</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Requested Value</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>HR Approved Value</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Treasury Settled</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Variance</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Settlement Type</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Settlement Date</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Status</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {claims.map((row) => (
-                  <TableRow key={row.id} hover>
-                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>{row.name}</TableCell>
-                    <TableCell>{formatCurrency(row.requested)}</TableCell>
-                    <TableCell>{formatCurrency(row.HRApproved)}</TableCell>
-                    <TableCell sx={{ fontWeight: 700, color: '#1E8449' }}>{formatCurrency(row.paid)}</TableCell>
-                    <TableCell sx={{ color: '#C0392B', fontWeight: 700 }}>
-                      {formatCurrency(row.HRApproved - row.paid)}
-                    </TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>
-                      {row.payment_destination === 'HOSPITAL' ? 'Hospital Direct Settlement' : 'Employee Reimbursement'}
-                    </TableCell>
-                    <TableCell>{row.date}</TableCell>
-                    <TableCell>
-                      <Chip label={row.status} size="small" sx={{ bgcolor: '#E8F8F5', color: '#1E8449', fontWeight: 800, fontSize: '0.64rem' }} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Card>
-      </Box>
-    </DashboardLayout>
-  );
-};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ── 5. EXPORT APPROVED CLAIMS PAGE ───────────────────────────────────────────

@@ -491,9 +491,7 @@ const DashboardLayout = ({ children, title }) => {
                   {renderItem('Reimbursement Queue', '/finance/reimbursement-review', <FactCheck sx={{ fontSize: 18 }} />, true)}
                   {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Pending Reimbursements', '/finance/pending', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
                   {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Voucher Management', '/finance/vouchers', <Assignment sx={{ fontSize: 18 }} />, true)}
-                  {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Process Payments', '/finance/process', <AccountBalanceWallet sx={{ fontSize: 18 }} />, true)}
                   {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Payment History', '/finance/history', <History sx={{ fontSize: 18 }} />, true)}
-                  {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Claim Settlement', '/finance/settlement', <Assignment sx={{ fontSize: 18 }} />, true)}
                   {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Approval History', '/finance/export', <FileDownload sx={{ fontSize: 18 }} />, true)}
                 </List>
               </Collapse>

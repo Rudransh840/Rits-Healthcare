@@ -43,9 +43,7 @@ import {
 import {
   FinanceExtendedDashboard,
   FinancePendingPage,
-  FinanceProcessPage,
   FinanceHistoryPage,
-  FinanceSettlementPage,
   FinanceExportPage,
   FinanceReimbursementReviewPage,
   FinanceVouchersPage,
@@ -102,9 +100,7 @@ function App() {
           {/* New Finance Extended Pages (Role-based Protected Routes for FINANCE and ADMIN only) */}
           <Route path="/finance/reimbursement-review" element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceReimbursementReviewPage /></ProtectedRoute>} />
           <Route path="/finance/pending"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER','ADMIN']}><FinancePendingPage /></ProtectedRoute>} />
-          <Route path="/finance/process"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceProcessPage /></ProtectedRoute>} />
           <Route path="/finance/history"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceHistoryPage /></ProtectedRoute>} />
-          <Route path="/finance/settlement"          element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceSettlementPage /></ProtectedRoute>} />
 
           <Route path="/finance/export"              element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceExportPage /></ProtectedRoute>} />
           <Route path="/finance/vouchers"            element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER',  'ADMIN']}><FinanceVouchersPage /></ProtectedRoute>} />
