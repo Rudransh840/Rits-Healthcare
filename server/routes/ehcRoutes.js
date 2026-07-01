@@ -36,7 +36,7 @@ router.post('/request', verifyToken, async (req, res) => {
 
     // Step 1: Fetch employee from employees
     const [employees] = await db.promise().query(
-      `SELECT employee_id, name, gender, dob, blood_group, phone AS mobile, email, address, department 
+      `SELECT employee_id, name, gender, dob, blood_group, phone AS mobile, email, address, department, intercom_number 
        FROM employees WHERE employee_id = ?`,
       [resolvedId]
     );
@@ -183,8 +183,8 @@ router.post('/request', verifyToken, async (req, res) => {
             employee_id, ehc_year, employee_name, gender, dob, age, blood_group, mobile, email, 
             address, designation, department, employment_placement, category, eligibility_status, 
             request_status, requested_by, request_scope, hospital_id, assigned_hr_id, claim_id,
-            preferred_examination_date
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ELIGIBLE', 'REQUEST_RAISED', ?, ?, ?, ?, ?, ?)`,
+            preferred_examination_date, intercom_number
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ELIGIBLE', 'REQUEST_RAISED', ?, ?, ?, ?, ?, ?, ?)`,
           [
             resolvedId,
             currentYear,
@@ -205,7 +205,8 @@ router.post('/request', verifyToken, async (req, res) => {
             hospitalId,
             assignedHrDbId, // consistent integer id
             claimId,
-            preferredExaminationDate
+            preferredExaminationDate,
+            employee.intercom_number
           ]
         );
       } catch (dbErr) {

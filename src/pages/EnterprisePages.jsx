@@ -2961,7 +2961,7 @@ export const ApproveRejectPage = () => {
                               </Grid>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">INTERCOM NUMBER</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeIntercom || selectedReq.ehcIntercomNumber || 'N/A'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcIntercomNumber || 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={12} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">EMAIL ID</Typography>
