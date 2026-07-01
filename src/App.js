@@ -32,7 +32,6 @@ import {
   EHCReportsPage,
 } from './pages/AdminPages';
 import {
-  HrIssueLetterPage,
   HrClaimHistoryPage,
   HrClarificationRequestsPage,
   HrDepartmentEmployeesPage,
@@ -90,7 +89,6 @@ function App() {
 
           {/* New HR Extended Pages (Role-based Protected Routes for HR and ADMIN only) */}
           <Route path="/hr/waiting-documents"        element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><HrWaitingDocsPage /></ProtectedRoute>} />
-          <Route path="/hr/issue-letter"             element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><HrIssueLetterPage /></ProtectedRoute>} />
           <Route path="/hr/claim-history"            element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><HrClaimHistoryPage /></ProtectedRoute>} />
           <Route path="/hr/clarification-requests"   element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><HrClarificationRequestsPage /></ProtectedRoute>} />
           <Route path="/hr/department-employees"     element={<ProtectedRoute allowedRoles={['HR', 'ADMIN']}><HrDepartmentEmployeesPage /></ProtectedRoute>} />

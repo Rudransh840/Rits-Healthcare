@@ -466,7 +466,6 @@ const DashboardLayout = ({ children, title }) => {
                 <List disablePadding>
                   {renderItem('Approve/Reject Request', '/approve-reject', <FactCheck sx={{ fontSize: 18 }} />, true)}
                   {renderItem('Waiting for Documents', '/hr/waiting-documents', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
-                  {renderItem('Issue Letter', '/hr/issue-letter', <Assignment sx={{ fontSize: 18 }} />, true)}
                   {renderItem('Employee Claim History', '/hr/claim-history', <History sx={{ fontSize: 18 }} />, true)}
                   {renderItem('Clarification Requests', '/hr/clarification-requests', <QuestionAnswer sx={{ fontSize: 18 }} />, true)}
                   {renderItem('Department Employees', '/hr/department-employees', <People sx={{ fontSize: 18 }} />, true)}
