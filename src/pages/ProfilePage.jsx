@@ -428,10 +428,10 @@ const ProfilePage = () => {
                 Enterprise Professional Master Records (EmpData)
               </Typography>
               <Grid container spacing={3} sx={{ bgcolor: '#F8FAFC', p: 1.5, borderRadius: 2 }}>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Role Category" value={profile?.designation || 'EMPLOYEE'} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Employment Placement" value={profile?.placeOfPosting || 'Corporate HQ'} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Joining Date" value={profile?.doj || ''} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Category" value={profile?.empType || 'Regular'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Role Category" value={profile?.designation || 'N/A'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Employment Placement" value={profile?.placeOfPosting || 'N/A'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Joining Date" value={profile?.doj || 'N/A'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Category" value={profile?.empType || 'N/A'} disabled size="small" /></Grid>
               </Grid>
             </Card>
           )}

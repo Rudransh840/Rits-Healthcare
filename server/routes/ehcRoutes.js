@@ -70,23 +70,23 @@ router.post('/request', verifyToken, async (req, res) => {
 
     // Step 3: Implement Correct Age Calculation
     function calculateAge(dob) {
-        if (!dob) return null;
+      if (!dob) return null;
 
-        const birthDate = new Date(dob);
-        const today = new Date();
+      const birthDate = new Date(dob);
+      const today = new Date();
 
-        let age = today.getFullYear() - birthDate.getFullYear();
+      let age = today.getFullYear() - birthDate.getFullYear();
 
-        const monthDiff = today.getMonth() - birthDate.getMonth();
+      const monthDiff = today.getMonth() - birthDate.getMonth();
 
-        if (
-            monthDiff < 0 ||
-            (monthDiff === 0 && today.getDate() < birthDate.getDate())
-        ) {
-            age--;
-        }
+      if (
+        monthDiff < 0 ||
+        (monthDiff === 0 && today.getDate() < birthDate.getDate())
+      ) {
+        age--;
+      }
 
-        return age;
+      return age;
     }
 
     const calculatedAge = calculateAge(employee.dob);
@@ -107,20 +107,20 @@ router.post('/request', verifyToken, async (req, res) => {
     if (isNaN(prefDate.getTime())) {
       return res.status(400).json({ success: false, message: 'Invalid preferred examination date.' });
     }
-    
+
     // Normalize dates to midnight
-    prefDate.setHours(0,0,0,0);
+    prefDate.setHours(0, 0, 0, 0);
     const today = new Date();
-    today.setHours(0,0,0,0);
-    
+    today.setHours(0, 0, 0, 0);
+
     if (prefDate < today) {
       return res.status(400).json({ success: false, message: 'Preferred examination date cannot be in the past.' });
     }
-    
+
     const maxDate = new Date();
     maxDate.setDate(maxDate.getDate() + 365);
-    maxDate.setHours(0,0,0,0);
-    
+    maxDate.setHours(0, 0, 0, 0);
+
     if (prefDate > maxDate) {
       return res.status(400).json({ success: false, message: 'Preferred examination date cannot be more than 365 days in the future.' });
     }
@@ -150,7 +150,7 @@ router.post('/request', verifyToken, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Hospital city mismatch' });
     }
 
-    if (hospital.valid_till && new Date(hospital.valid_till) < new Date().setHours(0,0,0,0)) {
+    if (hospital.valid_till && new Date(hospital.valid_till) < new Date().setHours(0, 0, 0, 0)) {
       return res.status(400).json({ success: false, message: 'Selected hospital empanelment has expired' });
     }
 
@@ -184,7 +184,7 @@ router.post('/request', verifyToken, async (req, res) => {
             address, designation, department, employment_placement, category, eligibility_status, 
             request_status, requested_by, request_scope, hospital_id, assigned_hr_id, claim_id,
             preferred_examination_date
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ELIGIBLE', 'REQUEST_RAISED', ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ELIGIBLE', 'REQUEST_RAISED', ?, ?, ?, ?, ?, ?)`,
           [
             resolvedId,
             currentYear,

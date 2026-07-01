@@ -122,26 +122,6 @@ const parseParticipants = (scope) => {
   });
 };
 
-// Helper to return extended employee details matching reference design
-const getExtendedEmployeeDetails = (empId, dbEmail, dbCreatedAt) => {
-  if (empId === '200') {
-    return {
-      dateOfJoining: '2023-08-21',
-      grade: 'E1',
-      location: 'Delhi',
-      intercom: '100145',
-      email: dbEmail || 'rudra.kumar@rites.com'
-    };
-  }
-  const joinDate = dbCreatedAt ? new Date(dbCreatedAt).toLocaleDateString('en-CA') : '2024-01-15';
-  return {
-    dateOfJoining: joinDate,
-    grade: 'E2',
-    location: 'Delhi',
-    intercom: '100146',
-    email: dbEmail || 'employee@rites.com'
-  };
-};
 
 // Helper to format dates to DD-MM-YYYY format
 const formatToDMY = (dateString) => {
@@ -2898,13 +2878,9 @@ export const ApproveRejectPage = () => {
                 )}
 
                 {/* Structured Redesigned EHC Console (Only for Health Checkup) */}
+                {/* Structured Redesigned EHC Console (Only for Health Checkup) */}
                 {selectedReq.type === 'Health Checkup' && (() => {
-                  const extDetails = getExtendedEmployeeDetails(
-                    selectedReq.employeeCode || selectedReq.empId, 
-                    selectedReq.employeeEmail, 
-                    selectedReq.createdAt
-                  );
-                  const displayAge = selectedReq.ehcAge || calculateAge(selectedReq.employeeDob || selectedReq.ehcDob) || '—';
+                  const displayAge = selectedReq.ehcAge || calculateAge(selectedReq.employeeDob || selectedReq.ehcDob) || 'N/A';
                   const participantsList = buildParticipantsList(
                     selectedReq.ehcRequestScope,
                     selectedReq.employeeName || selectedReq.ehcEmployeeName || selectedReq.name,
@@ -2929,67 +2905,67 @@ export const ApproveRejectPage = () => {
                             <Grid container spacing={2.5}>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE NAME</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeName || selectedReq.ehcEmployeeName || selectedReq.name}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeName || selectedReq.ehcEmployeeName || selectedReq.name || 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">DOB</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeDob || selectedReq.ehcDob || '—'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeDob || selectedReq.ehcDob || 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">EMPLOYMENT STATUS</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcCategory || 'Regular'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcCategory || 'N/A'}</Typography>
                               </Grid>
                               
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE ID</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>#{selectedReq.employeeCode || selectedReq.empId}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeCode || selectedReq.empId ? `#${selectedReq.employeeCode || selectedReq.empId}` : 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">AGE</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{displayAge} Years</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{displayAge !== 'N/A' ? `${displayAge} Years` : 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">DATE OF JOINING</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{extDetails.dateOfJoining}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeDateOfJoining || 'N/A'}</Typography>
                               </Grid>
 
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">DESIGNATION</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcDesignation || '—'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcDesignation || 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">GENDER</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeGender || selectedReq.ehcGender || '—'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeGender || selectedReq.ehcGender || 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">GRADE</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{extDetails.grade}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeGrade || 'N/A'}</Typography>
                               </Grid>
 
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">DEPARTMENT</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeDepartment || selectedReq.ehcDepartment || '—'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeDepartment || selectedReq.ehcDepartment || 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">MOBILE NUMBER</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeePhone || selectedReq.ehcMobile || '—'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeePhone || selectedReq.ehcMobile || 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">LOCATION</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{extDetails.location}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeLocation || 'N/A'}</Typography>
                               </Grid>
 
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">DIVISION / UNIT</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcEmploymentPlacement || '—'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcEmploymentPlacement || 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">INTERCOM NUMBER</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{extDetails.intercom}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeIntercom || selectedReq.ehcIntercomNumber || 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={12} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">EMAIL ID</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50', wordBreak: 'break-all' }}>{extDetails.email}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50', wordBreak: 'break-all' }}>{selectedReq.employeeEmail || selectedReq.email || 'N/A'}</Typography>
                               </Grid>
                             </Grid>
                           </Card>

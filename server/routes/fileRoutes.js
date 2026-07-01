@@ -146,7 +146,10 @@ const mapClaim = (row, userRole, claimApprovals = [], claimDocs = []) => {
     employeeDob: row.employeeDob || '',
     employeeGender: row.employeeGender || '',
     employeeDepartment: row.employeeDepartment || '',
-    employeeEmail: row.employeeEmail || '',
+    employeeEmail: row.employeeEmail || 'N/A',
+    employeeIntercom: row.employeeIntercom || 'N/A',
+    employeeDateOfJoining: row.employeeDateOfJoining || 'N/A',
+    ehcIntercomNumber: row.ehcIntercomNumber || 'N/A',
     lastEhcDate: row.lastEhcDate || '',
     dependents: row.dependents || []
   };
@@ -422,12 +425,42 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'AD
           WHEN c.document_url LIKE '%.png' THEN 'image/png'
           WHEN c.document_url LIKE '%.jpg' OR c.document_url LIKE '%.jpeg' THEN 'image/jpeg'
           ELSE 'application/octet-stream'
-        END AS filetype
+        END AS filetype,
+        m.employee_name AS ehcEmployeeName,
+        m.gender AS ehcGender,
+        DATE_FORMAT(m.dob, "%Y-%m-%d") AS ehcDob,
+        m.age AS ehcAge,
+        m.mobile AS ehcMobile,
+        m.designation AS ehcDesignation,
+        m.department AS ehcDepartment,
+        m.employment_placement AS ehcEmploymentPlacement,
+        m.category AS ehcCategory,
+        DATE_FORMAT(m.preferred_examination_date, "%Y-%m-%d") AS ehcPreferredExaminationDate,
+        m.request_scope AS ehcRequestScope,
+        m.ehc_year AS ehcYear,
+        DATE_FORMAT(m.created_at, "%Y-%m-%d") AS ehcRequestDate,
+        m.intercom_number AS ehcIntercomNumber,
+        h.address AS hospitalAddress,
+        h.valid_till AS hospitalValidTill,
+        h.hospital_code AS hospitalCode,
+        e.employee_id AS employeeCode,
+        e.phone AS employeePhone,
+        DATE_FORMAT(e.dob, "%Y-%m-%d") AS employeeDob,
+        e.gender AS employeeGender,
+        e.department AS employeeDepartment,
+        e.email AS employeeEmail,
+        e.intercom_number AS employeeIntercom,
+        DATE_FORMAT(e.created_at, "%Y-%m-%d") AS employeeDateOfJoining,
+        (SELECT DATE_FORMAT(m2.created_at, "%Y-%m-%d") 
+         FROM ehc_master m2 
+         WHERE m2.employee_id = e.employee_id AND m2.ehc_year < m.ehc_year 
+         ORDER BY m2.ehc_year DESC LIMIT 1) AS lastEhcDate
       FROM claims c
       JOIN employees e ON c.employee_id = e.employee_id
       LEFT JOIN payments p ON c.id = p.claim_id
       LEFT JOIN vouchers v ON c.id = v.claim_id
       LEFT JOIN ehc_master m ON c.id = m.claim_id
+      LEFT JOIN hospitals h ON c.hospital_id = h.id
       LEFT JOIN employees hr ON c.assigned_hr_id = hr.id
       LEFT JOIN employees fin ON c.assigned_finance_preparer_id = fin.id
       LEFT JOIN (
@@ -943,6 +976,7 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'
         m.request_scope AS ehcRequestScope,
         m.ehc_year AS ehcYear,
         DATE_FORMAT(m.created_at, "%Y-%m-%d") AS ehcRequestDate,
+        m.intercom_number AS ehcIntercomNumber,
         h.address AS hospitalAddress,
         h.valid_till AS hospitalValidTill,
         h.hospital_code AS hospitalCode,
@@ -951,6 +985,9 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'
         DATE_FORMAT(e.dob, "%Y-%m-%d") AS employeeDob,
         e.gender AS employeeGender,
         e.department AS employeeDepartment,
+        e.email AS employeeEmail,
+        e.intercom_number AS employeeIntercom,
+        DATE_FORMAT(e.created_at, "%Y-%m-%d") AS employeeDateOfJoining,
         (SELECT DATE_FORMAT(m2.created_at, "%Y-%m-%d") 
          FROM ehc_master m2 
          WHERE m2.employee_id = e.employee_id AND m2.ehc_year < m.ehc_year 
@@ -1790,6 +1827,7 @@ router.get('/claims/:id', verifyToken, async (req, res) => {
         m.request_scope AS ehcRequestScope,
         m.ehc_year AS ehcYear,
         DATE_FORMAT(m.created_at, "%Y-%m-%d") AS ehcRequestDate,
+        m.intercom_number AS ehcIntercomNumber,
         h.address AS hospitalAddress,
         h.valid_till AS hospitalValidTill,
         h.hospital_code AS hospitalCode,
@@ -1799,6 +1837,8 @@ router.get('/claims/:id', verifyToken, async (req, res) => {
         e.gender AS employeeGender,
         e.department AS employeeDepartment,
         e.email AS employeeEmail,
+        e.intercom_number AS employeeIntercom,
+        DATE_FORMAT(e.created_at, "%Y-%m-%d") AS employeeDateOfJoining,
         (SELECT DATE_FORMAT(m2.created_at, "%Y-%m-%d") 
          FROM ehc_master m2 
          WHERE m2.employee_id = e.employee_id AND m2.ehc_year < m.ehc_year 
