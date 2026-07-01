@@ -4615,7 +4615,6 @@ export const ResolveClarificationPage = () => {
   const [loading, setLoading] = useState(true);
   const [billFile, setBillFile] = useState(null);
   const [summaryFile, setSummaryFile] = useState(null);
-  const [additionalFile, setAdditionalFile] = useState(null);
   const [responseRemarks, setResponseRemarks] = useState('');
   const [checkupDate, setCheckupDate] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -4658,7 +4657,6 @@ export const ResolveClarificationPage = () => {
       fd.append('checkupDate', checkupDate);
       fd.append('responseRemarks', responseRemarks);
       if (claim?.hospitalName) fd.append('hospitalName', claim.hospitalName);
-      if (additionalFile) fd.append('additionalDoc', additionalFile);
 
       await apiClient.post(`/api/files/upload-checkup-docs/${claimId}`, fd, {
         headers: { 'Content-Type': 'multipart/form-data' }
@@ -4869,21 +4867,6 @@ export const ResolveClarificationPage = () => {
                         {summaryFile ? summaryFile.name : 'Click to upload Summary Report'}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">PDF, JPG, PNG (max 10MB)</Typography>
-                    </Box>
-                  </Box>
-
-                  {/* Additional Supporting Document */}
-                  <Box>
-                    <Typography variant="body2" fontWeight={600} color="#7F8C8D" sx={{ mb: 1 }}>
-                      Additional Supporting Document <span style={{ color: '#7F8C8D', fontSize: '0.75rem' }}>(Optional)</span>
-                    </Typography>
-                    <Box sx={{ border: '1px dashed #CBD5E0', borderRadius: 2, p: 2, textAlign: 'center', bgcolor: additionalFile ? '#F0FFF4' : '#FAFAFA', cursor: 'pointer', '&:hover': { borderColor: '#7F8C8D' } }}
-                      onClick={() => document.getElementById('additional-upload').click()}>
-                      <input id="additional-upload" type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={e => setAdditionalFile(e.target.files[0])} />
-                      <CloudUpload sx={{ fontSize: 24, color: additionalFile ? '#1E8449' : '#CBD5E0', mb: 0.5 }} />
-                      <Typography variant="body2" color={additionalFile ? '#1E8449' : 'text.secondary'}>
-                        {additionalFile ? additionalFile.name : 'Click to upload additional document'}
-                      </Typography>
                     </Box>
                   </Box>
                 </Stack>

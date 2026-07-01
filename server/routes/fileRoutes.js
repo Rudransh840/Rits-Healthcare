@@ -685,8 +685,7 @@ router.get('/hr-dashboard-stats', verifyToken, authorizeRoles('HR', 'ADMIN'), as
  */
 router.post('/upload-checkup-docs/:id', verifyToken, upload.fields([
   { name: 'bill', maxCount: 1 },
-  { name: 'summaryReport', maxCount: 1 },
-  { name: 'additionalDoc', maxCount: 1 }
+  { name: 'summaryReport', maxCount: 1 }
 ]), async (req, res) => {
   const { id } = req.params;
   const { checkupDate, spouseName, hospitalName, responseRemarks } = req.body;
@@ -783,14 +782,6 @@ console.log("REQ USER:", req.user);
       );
     }
 
-    // Store optional additional document if provided
-    if (req.files && req.files.additionalDoc && req.files.additionalDoc[0]) {
-      const addlFile = req.files.additionalDoc[0];
-      await db.promise().query(
-        'INSERT INTO documents (claim_id, file_name, file_path, uploaded_by) VALUES (?, ?, ?, ?)',
-        [id, addlFile.filename, `/uploads/${addlFile.filename}`, req.user.id]
-      );
-    }
 
     if (claim.claim_type === 'Health Checkup' || claim.claimType === 'Health Checkup') {
       const currentYear = new Date().getFullYear();
