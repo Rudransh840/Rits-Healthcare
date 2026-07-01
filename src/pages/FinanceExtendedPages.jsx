@@ -1169,170 +1169,243 @@ export const FinanceExportPage = () => {
     }
   };
 
+  const today = new Date();
+  const lastExportDate = `${String(today.getDate()).padStart(2,'0')} ${today.toLocaleString('en-IN',{month:'short'})} ${today.getFullYear()}`;
+
+  const reportFeatures = [
+    'Claims approved by you',
+    'Executive Health Checkup only',
+    'Optional date filters',
+    'Secure server-side generation',
+    'Excel (.xlsx) format',
+    'Generated in real time',
+  ];
+
   return (
     <DashboardLayout title="Approval History">
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%', py: 1 }}>
+      <Box sx={{ width: '100%', py: 1 }}>
+
         {/* Page Header */}
-        <Box sx={{ mb: 1 }}>
-          <Typography variant="h5" sx={{ fontWeight: 800, color: '#0A1E36', mb: 0.5 }}>
+        <Box sx={{ mb: 4 }}>
+          <Typography sx={{ fontWeight: 800, color: '#0A1E36', mb: 0.5, fontSize: '32px', lineHeight: 1.2 }}>
             Approval History
           </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Export claims and voucher history assigned to you.
+          <Typography sx={{ color: '#6B7280', fontSize: '16px' }}>
+            Export claims approved by you as an Excel report.
           </Typography>
         </Box>
 
-        {/* Main Export Card */}
-        <Card 
-          variant="outlined" 
-          sx={{ 
-            borderRadius: '16px', 
-            borderColor: 'rgba(0,0,0,0.08)', 
-            boxShadow: '0 8px 25px rgba(0,0,0,0.08)', 
-            maxWidth: 850, 
-            width: { xs: '100%', sm: '90%', md: '100%' }, 
-            mx: 'auto' 
-          }}
-        >
-          {/* Card Header with Icon */}
-          <Box 
-            sx={{ 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: 1.5, 
-              p: 3, 
-              borderBottom: '1px solid rgba(0,0,0,0.08)', 
-              bgcolor: '#F8FAFC' 
-            }}
-          >
-            <FileDownload sx={{ color: '#0A3D62', fontSize: '1.4rem' }} />
-            <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0A1E36' }}>
-              Export Approval History
-            </Typography>
+        {/* Summary Cards Row */}
+        <Grid container spacing={3} sx={{ mb: 4 }}>
+          {[
+            { icon: '📄', label: 'CLAIMS AVAILABLE', value: 'Your Claims', sub: 'All time approvals' },
+            { icon: '📅', label: 'LAST EXPORT', value: lastExportDate, sub: 'Today' },
+            { icon: '📥', label: 'EXPORT FORMAT', value: 'Excel (.xlsx)', sub: 'Microsoft Excel' },
+          ].map((card, idx) => (
+            <Grid item xs={12} sm={4} key={idx}>
+              <Card variant="outlined" sx={{
+                borderRadius: '16px',
+                border: '1px solid rgba(0,0,0,0.08)',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.04)',
+                p: 3,
+                bgcolor: '#FFFFFF',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 2.5
+              }}>
+                <Box sx={{ fontSize: '2.2rem', lineHeight: 1 }}>{card.icon}</Box>
+                <Box>
+                  <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: 0.5, mb: 0.3 }}>{card.label}</Typography>
+                  <Typography sx={{ fontWeight: 800, color: '#0A1E36', fontSize: '20px', lineHeight: 1.2 }}>{card.value}</Typography>
+                  <Typography sx={{ fontSize: '12px', color: '#9CA3AF', mt: 0.2 }}>{card.sub}</Typography>
+                </Box>
+              </Card>
+            </Grid>
+          ))}
+        </Grid>
+
+        {/* Filter Card */}
+        <Card variant="outlined" sx={{
+          borderRadius: '16px',
+          border: '1px solid rgba(0,0,0,0.08)',
+          boxShadow: '0 8px 25px rgba(0,0,0,0.06)',
+          mb: 3,
+          bgcolor: '#FFFFFF',
+          overflow: 'hidden'
+        }}>
+          {/* Card Header */}
+          <Box sx={{ px: 3, py: 2.5, borderBottom: '1px solid rgba(0,0,0,0.06)', bgcolor: '#F8FAFC', display: 'flex', alignItems: 'center', gap: 1.5 }}>
+            <Box sx={{ bgcolor: '#0A3D62', borderRadius: '8px', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <FileDownload sx={{ color: '#fff', fontSize: 18 }} />
+            </Box>
+            <Box>
+              <Typography sx={{ fontWeight: 800, color: '#0A1E36', fontSize: '16px' }}>
+                📊 Export Approval History
+              </Typography>
+              <Typography sx={{ fontSize: '12px', color: '#6B7280' }}>
+                Export Executive Health Checkup approvals assigned to you.
+              </Typography>
+            </Box>
           </Box>
 
-          <CardContent sx={{ p: 4 }}>
+          <Box sx={{ p: 3 }}>
             <form onSubmit={handleExport}>
-              <Stack spacing={3}>
-                <Grid container spacing={3}>
-                  <Grid item xs={12} sm={6}>
-                    <TextField
-                      fullWidth
-                      type="date"
-                      label="From Date"
-                      value={fromDate}
-                      onChange={(e) => setFromDate(e.target.value)}
-                      InputLabelProps={{ shrink: true }}
-                    />
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <TextField
-                      fullWidth
-                      type="date"
-                      label="To Date"
-                      value={toDate}
-                      onChange={(e) => setToDate(e.target.value)}
-                      InputLabelProps={{ shrink: true }}
-                    />
-                  </Grid>
+              <Grid container spacing={2.5} alignItems="center">
+                {/* From Date */}
+                <Grid item xs={12} sm={4}>
+                  <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#374151', mb: 0.8 }}>
+                    From Date
+                  </Typography>
+                  <TextField
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
+                    size="small"
+                    fullWidth
+                    InputLabelProps={{ shrink: true }}
+                    sx={{
+                      '& .MuiOutlinedInput-root': {
+                        borderRadius: '10px',
+                        bgcolor: '#F9FAFB',
+                        '&:hover fieldset': { borderColor: '#0A3D62' },
+                        '&.Mui-focused fieldset': { borderColor: '#0A3D62' }
+                      }
+                    }}
+                  />
                 </Grid>
 
-                <Button 
-                  type="submit" 
-                  fullWidth 
-                  variant="contained" 
-                  disabled={exporting} 
-                  startIcon={exporting ? <CircularProgress size={20} color="inherit" /> : <FileDownload />} 
-                  sx={{ 
-                    bgcolor: '#0A3D62', 
-                    color: '#FFFFFF',
-                    '&:hover': { bgcolor: '#0056B3' },
-                    fontWeight: 700, 
-                    height: '52px', 
-                    borderRadius: '12px',
-                    fontSize: '0.95rem',
-                    textTransform: 'none',
-                    boxShadow: 'none'
-                  }}
-                >
-                  {exporting ? 'Exporting...' : 'Export Approval History'}
-                </Button>
-              </Stack>
+                {/* To Date */}
+                <Grid item xs={12} sm={4}>
+                  <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#374151', mb: 0.8 }}>
+                    To Date
+                  </Typography>
+                  <TextField
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => setToDate(e.target.value)}
+                    size="small"
+                    fullWidth
+                    InputLabelProps={{ shrink: true }}
+                    sx={{
+                      '& .MuiOutlinedInput-root': {
+                        borderRadius: '10px',
+                        bgcolor: '#F9FAFB',
+                        '&:hover fieldset': { borderColor: '#0A3D62' },
+                        '&.Mui-focused fieldset': { borderColor: '#0A3D62' }
+                      }
+                    }}
+                  />
+                </Grid>
+
+                {/* Export Format + Button */}
+                <Grid item xs={12} sm={4}>
+                  <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#374151', mb: 0.8 }}>
+                    Export Format
+                  </Typography>
+                  <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
+                    <Box sx={{
+                      flex: 1,
+                      border: '1px solid rgba(0,0,0,0.15)',
+                      borderRadius: '10px',
+                      bgcolor: '#F9FAFB',
+                      px: 1.5,
+                      py: 0.88,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 1
+                    }}>
+                      <Box sx={{ fontSize: '14px' }}>📊</Box>
+                      <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#374151' }}>Excel (.xlsx)</Typography>
+                    </Box>
+                    <Button
+                      type="submit"
+                      variant="contained"
+                      disabled={exporting}
+                      startIcon={exporting ? <CircularProgress size={16} color="inherit" /> : <FileDownload />}
+                      sx={{
+                        bgcolor: '#0A3D62',
+                        color: '#FFFFFF',
+                        '&:hover': { bgcolor: '#0056B3' },
+                        fontWeight: 700,
+                        px: 2.5,
+                        py: 1,
+                        borderRadius: '10px',
+                        textTransform: 'none',
+                        fontSize: '13px',
+                        whiteSpace: 'nowrap',
+                        boxShadow: 'none',
+                        flexShrink: 0
+                      }}
+                    >
+                      {exporting ? 'Exporting...' : '⬇ Export'}
+                    </Button>
+                  </Box>
+                </Grid>
+              </Grid>
             </form>
 
-            {/* Empty State Illustration Inline */}
+            {/* Empty State */}
             {noClaimsFound && (
-              <Box
-                sx={{
-                  mt: 4,
-                  p: 4,
-                  borderRadius: '12px',
-                  bgcolor: '#F8FAFC',
-                  border: '1px dashed #BDC3C7',
-                  textAlign: 'center',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 1
-                }}
-              >
-                <FolderOff sx={{ fontSize: 48, color: '#7F8C8D', mb: 1 }} />
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#2C3E50' }}>
+              <Box sx={{
+                mt: 3,
+                p: 3,
+                borderRadius: '12px',
+                bgcolor: '#FEF9EF',
+                border: '1px dashed #F59E0B',
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 0.8
+              }}>
+                <FolderOff sx={{ fontSize: 40, color: '#D97706', mb: 0.5 }} />
+                <Typography sx={{ fontWeight: 800, color: '#92400E', fontSize: '15px' }}>
                   No Approval History Found
                 </Typography>
-                <Typography variant="body2" sx={{ color: '#7F8C8D', maxWidth: 400 }}>
+                <Typography sx={{ color: '#78350F', fontSize: '13px', maxWidth: 380 }}>
                   There are no claims or vouchers matching the selected criteria.
                 </Typography>
               </Box>
             )}
-          </CardContent>
+          </Box>
         </Card>
 
-        {/* Report Information Panel */}
-        <Card 
-          variant="outlined" 
-          sx={{ 
-            borderRadius: '16px', 
-            borderColor: 'rgba(0,0,0,0.08)', 
-            maxWidth: 850, 
-            width: { xs: '100%', sm: '90%', md: '100%' }, 
-            mx: 'auto', 
-            bgcolor: '#EBF5FB',
-            boxShadow: '0 4px 15px rgba(0,0,0,0.02)'
-          }}
-        >
-          <CardContent sx={{ p: 4 }}>
-            <Typography 
-              variant="subtitle2" 
-              sx={{ 
-                fontWeight: 800, 
-                color: '#0A3D62', 
-                mb: 2.5, 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: 1 
-              }}
-            >
-              <InfoOutlined fontSize="small" /> Report Information
+        {/* Report Includes Card */}
+        <Card variant="outlined" sx={{
+          borderRadius: '16px',
+          border: '1px solid rgba(0,0,0,0.08)',
+          boxShadow: '0 4px 12px rgba(0,0,0,0.04)',
+          mb: 3,
+          bgcolor: '#FFFFFF',
+          overflow: 'hidden'
+        }}>
+          <Box sx={{ px: 3, py: 2.5, borderBottom: '1px solid rgba(0,0,0,0.06)', bgcolor: '#F8FAFC', display: 'flex', alignItems: 'center', gap: 1 }}>
+            <InfoOutlined sx={{ color: '#0A3D62', fontSize: 18 }} />
+            <Typography sx={{ fontWeight: 800, color: '#0A1E36', fontSize: '16px' }}>
+              ℹ Report Includes
             </Typography>
-            <Grid container spacing={2.5}>
-              {[
-                'Only claims approved by you',
-                'Executive Health Checkup claims only',
-                'Backend secured',
-                'Optional date filtering',
-                'Excel (.xlsx)'
-              ].map((text, idx) => (
-                <Grid item xs={12} sm={6} key={idx} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                  <CheckCircle sx={{ color: '#0056B3', fontSize: '1.2rem' }} />
-                  <Typography variant="body2" sx={{ color: '#2C3E50', fontWeight: 600 }}>
-                    {text}
-                  </Typography>
-                </Grid>
+          </Box>
+          <Box sx={{ p: 3 }}>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
+              {reportFeatures.map((feature, idx) => (
+                <Box key={idx} sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 0.8,
+                  bgcolor: '#F0FDF4',
+                  border: '1px solid #BBF7D0',
+                  borderRadius: '8px',
+                  px: 1.5,
+                  py: 0.75,
+                }}>
+                  <CheckCircle sx={{ color: '#16A34A', fontSize: 16 }} />
+                  <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#166534' }}>{feature}</Typography>
+                </Box>
               ))}
-            </Grid>
-          </CardContent>
+            </Box>
+          </Box>
         </Card>
+
       </Box>
 
       <Snackbar open={toast.open} autoHideDuration={4000} onClose={() => setToast({ ...toast, open: false })}>
