@@ -1732,6 +1732,21 @@ export const ApproveRejectPage = () => {
   const [hospitalOptions, setHospitalOptions] = useState([]); // loaded from Hospital Master
   const [remarks, setRemarks] = useState('');
   const [selectedReq, setSelectedReq] = useState(null);
+  const [approvedParticipants, setApprovedParticipants] = useState({});
+
+  useEffect(() => {
+    if (selectedReq && selectedReq.type === 'Health Checkup') {
+      const parts = parseParticipants(selectedReq.ehcApprovedScope || selectedReq.ehcRequestScope);
+      const initialMap = {};
+      parts.forEach(p => {
+        initialMap[p.toLowerCase()] = true;
+      });
+      setApprovedParticipants(initialMap);
+    } else {
+      setApprovedParticipants({});
+    }
+  }, [selectedReq]);
+
   const [clarifyDialogOpen, setClarifyDialogOpen] = useState(false);
   const [rejectionDialogOpen, setRejectionDialogOpen] = useState(false);
 
@@ -1913,6 +1928,7 @@ export const ApproveRejectPage = () => {
           ehcCategory: claim.ehcCategory || '',
           ehcPreferredExaminationDate: claim.ehcPreferredExaminationDate || '',
           ehcRequestScope: claim.ehcRequestScope || '',
+          ehcApprovedScope: claim.ehcApprovedScope || '',
           ehcYear: claim.ehcYear || '',
           ehcRequestDate: claim.ehcRequestDate || '',
           hospitalName: claim.hospitalName || 'N/A',
@@ -2014,9 +2030,15 @@ export const ApproveRejectPage = () => {
   const handleAction = async (status) => {
     if (!selectedReq) return;
     try {
+      const approvedScopeList = Object.keys(approvedParticipants)
+        .filter(k => approvedParticipants[k])
+        .map(k => k.toUpperCase());
+      const approvedScopeStr = approvedScopeList.join(',');
+
       await apiClient.put(`/api/files/approve/${selectedReq.id}`, {
         status,
-        remarks
+        remarks,
+        approvedScope: approvedScopeStr
       });
       setToastSeverity('success');
       setToastMsg(`Application ${selectedReq.id} has been successfully updated to ${status.toLowerCase()}.`);
@@ -2999,20 +3021,38 @@ export const ApproveRejectPage = () => {
                                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62', fontSize: '0.75rem' }}>DOB</TableCell>
                                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62', fontSize: '0.75rem' }}>GENDER</TableCell>
                                     <TableCell sx={{ fontWeight: 700, color: '#0A3D62', fontSize: '0.75rem' }}>AGE</TableCell>
+                                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62', fontSize: '0.75rem' }}>APPROVED</TableCell>
                                   </TableRow>
                                 </TableHead>
                                 <TableBody>
-                                  {participantsList.map((p, idx) => (
-                                    <TableRow key={idx}>
-                                      <TableCell sx={{ fontSize: '0.75rem' }}>{idx + 1}</TableCell>
-                                      <TableCell sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '0.75rem' }}>{p.name}</TableCell>
-                                      <TableCell sx={{ fontSize: '0.75rem' }}>{p.relationship}</TableCell>
-                                      <TableCell sx={{ fontSize: '0.75rem' }}>{p.type}</TableCell>
-                                      <TableCell sx={{ fontSize: '0.75rem' }}>{formatToDMY(p.dob)}</TableCell>
-                                      <TableCell sx={{ fontSize: '0.75rem' }}>{p.gender}</TableCell>
-                                      <TableCell sx={{ fontSize: '0.75rem' }}>{p.age}</TableCell>
-                                    </TableRow>
-                                  ))}
+                                  {participantsList.map((p, idx) => {
+                                    const key = p.relationship.includes('Self') ? 'self' : p.relationship.toLowerCase();
+                                    return (
+                                      <TableRow key={idx}>
+                                        <TableCell sx={{ fontSize: '0.75rem' }}>{idx + 1}</TableCell>
+                                        <TableCell sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '0.75rem' }}>{p.name}</TableCell>
+                                        <TableCell sx={{ fontSize: '0.75rem' }}>{p.relationship}</TableCell>
+                                        <TableCell sx={{ fontSize: '0.75rem' }}>{p.type}</TableCell>
+                                        <TableCell sx={{ fontSize: '0.75rem' }}>{formatToDMY(p.dob)}</TableCell>
+                                        <TableCell sx={{ fontSize: '0.75rem' }}>{p.gender}</TableCell>
+                                        <TableCell sx={{ fontSize: '0.75rem' }}>{p.age}</TableCell>
+                                        <TableCell sx={{ fontSize: '0.75rem', p: 0.5 }}>
+                                          <Checkbox
+                                            checked={!!approvedParticipants[key]}
+                                            onChange={(e) => {
+                                              setApprovedParticipants(prev => ({
+                                                ...prev,
+                                                [key]: e.target.checked
+                                              }));
+                                            }}
+                                            disabled={selectedReq.rawStatus !== 'PENDING'}
+                                            size="small"
+                                            color="primary"
+                                          />
+                                        </TableCell>
+                                      </TableRow>
+                                    );
+                                  })}
                                 </TableBody>
                               </Table>
                             </TableContainer>
@@ -3737,6 +3777,7 @@ export const UploadCheckupDocsPage = () => {
   const [isHospitalEditable, setIsHospitalEditable] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [loadingClaims, setLoadingClaims] = useState(true);
+  const [dependentsList, setDependentsList] = useState([]);
 
   // Toast / Notification States
   const [toastOpen, setToastOpen] = useState(false);
@@ -3747,6 +3788,35 @@ export const UploadCheckupDocsPage = () => {
     setToastMsg(msg);
     setToastSeverity(severity);
     setToastOpen(true);
+  };
+
+  const getApprovedMembersList = () => {
+    if (!selectedClaim) return [];
+    const scope = selectedClaim.ehcApprovedScope || selectedClaim.ehcRequestScope || 'SELF';
+    const parts = parseParticipants(scope);
+    const result = [];
+    parts.forEach(p => {
+      if (p.toLowerCase() === 'self') {
+        result.push({
+          name: selectedClaim.employeeName || 'Employee',
+          relation: 'Self'
+        });
+      } else {
+        const dep = dependentsList.find(d => d.relationship.toLowerCase() === p.toLowerCase());
+        if (dep) {
+          result.push({
+            name: dep.name,
+            relation: p
+          });
+        } else {
+          result.push({
+            name: '—',
+            relation: p
+          });
+        }
+      }
+    });
+    return result;
   };
 
   const handleViewAttachedFile = async (filepath) => {
@@ -3818,11 +3888,14 @@ export const UploadCheckupDocsPage = () => {
       if (!selectedClaim || !selectedClaim.employeeDbId) {
         setSpouseName('');
         setIsSpouseEditable(true);
+        setDependentsList([]);
         return;
       }
       try {
         const res = await apiClient.get(`/api/employees/${selectedClaim.employeeDbId}/dependants`);
-        const spouse = (res.data || []).find(d => d.relationship === 'Spouse');
+        const deps = res.data || [];
+        setDependentsList(deps);
+        const spouse = deps.find(d => d.relationship === 'Spouse');
         if (spouse && spouse.name) {
           setSpouseName(spouse.name);
           setIsSpouseEditable(false);
@@ -3834,6 +3907,7 @@ export const UploadCheckupDocsPage = () => {
         console.error('Error fetching spouse name:', err);
         setSpouseName('');
         setIsSpouseEditable(true);
+        setDependentsList([]);
       }
     };
     
@@ -4081,6 +4155,46 @@ export const UploadCheckupDocsPage = () => {
                           />
                         </Grid>
                       </Grid>
+
+                      {/* Members Approved for Health Checkup Section */}
+                      <Box sx={{ mb: 4 }}>
+                        <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 2, fontWeight: 700 }}>
+                          Members Approved for Health Checkup
+                        </Typography>
+                        <Box sx={{
+                          bgcolor: '#F8FAFC',
+                          borderRadius: 2.5,
+                          p: 2,
+                          border: '1px solid rgba(0,0,0,0.08)',
+                          width: '100%',
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          gap: 1.5
+                        }}>
+                          {getApprovedMembersList().length > 0 ? (
+                            getApprovedMembersList().map((member, index) => (
+                              <Chip
+                                key={index}
+                                icon={<CheckCircle sx={{ color: '#27AE60 !important', fontSize: 16 }} />}
+                                label={`${member.name} (${member.relation})`}
+                                variant="outlined"
+                                sx={{
+                                  bgcolor: '#FFFFFF',
+                                  borderColor: '#E2E8F0',
+                                  color: '#2C3E50',
+                                  fontWeight: 600,
+                                  borderRadius: '6px',
+                                  '& .MuiChip-label': { px: 1 }
+                                }}
+                              />
+                            ))
+                          ) : (
+                            <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                              No approved members found.
+                            </Typography>
+                          )}
+                        </Box>
+                      </Box>
 
                       <Typography variant="subtitle2" color="#0A3D62" sx={{ mb: 2.5, fontWeight: 700 }}>
                         2. Visit Details & Document Uploads

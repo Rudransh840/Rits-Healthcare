@@ -136,6 +136,7 @@ const mapClaim = (row, userRole, claimApprovals = [], claimDocs = []) => {
     ehcCategory: row.ehcCategory || '',
     ehcPreferredExaminationDate: row.ehcPreferredExaminationDate || '',
     ehcRequestScope: row.ehcRequestScope || '',
+    ehcApprovedScope: row.ehcApprovedScope || '',
     ehcYear: row.ehcYear || '',
     ehcRequestDate: row.ehcRequestDate || '',
     hospitalAddress: row.hospitalAddress || 'N/A',
@@ -376,6 +377,8 @@ router.get('/my-claims', verifyToken, async (req, res) => {
         SUBSTRING_INDEX(c.document_url, '/', -1) AS filename,
         m.assigned_hr_id AS assigned_hr_id,
         m.assigned_finance_id AS assigned_finance_id,
+        m.request_scope AS ehcRequestScope,
+        m.approved_scope AS ehcApprovedScope,
         CASE 
           WHEN c.document_url LIKE '%.pdf' THEN 'application/pdf'
           WHEN c.document_url LIKE '%.png' THEN 'image/png'
@@ -474,6 +477,7 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'AD
         m.category AS ehcCategory,
         DATE_FORMAT(m.preferred_examination_date, "%Y-%m-%d") AS ehcPreferredExaminationDate,
         m.request_scope AS ehcRequestScope,
+        m.approved_scope AS ehcApprovedScope,
         m.ehc_year AS ehcYear,
         DATE_FORMAT(m.created_at, "%Y-%m-%d") AS ehcRequestDate,
         m.intercom_number AS ehcIntercomNumber,
@@ -1023,6 +1027,7 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'
         m.category AS ehcCategory,
         DATE_FORMAT(m.preferred_examination_date, "%Y-%m-%d") AS ehcPreferredExaminationDate,
         m.request_scope AS ehcRequestScope,
+        m.approved_scope AS ehcApprovedScope,
         m.ehc_year AS ehcYear,
         DATE_FORMAT(m.created_at, "%Y-%m-%d") AS ehcRequestDate,
         m.intercom_number AS ehcIntercomNumber,
@@ -1488,10 +1493,24 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         );
         if (ehcMaster) {
           if (ehcMaster.request_status !== newDbStatus) {
-            await connection.query(
-              `UPDATE ehc_master SET request_status = ? WHERE claim_id = ?`,
-              [newDbStatus, id]
-            );
+            let approvedScopeVal = req.body.approvedScope || null;
+            if (newDbStatus === 'WAITING_DOCUMENT_UPLOAD' && !approvedScopeVal) {
+              const [[ehcRec]] = await connection.query('SELECT request_scope FROM ehc_master WHERE claim_id = ?', [id]);
+              if (ehcRec) {
+                approvedScopeVal = ehcRec.request_scope;
+              }
+            }
+            if (approvedScopeVal) {
+              await connection.query(
+                `UPDATE ehc_master SET request_status = ?, approved_scope = ? WHERE claim_id = ?`,
+                [newDbStatus, approvedScopeVal, id]
+              );
+            } else {
+              await connection.query(
+                `UPDATE ehc_master SET request_status = ? WHERE claim_id = ?`,
+                [newDbStatus, id]
+              );
+            }
           }
 
           let shouldInsert = true;
@@ -1885,6 +1904,7 @@ router.get('/claims/:id', verifyToken, async (req, res) => {
         m.category AS ehcCategory,
         DATE_FORMAT(m.preferred_examination_date, "%Y-%m-%d") AS ehcPreferredExaminationDate,
         m.request_scope AS ehcRequestScope,
+        m.approved_scope AS ehcApprovedScope,
         m.ehc_year AS ehcYear,
         DATE_FORMAT(m.created_at, "%Y-%m-%d") AS ehcRequestDate,
         m.intercom_number AS ehcIntercomNumber,

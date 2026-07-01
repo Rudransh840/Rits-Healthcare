@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import Paper from '@mui/material/Paper';
 import { ClaimTimeline } from '../components/ClaimTimeline';
 import {
   Grid,
@@ -53,6 +52,7 @@ import {
   People,
   LocalHospital,
   CloudUpload,
+  CheckCircle,
 } from '@mui/icons-material';
 import DashboardLayout from '../layouts/DashboardLayout';
 import authService, { apiClient } from '../services/authService';
@@ -74,6 +74,18 @@ const formatClarificationDate = (dateString) => {
   hours = hours ? hours : 12;
   const hoursStr = String(hours).padStart(2, '0');
   return `${day}-${month}-${year} ${hoursStr}:${minutes} ${ampm}`;
+};
+
+// Helper to parse participants
+const parseParticipants = (scope) => {
+  if (!scope) return ['Self'];
+  if (scope === 'SELF') return ['Self'];
+  if (scope === 'SELF_AND_SPOUSE') return ['Self', 'Spouse'];
+  
+  return scope.split(',').map(p => {
+    if (p === 'SELF') return 'Self';
+    return p.charAt(0) + p.slice(1).toLowerCase();
+  });
 };
 
 // Helper function for styling priority chips
@@ -1394,6 +1406,53 @@ export const HrWaitingDocsPage = () => {
   const [remarks, setRemarks] = useState('');
   const [recommendationLetter, setRecommendationLetter] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [dependentsList, setDependentsList] = useState([]);
+
+  useEffect(() => {
+    const fetchDependents = async () => {
+      if (!selectedReq || !selectedReq.empId) {
+        setDependentsList([]);
+        return;
+      }
+      try {
+        const res = await apiClient.get(`/api/employees/${selectedReq.empId}/dependants`);
+        setDependentsList(res.data || []);
+      } catch (err) {
+        console.error('Error fetching dependents for HR verification:', err);
+        setDependentsList([]);
+      }
+    };
+    fetchDependents();
+  }, [selectedReq]);
+
+  const getApprovedMembersList = () => {
+    if (!selectedReq) return [];
+    const scope = selectedReq.ehcApprovedScope || selectedReq.ehcRequestScope || 'SELF';
+    const parts = parseParticipants(scope);
+    const result = [];
+    parts.forEach(p => {
+      if (p.toLowerCase() === 'self') {
+        result.push({
+          name: selectedReq.name || 'Employee',
+          relation: 'Self'
+        });
+      } else {
+        const dep = dependentsList.find(d => d.relationship.toLowerCase() === p.toLowerCase());
+        if (dep) {
+          result.push({
+            name: dep.name,
+            relation: p
+          });
+        } else {
+          result.push({
+            name: '—',
+            relation: p
+          });
+        }
+      }
+    });
+    return result;
+  };
 
   // Toast notifications
   const [toastOpen, setToastOpen] = useState(false);
@@ -1431,7 +1490,7 @@ export const HrWaitingDocsPage = () => {
         id: String(claim.id),
         empId: claim.uploadedBy || 'N/A',
         name: claim.employeeName || `Employee (${claim.uploadedBy || 'N/A'})`,
-        department: 'N/A',
+        department: claim.employeeDepartment || 'N/A',
         hospital: claim.hospitalName || 'N/A',
         approvalDate: claim.approvalDate || null,
         checkupDate: claim.checkupDate || null,
@@ -1453,7 +1512,9 @@ export const HrWaitingDocsPage = () => {
         hrRecommendedAmount: claim.hrRecommendedAmount || null,
         hrRemarks: claim.hrRemarks || '',
         assigned_hr_id: claim.assigned_hr_id || null,
-        assigned_finance_id: claim.assigned_finance_id || null
+        assigned_finance_id: claim.assigned_finance_id || null,
+        ehcRequestScope: claim.ehcRequestScope || '',
+        ehcApprovedScope: claim.ehcApprovedScope || ''
       }));
 
       setRequests(displayClaims);
@@ -1895,51 +1956,89 @@ export const HrWaitingDocsPage = () => {
                 <ClaimTimeline status={selectedReq.rawStatus || selectedReq.status} claimType={selectedReq.claimType || selectedReq.type || 'Health Checkup'} />
               </Box>
 
-              {/* Section 1 - Employee Information */}
-              <Box sx={{ mb: 3.5 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
-                  Section 1 – Employee Information
+              {/* Section 1 – Request Information */}
+              <Box sx={{ mb: 2.5 }}>
+                <Typography sx={{ fontWeight: 700, color: '#0A3D62', mb: 1.5, fontSize: '18px' }}>
+                  Section 1 – Request Information
                 </Typography>
-                <Grid container spacing={2.5}>
-                  <Grid item xs={6}>
-                    <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE NAME</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.name}</Typography>
-                  </Grid>
-                  <Grid item xs={6}>
-                    <Typography variant="caption" color="text.secondary" display="block">EMPLOYEE ID</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>#{selectedReq.empId}</Typography>
-                  </Grid>
-                  <Grid item xs={6}>
-                    <Typography variant="caption" color="text.secondary" display="block">DEPARTMENT</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.department}</Typography>
-                  </Grid>
-                  <Grid item xs={6}>
-                    <Typography variant="caption" color="text.secondary" display="block">SPOUSE NAME</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.spouseName}</Typography>
-                  </Grid>
-                  <Grid item xs={6}>
-                    <Typography variant="caption" color="text.secondary" display="block">HOSPITAL NAME</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.hospital}</Typography>
-                  </Grid>
-                  <Grid item xs={6}>
-                    <Typography variant="caption" color="text.secondary" display="block">CHECKUP DATE</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
-                      {selectedReq.checkupDate ? new Date(selectedReq.checkupDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A'}
-                    </Typography>
-                  </Grid>
-                  <Grid item xs={12}>
-                    <Box sx={{ p: 2, bgcolor: '#F8FAFC', borderRadius: 2, border: '1px solid #E2E8F0' }}>
-                      <Typography variant="caption" color="text.secondary" display="block">ORIGINAL CLAIM AMOUNT</Typography>
-                      <Typography variant="h6" sx={{ fontWeight: 800, color: '#C0392B' }}>
-                        {selectedReq.claimAmount > 0 ? formatCurrency(selectedReq.claimAmount) : 'INR 0'}
+                <Card variant="outlined" sx={{ borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', border: '1px solid rgba(0,0,0,0.08)', p: 2, bgcolor: '#FFFFFF' }}>
+                  <Grid container spacing={2}>
+                    <Grid item xs={12} sm={6} md={1.7}>
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '12px', fontWeight: 500, textTransform: 'uppercase' }}>EMPLOYEE NAME</Typography>
+                      <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '16px', mt: 0.5 }}>{selectedReq.name}</Typography>
+                    </Grid>
+                    <Grid item xs={12} sm={6} md={1.7}>
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '12px', fontWeight: 500, textTransform: 'uppercase' }}>EMPLOYEE ID</Typography>
+                      <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '16px', mt: 0.5 }}>#{selectedReq.empId}</Typography>
+                    </Grid>
+                    <Grid item xs={12} sm={6} md={1.7}>
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '12px', fontWeight: 500, textTransform: 'uppercase' }}>DEPARTMENT</Typography>
+                      <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '16px', mt: 0.5 }}>{selectedReq.department}</Typography>
+                    </Grid>
+                    <Grid item xs={12} sm={6} md={1.7}>
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '12px', fontWeight: 500, textTransform: 'uppercase' }}>SPOUSE NAME</Typography>
+                      <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '16px', mt: 0.5 }}>{selectedReq.spouseName || 'N/A'}</Typography>
+                    </Grid>
+                    <Grid item xs={12} sm={6} md={1.7}>
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '12px', fontWeight: 500, textTransform: 'uppercase' }}>HOSPITAL NAME</Typography>
+                      <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '16px', mt: 0.5 }}>{selectedReq.hospital || 'N/A'}</Typography>
+                    </Grid>
+                    <Grid item xs={12} sm={6} md={1.7}>
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '12px', fontWeight: 500, textTransform: 'uppercase' }}>CHECKUP DATE</Typography>
+                      <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '16px', mt: 0.5 }}>
+                        {selectedReq.checkupDate ? new Date(selectedReq.checkupDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A'}
                       </Typography>
-                    </Box>
+                    </Grid>
+                    <Grid item xs={12} md={1.8}>
+                      <Box sx={{ p: 1, bgcolor: '#FFF5F5', borderRadius: 2.5, border: '1px solid #FFCDD2', textAlign: 'center' }}>
+                        <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '10px', fontWeight: 600, textTransform: 'uppercase' }}>CLAIM AMOUNT</Typography>
+                        <Typography sx={{ fontWeight: 800, color: '#C0392B', fontSize: '16px' }}>
+                          {selectedReq.claimAmount > 0 ? formatCurrency(selectedReq.claimAmount) : 'INR 0'}
+                        </Typography>
+                      </Box>
+                    </Grid>
                   </Grid>
-                </Grid>
+                </Card>
+              </Box>
+
+              {/* NEW SECTION: Approved Members for Health Checkup */}
+              <Box sx={{ mb: 2.5 }}>
+                <Typography sx={{ fontWeight: 700, color: '#0A3D62', mb: 1.5, fontSize: '18px' }}>
+                  Approved Members for Health Checkup
+                </Typography>
+                <Card variant="outlined" sx={{ borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', border: '1px solid rgba(0,0,0,0.08)', p: 2, bgcolor: '#F0F4F8' }}>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                    These members were approved by HR for this Executive Health Checkup request.
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                    {getApprovedMembersList().length > 0 ? (
+                      getApprovedMembersList().map((member, index) => (
+                        <Chip
+                          key={index}
+                          icon={<CheckCircle sx={{ color: '#27AE60 !important', fontSize: 16 }} />}
+                          label={`${member.name} (${member.relation})`}
+                          variant="outlined"
+                          sx={{
+                            bgcolor: '#FFFFFF',
+                            borderColor: '#E2E8F0',
+                            color: '#2C3E50',
+                            fontWeight: 600,
+                            borderRadius: '6px',
+                            '& .MuiChip-label': { px: 1 }
+                          }}
+                        />
+                      ))
+                    ) : (
+                      <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                        No approved members found.
+                      </Typography>
+                    )}
+                  </Box>
+                </Card>
               </Box>
 
               {selectedReq.clarification_response_date && (
-                <Box sx={{ p: 2.5, bgcolor: '#FFFBF0', borderLeft: '4px solid #E67E22', borderRadius: 2.5, mb: 3.5, border: '1px solid rgba(230,126,34,0.12)' }}>
+                <Box sx={{ p: 2, bgcolor: '#FFFBF0', borderLeft: '4px solid #E67E22', borderRadius: 2.5, mb: 2.5, border: '1px solid rgba(230,126,34,0.12)' }}>
                   <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#D35400', mb: 1.5, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     Clarification History
                   </Typography>
@@ -1967,197 +2066,163 @@ export const HrWaitingDocsPage = () => {
               )}
 
               {/* Section 2 - Uploaded Documents */}
-              <Box sx={{ mb: 3.5 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
+              <Box sx={{ mb: 2.5 }}>
+                <Typography sx={{ fontWeight: 700, color: '#0A3D62', mb: 1.5, fontSize: '18px' }}>
                   Section 2 – Uploaded Documents
                 </Typography>
-                <Stack spacing={2}>
-                  <Paper
-                    variant="outlined"
-                    sx={{ p: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: 2, bgcolor: '#FFFFFF', borderColor: 'rgba(0,0,0,0.06)' }}
-                  >
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                      <FilePresent sx={{ color: '#0056B3', fontSize: 22 }} />
-                      <Box>
-                        <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }}>
-                          Medical Bill
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          Latest uploaded bill
-                        </Typography>
-                      </Box>
-                    </Box>
-                    <Button
-                      variant="outlined"
-                      size="small"
-                      disabled={!selectedReq.medical_bill}
-                      onClick={() => handleViewFile(selectedReq.medical_bill, 'application/pdf')}
-                      sx={{ textTransform: 'none', fontSize: '0.72rem' }}
-                    >
-                      View Medical Bill
-                    </Button>
-                  </Paper>
-
-                  <Paper
-                    variant="outlined"
-                    sx={{ p: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: 2, bgcolor: '#FFFFFF', borderColor: 'rgba(0,0,0,0.06)' }}
-                  >
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                      <FilePresent sx={{ color: '#0056B3', fontSize: 22 }} />
-                      <Box>
-                        <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }}>
-                          Summary Report
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          Latest summary report
-                        </Typography>
-                      </Box>
-                    </Box>
-                    <Button
-                      variant="outlined"
-                      size="small"
-                      disabled={!selectedReq.summary_report}
-                      onClick={() => handleViewFile(selectedReq.summary_report, 'application/pdf')}
-                      sx={{ textTransform: 'none', fontSize: '0.72rem' }}
-                    >
-                      View Summary Report
-                    </Button>
-                  </Paper>
-                </Stack>
-              </Box>
-
-              {/* Additional Supporting Documents */}
-              <Box sx={{ mb: 3.5 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
-                  Additional Supporting Documents
-                </Typography>
-                {selectedReq.additional_documents && selectedReq.additional_documents.length > 0 ? (
-                  <Stack spacing={1.5}>
-                    {selectedReq.additional_documents.map((doc, idx) => (
-                      <Paper
-                        key={doc.id || idx}
-                        variant="outlined"
-                        sx={{ p: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderRadius: 2, bgcolor: '#FFFFFF', borderColor: 'rgba(0,0,0,0.06)' }}
-                      >
-                        <Box sx={{ flex: 1, minWidth: 0, mr: 1 }}>
-                          <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.78rem', color: '#2C3E50' }} noWrap>
-                            {doc.file_name || `Supporting Document ${idx + 1}`}
+                <Grid container spacing={2}>
+                  <Grid item xs={12} sm={6}>
+                    <Card variant="outlined" sx={{ borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', border: '1px solid rgba(0,0,0,0.08)', p: 2, bgcolor: '#FFFFFF', display: 'flex', flexDirection: 'column', height: '100%' }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
+                        <Typography sx={{ fontSize: 24 }}>📄</Typography>
+                        <Box>
+                          <Typography sx={{ fontWeight: 700, fontSize: '14px', color: '#2C3E50' }}>
+                            Medical Bill
                           </Typography>
                           <Typography variant="caption" color="text.secondary">
-                            Uploaded attachment
+                            Latest uploaded bill
                           </Typography>
                         </Box>
+                      </Box>
+                      <Box sx={{ mt: 'auto' }}>
                         <Button
+                          fullWidth
                           variant="outlined"
-                          size="small"
-                          color="warning"
-                          onClick={() => handleViewFile(doc.file_path, 'application/pdf')}
-                          sx={{ textTransform: 'none', fontSize: '0.72rem' }}
+                          disabled={!selectedReq.medical_bill}
+                          onClick={() => handleViewFile(selectedReq.medical_bill, 'application/pdf')}
+                          sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
                         >
-                          View
+                          View Medical Bill
                         </Button>
-                      </Paper>
-                    ))}
-                  </Stack>
-                ) : (
-                  <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', fontSize: '0.8rem' }}>
-                    No additional supporting documents uploaded.
-                  </Typography>
-                )}
+                      </Box>
+                    </Card>
+                  </Grid>
+
+                  <Grid item xs={12} sm={6}>
+                    <Card variant="outlined" sx={{ borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', border: '1px solid rgba(0,0,0,0.08)', p: 2, bgcolor: '#FFFFFF', display: 'flex', flexDirection: 'column', height: '100%' }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
+                        <Typography sx={{ fontSize: 24 }}>📄</Typography>
+                        <Box>
+                          <Typography sx={{ fontWeight: 700, fontSize: '14px', color: '#2C3E50' }}>
+                            Health Summary Report
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Latest uploaded report
+                          </Typography>
+                        </Box>
+                      </Box>
+                      <Box sx={{ mt: 'auto' }}>
+                        <Button
+                          fullWidth
+                          variant="outlined"
+                          disabled={!selectedReq.summary_report}
+                          onClick={() => handleViewFile(selectedReq.summary_report, 'application/pdf')}
+                          sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
+                        >
+                          View Summary Report
+                        </Button>
+                      </Box>
+                    </Card>
+                  </Grid>
+                </Grid>
               </Box>
 
               {/* Section 3 - HR Verification */}
               <Box sx={{ mb: 2 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0A3D62', mb: 2, borderBottom: '2px solid #F4F6F7', pb: 0.5 }}>
+                <Typography sx={{ fontWeight: 700, color: '#0A3D62', mb: 1.5, fontSize: '18px' }}>
                   Section 3 – HR Verification
                 </Typography>
-                <Stack spacing={2.5}>
-                  <FormControlLabel
-                    control={
-                      <Checkbox
-                        checked={empAcknowledgement}
-                        onChange={(e) => setEmpAcknowledgement(e.target.checked)}
-                        color="success"
-                      />
-                    }
-                    label={
-                      <Typography variant="body2" sx={{ fontWeight: 600, color: '#34495E' }}>
-                        Employee Acknowledgement Received
-                      </Typography>
-                    }
-                  />
-
-                  <FormControlLabel
-                    control={
-                      <Checkbox
-                        checked={hrRecommendationApproved}
-                        onChange={(e) => setHrRecommendationApproved(e.target.checked)}
-                        color="success"
-                      />
-                    }
-                    label={
-                      <Typography variant="body2" sx={{ fontWeight: 600, color: '#34495E' }}>
-                        HR Recommendation Approved
-                      </Typography>
-                    }
-                  />
-
-                  <Box>
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#34495E', mb: 1 }}>
-                      Recommendation Letter Upload (PDF only) <span style={{ color: '#C0392B' }}>*</span>
-                    </Typography>
-                    <Button
-                      variant="outlined"
-                      component="label"
-                      startIcon={<CloudUpload sx={{ fontSize: 16 }} />}
-                      sx={{ textTransform: 'none', width: '100%', py: 1, borderStyle: 'dashed' }}
-                    >
-                      {recommendationLetter ? 'Change Recommendation Letter' : 'Upload Recommendation Letter (PDF)'}
-                      <input
-                        type="file"
-                        hidden
-                        accept="application/pdf"
-                        onChange={(e) => setRecommendationLetter(e.target.files[0])}
-                      />
-                    </Button>
-                    {recommendationLetter && (
-                      <Typography variant="caption" sx={{ display: 'block', mt: 1, color: '#1E8449', fontWeight: 600 }}>
-                        Selected: {recommendationLetter.name} ({Math.round(recommendationLetter.size / 1024)} KB)
-                      </Typography>
-                    )}
-                  </Box>
-
-                  <Box>
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#34495E', mb: 1 }}>
-                      Recommendation Amount (INR) <span style={{ color: '#C0392B' }}>*</span>
-                    </Typography>
-                    <TextField
-                      fullWidth
-                      size="small"
-                      type="number"
-                      placeholder="Enter recommended amount..."
-                      value={recAmount}
-                      onChange={(e) => setRecAmount(e.target.value)}
-                      sx={{ bgcolor: '#FFFFFF' }}
+                <Card variant="outlined" sx={{ borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', border: '1px solid rgba(0,0,0,0.08)', p: 2.5, bgcolor: '#FFFFFF' }}>
+                  <Stack spacing={2}>
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          checked={empAcknowledgement}
+                          onChange={(e) => setEmpAcknowledgement(e.target.checked)}
+                          color="success"
+                        />
+                      }
+                      label={
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: '#34495E' }}>
+                          Employee Acknowledgement Received
+                        </Typography>
+                      }
                     />
-                  </Box>
 
-                  <Box>
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#34495E', mb: 1 }}>
-                      Remarks (Optional)
-                    </Typography>
-                    <TextField
-                      fullWidth
-                      size="small"
-                      placeholder="Add any remarks or audit notes..."
-                      multiline
-                      rows={3}
-                      value={remarks}
-                      onChange={(e) => setRemarks(e.target.value)}
-                      sx={{ bgcolor: '#FFFFFF' }}
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          checked={hrRecommendationApproved}
+                          onChange={(e) => setHrRecommendationApproved(e.target.checked)}
+                          color="success"
+                        />
+                      }
+                      label={
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: '#34495E' }}>
+                          HR Recommendation Approved
+                        </Typography>
+                      }
                     />
-                  </Box>
-                </Stack>
+
+                    <Box>
+                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#34495E', mb: 1 }}>
+                        Recommendation Letter Upload (PDF only) <span style={{ color: '#C0392B' }}>*</span>
+                      </Typography>
+                      <Button
+                        variant="outlined"
+                        component="label"
+                        startIcon={<CloudUpload sx={{ fontSize: 16 }} />}
+                        sx={{ textTransform: 'none', width: '100%', py: 1, borderStyle: 'dashed', borderRadius: '8px' }}
+                      >
+                        {recommendationLetter ? 'Change Recommendation Letter' : 'Upload Recommendation Letter (PDF)'}
+                        <input
+                          type="file"
+                          hidden
+                          accept="application/pdf"
+                          onChange={(e) => setRecommendationLetter(e.target.files[0])}
+                        />
+                      </Button>
+                      {recommendationLetter && (
+                        <Typography variant="caption" sx={{ display: 'block', mt: 1, color: '#1E8449', fontWeight: 600 }}>
+                          Selected: {recommendationLetter.name} ({Math.round(recommendationLetter.size / 1024)} KB)
+                        </Typography>
+                      )}
+                    </Box>
+
+                    <Box>
+                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#34495E', mb: 1 }}>
+                        Recommendation Amount (INR) <span style={{ color: '#C0392B' }}>*</span>
+                      </Typography>
+                      <TextField
+                        fullWidth
+                        size="small"
+                        type="number"
+                        placeholder="Enter recommended amount..."
+                        value={recAmount}
+                        onChange={(e) => setRecAmount(e.target.value)}
+                        sx={{ bgcolor: '#FFFFFF' }}
+                        InputProps={{ sx: { borderRadius: '8px' } }}
+                      />
+                    </Box>
+
+                    <Box>
+                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#34495E', mb: 1 }}>
+                        Remarks (Optional)
+                      </Typography>
+                      <TextField
+                        fullWidth
+                        size="small"
+                        placeholder="Add any remarks or audit notes..."
+                        multiline
+                        rows={2}
+                        value={remarks}
+                        onChange={(e) => setRemarks(e.target.value)}
+                        sx={{ bgcolor: '#FFFFFF' }}
+                        InputProps={{ sx: { borderRadius: '8px' } }}
+                      />
+                    </Box>
+                  </Stack>
+                </Card>
               </Box>
             </Box>
 
