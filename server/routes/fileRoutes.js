@@ -138,9 +138,14 @@ const mapClaim = (row, userRole, claimApprovals = [], claimDocs = []) => {
     ehcRequestScope: row.ehcRequestScope || '',
     ehcYear: row.ehcYear || '',
     ehcRequestDate: row.ehcRequestDate || '',
-    hospitalAddress: row.hospitalAddress || '',
+    hospitalAddress: row.hospitalAddress || 'N/A',
     hospitalValidTill: row.hospitalValidTill || '',
     hospitalCode: row.hospitalCode || '',
+    hospitalCity: row.hospitalCity || 'N/A',
+    hospitalState: row.hospitalState || 'N/A',
+    hospitalCategory: row.hospitalCategory || 'N/A',
+    hospitalPhone: row.hospitalPhone || 'N/A',
+    hospitalEmpanelled: row.hospitalEmpanelled || 'N/A',
     employeeCode: row.employeeCode || '',
     employeePhone: row.employeePhone || '',
     employeeDob: row.employeeDob || '',
@@ -149,10 +154,42 @@ const mapClaim = (row, userRole, claimApprovals = [], claimDocs = []) => {
     employeeEmail: row.employeeEmail || 'N/A',
     employeeIntercom: row.employeeIntercom || 'N/A',
     employeeDateOfJoining: row.employeeDateOfJoining || 'N/A',
+    employeeGrade: row.employeeGrade || 'N/A',
+    employeeLocation: row.employeeLocation || 'N/A',
+    employeeDivision: row.employeeDivision || 'N/A',
+    employeeCategory: row.employeeCategory || 'N/A',
+    employeeDesignation: row.employeeDesignation || 'N/A',
     ehcIntercomNumber: row.ehcIntercomNumber || 'N/A',
     lastEhcDate: row.lastEhcDate || '',
     dependents: row.dependents || []
   };
+
+  const employeeRecord = {
+    designation: row.employeeDesignation || null,
+    email: row.employeeEmail || null,
+    date_of_joining: row.employeeDateOfJoining || null,
+    intercom_number: row.employeeIntercom || null,
+    location: row.employeeLocation || null,
+    division: row.employeeDivision || null,
+    category: row.employeeCategory || null,
+    grade: row.employeeGrade || null
+  };
+  const hospitalRecord = {
+    hospital_name: row.hospitalName || null,
+    hospital_address: row.hospitalAddress || null,
+    hospital_city: row.hospitalCity || null,
+    hospital_state: row.hospitalState || null,
+    hospital_category: row.hospitalCategory || null,
+    hospital_phone: row.hospitalPhone || null,
+    hospital_valid_till: row.hospitalValidTill || null,
+    hospital_code: row.hospitalCode || null
+  };
+
+  console.log("employeeRecord:", employeeRecord);
+  console.log("hospitalRecord:", hospitalRecord);
+  console.log("apiResponse:", mapped);
+
+  return mapped;
 };
 
 /**
@@ -440,9 +477,15 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'AD
         m.ehc_year AS ehcYear,
         DATE_FORMAT(m.created_at, "%Y-%m-%d") AS ehcRequestDate,
         m.intercom_number AS ehcIntercomNumber,
-        h.address AS hospitalAddress,
+        COALESCE(h.hospital_name, c.hospital_name, 'N/A') AS hospitalName,
+        COALESCE(h.address, 'N/A') AS hospitalAddress,
         h.valid_till AS hospitalValidTill,
         h.hospital_code AS hospitalCode,
+        COALESCE(hc.city_name, c.city, 'N/A') AS hospitalCity,
+        COALESCE(hc.state_name, c.state, 'N/A') AS hospitalState,
+        NULL AS hospitalCategory,
+        h.phone AS hospitalPhone,
+        NULL AS hospitalEmpanelled,
         e.employee_id AS employeeCode,
         e.phone AS employeePhone,
         DATE_FORMAT(e.dob, "%Y-%m-%d") AS employeeDob,
@@ -450,7 +493,12 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'AD
         e.department AS employeeDepartment,
         e.email AS employeeEmail,
         e.intercom_number AS employeeIntercom,
-        DATE_FORMAT(e.created_at, "%Y-%m-%d") AS employeeDateOfJoining,
+        DATE_FORMAT(e.date_of_joining, "%Y-%m-%d") AS employeeDateOfJoining,
+        e.designation AS employeeDesignation,
+        e.location AS employeeLocation,
+        e.employment_placement AS employeeDivision,
+        e.category AS employeeCategory,
+        e.grade AS employeeGrade,
         (SELECT DATE_FORMAT(m2.created_at, "%Y-%m-%d") 
          FROM ehc_master m2 
          WHERE m2.employee_id = e.employee_id AND m2.ehc_year < m.ehc_year 
@@ -461,6 +509,7 @@ router.get('/pending', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'AD
       LEFT JOIN vouchers v ON c.id = v.claim_id
       LEFT JOIN ehc_master m ON c.id = m.claim_id
       LEFT JOIN hospitals h ON c.hospital_id = h.id
+      LEFT JOIN cities hc ON h.city_id = hc.id
       LEFT JOIN employees hr ON c.assigned_hr_id = hr.id
       LEFT JOIN employees fin ON c.assigned_finance_preparer_id = fin.id
       LEFT JOIN (
@@ -977,9 +1026,14 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'
         m.ehc_year AS ehcYear,
         DATE_FORMAT(m.created_at, "%Y-%m-%d") AS ehcRequestDate,
         m.intercom_number AS ehcIntercomNumber,
-        h.address AS hospitalAddress,
+        COALESCE(h.address, 'N/A') AS hospitalAddress,
         h.valid_till AS hospitalValidTill,
         h.hospital_code AS hospitalCode,
+        COALESCE(hc.city_name, c.city, 'N/A') AS hospitalCity,
+        COALESCE(hc.state_name, c.state, 'N/A') AS hospitalState,
+        NULL AS hospitalCategory,
+        h.phone AS hospitalPhone,
+        NULL AS hospitalEmpanelled,
         e.employee_id AS employeeCode,
         e.phone AS employeePhone,
         DATE_FORMAT(e.dob, "%Y-%m-%d") AS employeeDob,
@@ -987,7 +1041,12 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'
         e.department AS employeeDepartment,
         e.email AS employeeEmail,
         e.intercom_number AS employeeIntercom,
-        DATE_FORMAT(e.created_at, "%Y-%m-%d") AS employeeDateOfJoining,
+        DATE_FORMAT(e.date_of_joining, "%Y-%m-%d") AS employeeDateOfJoining,
+        e.designation AS employeeDesignation,
+        e.location AS employeeLocation,
+        e.employment_placement AS employeeDivision,
+        e.category AS employeeCategory,
+        e.grade AS employeeGrade,
         (SELECT DATE_FORMAT(m2.created_at, "%Y-%m-%d") 
          FROM ehc_master m2 
          WHERE m2.employee_id = e.employee_id AND m2.ehc_year < m.ehc_year 
@@ -995,6 +1054,7 @@ router.get('/all', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER', 'ADMIN'
       FROM claims c
       JOIN employees e ON c.employee_id = e.employee_id
       LEFT JOIN hospitals h ON c.hospital_id = h.id
+      LEFT JOIN cities hc ON h.city_id = hc.id
       LEFT JOIN payments p ON c.id = p.claim_id
       LEFT JOIN vouchers v ON c.id = v.claim_id
       LEFT JOIN ehc_master m ON c.id = m.claim_id
@@ -1828,9 +1888,15 @@ router.get('/claims/:id', verifyToken, async (req, res) => {
         m.ehc_year AS ehcYear,
         DATE_FORMAT(m.created_at, "%Y-%m-%d") AS ehcRequestDate,
         m.intercom_number AS ehcIntercomNumber,
-        h.address AS hospitalAddress,
+        COALESCE(h.hospital_name, c.hospital_name, 'N/A') AS hospitalName,
+        COALESCE(h.address, 'N/A') AS hospitalAddress,
         h.valid_till AS hospitalValidTill,
         h.hospital_code AS hospitalCode,
+        COALESCE(hc.city_name, c.city, 'N/A') AS hospitalCity,
+        COALESCE(hc.state_name, c.state, 'N/A') AS hospitalState,
+        NULL AS hospitalCategory,
+        h.phone AS hospitalPhone,
+        NULL AS hospitalEmpanelled,
         e.employee_id AS employeeCode,
         e.phone AS employeePhone,
         DATE_FORMAT(e.dob, "%Y-%m-%d") AS employeeDob,
@@ -1838,7 +1904,12 @@ router.get('/claims/:id', verifyToken, async (req, res) => {
         e.department AS employeeDepartment,
         e.email AS employeeEmail,
         e.intercom_number AS employeeIntercom,
-        DATE_FORMAT(e.created_at, "%Y-%m-%d") AS employeeDateOfJoining,
+        DATE_FORMAT(e.date_of_joining, "%Y-%m-%d") AS employeeDateOfJoining,
+        e.designation AS employeeDesignation,
+        e.location AS employeeLocation,
+        e.employment_placement AS employeeDivision,
+        e.category AS employeeCategory,
+        e.grade AS employeeGrade,
         (SELECT DATE_FORMAT(m2.created_at, "%Y-%m-%d") 
          FROM ehc_master m2 
          WHERE m2.employee_id = e.employee_id AND m2.ehc_year < m.ehc_year 
@@ -1847,6 +1918,7 @@ router.get('/claims/:id', verifyToken, async (req, res) => {
        JOIN employees e ON c.employee_id = e.employee_id
        LEFT JOIN ehc_master m ON c.id = m.claim_id
        LEFT JOIN hospitals h ON c.hospital_id = h.id
+       LEFT JOIN cities hc ON h.city_id = hc.id
        WHERE c.id = ?`,
       [id]
     );

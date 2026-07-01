@@ -275,20 +275,51 @@ router.get('/current', verifyToken, async (req, res) => {
     let hospitalDetails = null;
     if (ehcRequest && ehcRequest.hospital_id) {
       const [hospitals] = await db.promise().query(
-        'SELECT * FROM hospitals WHERE id = ?',
+        `SELECT h.*, c.city_name, c.state_name 
+         FROM hospitals h 
+         LEFT JOIN cities c ON h.city_id = c.id 
+         WHERE h.id = ?`,
         [ehcRequest.hospital_id]
       );
       hospitalDetails = hospitals && hospitals.length > 0 ? hospitals[0] : null;
     }
 
-    return res.json({
+    const employeeRecord = employeeDetails ? {
+      designation: employeeDetails.designation || null,
+      email: employeeDetails.email || null,
+      date_of_joining: employeeDetails.date_of_joining || null,
+      intercom_number: employeeDetails.intercom_number || null,
+      location: employeeDetails.location || null,
+      division: employeeDetails.employment_placement || null,
+      category: employeeDetails.category || null,
+      grade: employeeDetails.grade || null
+    } : null;
+
+    const hospitalRecord = hospitalDetails ? {
+      hospital_name: hospitalDetails.hospital_name || null,
+      hospital_address: hospitalDetails.address || null,
+      hospital_city: hospitalDetails.city_name || null,
+      hospital_state: hospitalDetails.state_name || null,
+      hospital_category: null,
+      hospital_phone: hospitalDetails.phone || null,
+      hospital_valid_till: hospitalDetails.valid_till || null,
+      hospital_code: hospitalDetails.hospital_code || null
+    } : null;
+
+    const apiResponse = {
       success: true,
       employee: employeeDetails,
       ehcRequest: ehcRequest,
       currentStatus: ehcRequest ? ehcRequest.request_status : null,
       hospital: hospitalDetails,
       requestScope: ehcRequest ? ehcRequest.request_scope : null
-    });
+    };
+
+    console.log("employeeRecord:", employeeRecord);
+    console.log("hospitalRecord:", hospitalRecord);
+    console.log("apiResponse:", apiResponse);
+
+    return res.json(apiResponse);
 
   } catch (error) {
     console.error('Fetch Current EHC Request Error:', error);

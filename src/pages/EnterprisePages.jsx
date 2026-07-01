@@ -1915,16 +1915,29 @@ export const ApproveRejectPage = () => {
           ehcRequestScope: claim.ehcRequestScope || '',
           ehcYear: claim.ehcYear || '',
           ehcRequestDate: claim.ehcRequestDate || '',
+          hospitalName: claim.hospitalName || 'N/A',
           hospitalAddress: claim.hospitalAddress || '',
           hospitalValidTill: claim.hospitalValidTill || '',
           hospitalCode: claim.hospitalCode || '',
+          hospitalCity: claim.hospitalCity || '',
+          hospitalState: claim.hospitalState || '',
+          hospitalCategory: claim.hospitalCategory || '',
+          hospitalPhone: claim.hospitalPhone || '',
+          hospitalEmpanelled: claim.hospitalEmpanelled || '',
           employeeCode: claim.employeeCode || '',
           employeePhone: claim.employeePhone || '',
           employeeDob: claim.employeeDob || '',
           employeeGender: claim.employeeGender || '',
           employeeDepartment: claim.employeeDepartment || '',
-          lastEhcDate: claim.lastEhcDate || '',
           employeeEmail: claim.employeeEmail || '',
+          employeeIntercom: claim.employeeIntercom || '',
+          employeeDateOfJoining: claim.employeeDateOfJoining || '',
+          employeeGrade: claim.employeeGrade || '',
+          employeeLocation: claim.employeeLocation || '',
+          employeeDivision: claim.employeeDivision || '',
+          employeeCategory: claim.employeeCategory || '',
+          employeeDesignation: claim.employeeDesignation || '',
+          lastEhcDate: claim.lastEhcDate || '',
           dependents: claim.dependents || []
         };
       });
@@ -2913,7 +2926,7 @@ export const ApproveRejectPage = () => {
                               </Grid>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">EMPLOYMENT STATUS</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcCategory || 'N/A'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeCategory || 'N/A'}</Typography>
                               </Grid>
                               
                               <Grid item xs={12} sm={6} md={4}>
@@ -2931,7 +2944,7 @@ export const ApproveRejectPage = () => {
 
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">DESIGNATION</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcDesignation || 'N/A'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeDesignation || 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">GENDER</Typography>
@@ -2957,15 +2970,15 @@ export const ApproveRejectPage = () => {
 
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">DIVISION / UNIT</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcEmploymentPlacement || 'N/A'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeDivision || 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={6} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">INTERCOM NUMBER</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.ehcIntercomNumber || 'N/A'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.employeeIntercom || 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={12} md={4}>
                                 <Typography variant="caption" color="text.secondary" display="block">EMAIL ID</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50', wordBreak: 'break-all' }}>{selectedReq.employeeEmail || selectedReq.email || 'N/A'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50', wordBreak: 'break-all' }}>{selectedReq.employeeEmail || 'N/A'}</Typography>
                               </Grid>
                             </Grid>
                           </Card>
@@ -3117,32 +3130,28 @@ export const ApproveRejectPage = () => {
                             <Grid container spacing={2}>
                               <Grid item xs={12} sm={6}>
                                 <Typography variant="caption" color="text.secondary" display="block">HOSPITAL NAME</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.hospital}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.hospitalName || 'N/A'}</Typography>
                               </Grid>
                               <Grid item xs={12} sm={6}>
                                 <Typography variant="caption" color="text.secondary" display="block">CITY</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.city || '—'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.hospitalCity || 'N/A'}</Typography>
                               </Grid>
                               
                               <Grid item xs={12}>
                                 <Typography variant="caption" color="text.secondary" display="block">HOSPITAL ADDRESS</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.hospitalAddress || '—'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.hospitalAddress || 'N/A'}</Typography>
                               </Grid>
                               
                               <Grid item xs={12} sm={6}>
                                 <Typography variant="caption" color="text.secondary" display="block">STATE</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.state || '—'}</Typography>
-                              </Grid>
-                              <Grid item xs={12} sm={6}>
-                                <Typography variant="caption" color="text.secondary" display="block">HOSPITAL CATEGORY</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>Multi Speciality</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedReq.hospitalState || 'N/A'}</Typography>
                               </Grid>
                               
                               <Grid item xs={12}>
                                 <Typography variant="caption" color="text.secondary" display="block">EMPANELLED HOSPITAL</Typography>
                                 <Chip 
-                                  label={getEmpanelledStatus(selectedReq.hospitalValidTill) === 'No (Expired)' ? 'No' : 'Yes'} 
-                                  color={getEmpanelledStatus(selectedReq.hospitalValidTill) === 'No (Expired)' ? 'error' : 'success'} 
+                                  label={selectedReq.hospitalEmpanelled !== undefined && selectedReq.hospitalEmpanelled !== null && selectedReq.hospitalEmpanelled !== 'N/A' ? selectedReq.hospitalEmpanelled : (getEmpanelledStatus(selectedReq.hospitalValidTill) === 'No (Expired)' ? 'No' : 'Yes')} 
+                                  color={(selectedReq.hospitalEmpanelled === 'No' || getEmpanelledStatus(selectedReq.hospitalValidTill) === 'No (Expired)') ? 'error' : 'success'} 
                                   size="small" 
                                   sx={{ fontWeight: 700, borderRadius: 1.5, mt: 0.5 }} 
                                 />
