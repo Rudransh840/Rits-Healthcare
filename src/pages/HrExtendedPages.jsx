@@ -1794,33 +1794,29 @@ export const HrWaitingDocsPage = () => {
                 </Typography>
                 <Card variant="outlined" sx={{ borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', border: '1px solid rgba(0,0,0,0.08)', p: 2, bgcolor: '#FFFFFF' }}>
                   <Grid container spacing={2}>
-                    <Grid item xs={12} sm={6} md={1.7}>
+                    <Grid item xs={12} sm={4} md={4}>
                       <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '12px', fontWeight: 500, textTransform: 'uppercase' }}>EMPLOYEE NAME</Typography>
                       <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '16px', mt: 0.5 }}>{selectedReq.name}</Typography>
                     </Grid>
-                    <Grid item xs={12} sm={6} md={1.7}>
+                    <Grid item xs={12} sm={4} md={4}>
                       <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '12px', fontWeight: 500, textTransform: 'uppercase' }}>EMPLOYEE ID</Typography>
                       <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '16px', mt: 0.5 }}>#{selectedReq.empId}</Typography>
                     </Grid>
-                    <Grid item xs={12} sm={6} md={1.7}>
+                    <Grid item xs={12} sm={4} md={4}>
                       <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '12px', fontWeight: 500, textTransform: 'uppercase' }}>DEPARTMENT</Typography>
                       <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '16px', mt: 0.5 }}>{selectedReq.department}</Typography>
                     </Grid>
-                    <Grid item xs={12} sm={6} md={1.7}>
-                      <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '12px', fontWeight: 500, textTransform: 'uppercase' }}>SPOUSE NAME</Typography>
-                      <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '16px', mt: 0.5 }}>{selectedReq.spouseName || 'N/A'}</Typography>
-                    </Grid>
-                    <Grid item xs={12} sm={6} md={1.7}>
+                    <Grid item xs={12} sm={4} md={4}>
                       <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '12px', fontWeight: 500, textTransform: 'uppercase' }}>HOSPITAL NAME</Typography>
                       <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '16px', mt: 0.5 }}>{selectedReq.hospital || 'N/A'}</Typography>
                     </Grid>
-                    <Grid item xs={12} sm={6} md={1.7}>
+                    <Grid item xs={12} sm={4} md={4}>
                       <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '12px', fontWeight: 500, textTransform: 'uppercase' }}>CHECKUP DATE</Typography>
                       <Typography sx={{ fontWeight: 700, color: '#2C3E50', fontSize: '16px', mt: 0.5 }}>
                         {selectedReq.checkupDate ? new Date(selectedReq.checkupDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A'}
                       </Typography>
                     </Grid>
-                    <Grid item xs={12} md={1.8}>
+                    <Grid item xs={12} sm={4} md={4}>
                       <Box sx={{ p: 1, bgcolor: '#FFF5F5', borderRadius: 2.5, border: '1px solid #FFCDD2', textAlign: 'center' }}>
                         <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '10px', fontWeight: 600, textTransform: 'uppercase' }}>CLAIM AMOUNT</Typography>
                         <Typography sx={{ fontWeight: 800, color: '#C0392B', fontSize: '16px' }}>
