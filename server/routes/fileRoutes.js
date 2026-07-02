@@ -1,5 +1,5 @@
 const { sendEmail } = require('../utils/emailService');
-const { generateAuthorizationPDF, cleanupPDF } = require('../services/authorizationLetterService');
+const { generateAuthorizationPDF, cleanupPDF } = require('../services/latexGenerator');
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
@@ -1644,7 +1644,7 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
           [claim.hospital_id]
         );
         const [[employee]] = await db.promise().query(
-          'SELECT name, email, department, employee_id FROM employees WHERE employee_id = ?',
+          'SELECT id, name, email, department, employee_id, designation FROM employees WHERE employee_id = ?',
           [claim.employee_id]
         );
 
@@ -1655,33 +1655,48 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
         const hospitalNameResolved = (hospital && hospital.hospital_name) || claim.hospital_name || 'Assigned Hospital';
         const hospitalAddr = (hospital && hospital.address) || '';
 
+        const [[ehcMasterRec]] = await db.promise().query(
+          'SELECT approved_scope, request_scope FROM ehc_master WHERE claim_id = ?',
+          [claim.id]
+        );
+        const ehcApprovedScope = ehcMasterRec ? (ehcMasterRec.approved_scope || ehcMasterRec.request_scope || 'SELF') : 'SELF';
+
         const pdfBaseOpts = {
           claimRef,
           approvalDate,
           employeeName: employee ? employee.name : 'RITES Employee',
           employeeId: employee ? employee.employee_id : '',
-          designation: '',
+          designation: employee ? (employee.designation || '') : '',
           department: employee ? (employee.department || '') : '',
           spouseName: claim.spouse_name || '',
           hospitalName: hospitalNameResolved,
           hospitalAddress: hospitalAddr,
           contactPerson: hospital ? (hospital.contact_person || '') : '',
           hrOfficerName: approverName,
+          ehcApprovedScope: ehcApprovedScope,
         };
 
         if (employee && employee.email) {
-          let empPdfPath = null;
-          try {
-            const empPdf = await generateAuthorizationPDF({ ...pdfBaseOpts, type: 'EMPLOYEE' });
-            empPdfPath = empPdf.filePath;
-          } catch (pdfErr) {
-            console.warn(`[EHC-PDF] Employee PDF generation failed: ${pdfErr.message}`);
+          const empPdf = await generateAuthorizationPDF({ ...pdfBaseOpts, type: 'EMPLOYEE' });
+
+          if (!empPdf || !empPdf.filePath) {
+            throw new Error('Authorization Letter generation returned invalid PDF details.');
           }
 
-          const empAttachments = empPdfPath
-            ? [{ filename: `AuthorizationLetter_${claimRef}_Employee.pdf`, path: empPdfPath }]
-            : [];
+          const pdfExists = fs.existsSync(empPdf.filePath);
+          console.log(`PDF exists: ${pdfExists}`);
 
+          if (!pdfExists) {
+            console.error(`PDF file not found at path: ${empPdf.filePath}`);
+            throw new Error(`PDF file does not exist at: ${empPdf.filePath}`);
+          }
+
+          console.log('Preparing email attachment...');
+          const empAttachments = [{ filename: empPdf.filename, path: empPdf.filePath }];
+          console.log(`Attachment filename: ${empPdf.filename}`);
+          console.log(`Attachment path: ${empPdf.filePath}`);
+
+          console.log('Sending email...');
           const employeeEmailSent = await sendEmail(
             employee.email,
             `Executive Health Checkup Approved – Authorization Letter (${claimRef})`,
@@ -1694,30 +1709,44 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
             empAttachments
           );
 
-          if (empPdfPath) cleanupPDF(empPdfPath);
-
-          if (employeeEmailSent) {
-            await db.promise().query(
-              'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
-              [id, req.user.id, req.user.role, 'EMAIL_SENT_EMPLOYEE',
-               `Authorization letter emailed to employee: ${employee.email}${empAttachments.length ? ' (with PDF attachment)' : ' (no PDF)'}`]
-            );
+          if (!employeeEmailSent) {
+            console.error(`sendMail() failed for employee email: ${employee.email}`);
+            throw new Error(`Email sending to employee failed: ${employee.email}`);
           }
+
+          console.log('Email sent successfully.');
+
+          console.log('Cleaning temporary files...');
+          cleanupPDF(empPdf.filePath);
+
+          await db.promise().query(
+            'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
+            [id, req.user.id, req.user.role, 'EMAIL_SENT_EMPLOYEE',
+             `Authorization letter emailed to employee: ${employee.email} (with PDF attachment)`]
+          );
         }
 
         if (hospital && hospital.email) {
-          let hospPdfPath = null;
-          try {
-            const hospPdf = await generateAuthorizationPDF({ ...pdfBaseOpts, type: 'HOSPITAL' });
-            hospPdfPath = hospPdf.filePath;
-          } catch (pdfErr) {
-            console.warn(`[EHC-PDF] Hospital PDF generation failed: ${pdfErr.message}`);
+          const hospPdf = await generateAuthorizationPDF({ ...pdfBaseOpts, type: 'HOSPITAL' });
+
+          if (!hospPdf || !hospPdf.filePath) {
+            throw new Error('Authorization Letter generation returned invalid PDF details for hospital.');
           }
 
-          const hospAttachments = hospPdfPath
-            ? [{ filename: `AuthorizationLetter_${claimRef}_Hospital.pdf`, path: hospPdfPath }]
-            : [];
+          const pdfExists = fs.existsSync(hospPdf.filePath);
+          console.log(`PDF exists: ${pdfExists}`);
 
+          if (!pdfExists) {
+            console.error(`PDF file not found at path: ${hospPdf.filePath}`);
+            throw new Error(`PDF file does not exist at: ${hospPdf.filePath}`);
+          }
+
+          console.log('Preparing email attachment...');
+          const hospAttachments = [{ filename: hospPdf.filename, path: hospPdf.filePath }];
+          console.log(`Attachment filename: ${hospPdf.filename}`);
+          console.log(`Attachment path: ${hospPdf.filePath}`);
+
+          console.log('Sending email...');
           const hospitalEmailSent = await sendEmail(
             hospital.email,
             `Executive Health Checkup – Authorization Letter (${claimRef})`,
@@ -1729,18 +1758,28 @@ router.put('/approve/:id', verifyToken, authorizeRoles('HR', 'FINANCE_PREPARER',
             hospAttachments
           );
 
-          if (hospPdfPath) cleanupPDF(hospPdfPath);
-
-          if (hospitalEmailSent) {
-            await db.promise().query(
-              'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
-              [id, req.user.id, req.user.role, 'EMAIL_SENT_HOSPITAL',
-               `Authorization letter emailed to hospital: ${hospital.email}${hospAttachments.length ? ' (with PDF attachment)' : ' (no PDF)'}`]
-            );
+          if (!hospitalEmailSent) {
+            console.error(`sendMail() failed for hospital email: ${hospital.email}`);
+            throw new Error(`Email sending to hospital failed: ${hospital.email}`);
           }
+
+          console.log('Email sent successfully.');
+
+          console.log('Cleaning temporary files...');
+          cleanupPDF(hospPdf.filePath);
+
+          await db.promise().query(
+            'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks) VALUES (?, ?, ?, ?, ?)',
+            [id, req.user.id, req.user.role, 'EMAIL_SENT_HOSPITAL',
+             `Authorization letter emailed to hospital: ${hospital.email} (with PDF attachment)`]
+          );
         }
       } catch (emailErr) {
         console.error('[EHC] Email/PDF notification error:', emailErr.message);
+        if (emailErr.stack) {
+          console.error('Stack trace:', emailErr.stack);
+        }
+        return res.status(500).json({ message: emailErr.message || 'Email/PDF notification error' });
       }
     }
 

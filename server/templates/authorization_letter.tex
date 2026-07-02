@@ -1,0 +1,135 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[left=20mm,right=20mm,top=15mm,bottom=20mm]{geometry}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{fancyhdr}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{xcolor}
+\usepackage{colortbl}
+
+\renewcommand{\familydefault}{\rmdefault}
+
+% Set paragraph formatting
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+% Footer configuration
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0.5pt}
+
+\lfoot{\fontsize{8}{10}\selectfont \textbf{Corp. Office:} RITES Bhawan, No. 1, Sector 29, Gurugram - 122001 (Haryana)}
+\rfoot{\fontsize{8}{10}\selectfont \textbf{Regd. Office:} SCO 22, Sector 15, Gurugram - 122001 (Haryana)}
+\cfoot{\fontsize{8}{10}\selectfont CIN: L74899DL1974GOI007227 | Tel: +91-124-2571666 | E-mail: info@rites.com | Website: www.rites.com}
+
+\begin{document}
+
+% ── HEADER ───────────────────────────────────────────────────
+\noindent
+\begin{minipage}[c]{0.2\textwidth}
+  \includegraphics[height=1.2cm]{{{RITES_LOGO_PATH}}}
+\end{minipage}%
+\begin{minipage}[c]{0.6\textwidth}
+  \centering
+  {\fontsize{14}{16}\selectfont \textbf{RITES LIMITED}} \\
+  {\fontsize{9}{11}\selectfont (A Govt. of India Enterprise)} \\
+  {\fontsize{9}{11}\selectfont Schedule 'A' Enterprise of Govt. of India} \\
+  {\fontsize{10}{12}\selectfont \textbf{Corporate HR Department -- Healthcare Division}}
+\end{minipage}%
+\begin{minipage}[c]{0.2\textwidth}
+  \flushright
+  \includegraphics[height=1.0cm]{{{AZADI_LOGO_PATH}}} \hspace{0.1cm}
+  \includegraphics[height=0.8cm]{{{G20_LOGO_PATH}}}
+\end{minipage}
+
+\vspace{0.1cm}
+\hrule height 1.5pt
+\vspace{0.3cm}
+
+% ── REFERENCE & DATE ─────────────────────────────────────────
+\noindent
+\textbf{Ref No:} {{REFERENCE_NUMBER}} \hfill \textbf{Date:} {{LETTER_DATE}}
+
+\vspace{0.3cm}
+
+% ── RECIPIENT ADDRESS ────────────────────────────────────────
+To, \\
+\textbf{The Hospital Administrator}, \\
+\textbf{{{HOSPITAL_NAME}}}, \\
+{{HOSPITAL_ADDRESS}} \\
+{{HOSPITAL_PHONE}}
+
+\vspace{0.3cm}
+
+% ── ATTENTION & VALIDITY ─────────────────────────────────────
+\noindent
+\colorbox{gray!10}{
+  \begin{minipage}{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}
+    \textbf{Kind Attn:} {{ATTENTION_PERSON}} \hfill \textbf{Validity:} {{VALIDITY_DATE}}
+  \end{minipage}
+}
+
+\vspace{0.4cm}
+
+% ── SUBJECT LINE ─────────────────────────────────────────────
+\noindent
+\textbf{Subject: Authorization for Executive Health Checkup (EHC) under RITES Healthcare Scheme}
+
+\vspace{0.2cm}
+
+% ── SALUTATION ───────────────────────────────────────────────
+Dear Sir / Madam,
+
+\vspace{0.1cm}
+RITES Ltd. has empanelled your esteemed hospital for conducting Executive Health Checkups for its employees and their eligible dependents. In this regard, you are hereby requested to arrange the Executive Health Checkup for the following approved participant(s):
+
+\vspace{0.3cm}
+
+% ── APPROVED PARTICIPANTS TABLE ─────────────────────────────
+\noindent
+\begin{tabular}{|l|p{6.5cm}|p{3.5cm}|l|l|}
+\hline
+\rowcolor{gray!15}
+\textbf{S.No.} & \textbf{Name of Participant} & \textbf{Relationship} & \textbf{Gender} & \textbf{Age} \\ \hline
+{{APPROVED_MEMBERS_ROWS}}
+\hline
+\end{tabular}
+
+\vspace{0.3cm}
+
+% ── EMPLOYEE DETAILS ─────────────────────────────────────────
+\noindent
+\colorbox{gray!10}{
+  \begin{minipage}{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}
+    \textbf{Employee Details:} \\
+    Name: {{EMPLOYEE_NAME}} \ | \ Employee ID: {{EMPLOYEE_ID}} \ | \ Department: {{EMPLOYEE_DEPARTMENT}} \ | \ Designation: {{EMPLOYEE_DESIGNATION}}
+  \end{minipage}
+}
+
+\vspace{0.3cm}
+
+% ── BODY CLOSING ─────────────────────────────────────────────
+The hospital is requested to charge the diagnostic fees/packages as per the approved RITES rate structure. Any tests or services availed beyond the approved package shall be billed directly to the employee and paid by them at the counter.
+
+\vspace{0.2cm}
+You are requested to hand over the medical checkup reports to the participants upon completion. The bill / invoice along with a copy of this authorization letter should be forwarded directly to the patient for submission to RITES for reimbursement, or settled as per corporate tie-up instructions where applicable.
+
+\vspace{0.4cm}
+
+% ── SIGNATURE ────────────────────────────────────────────────
+\noindent
+\hfill
+\begin{minipage}{0.5\textwidth}
+  Yours faithfully, \\
+  {{SIGNATURE_IMAGE_BLOCK}}
+  \textbf{({{HR_NAME}})} \\
+  {{HR_DESIGNATION}} \\
+  Corporate HR Department (Healthcare Division) \\
+  RITES Limited, Corporate Office, Gurugram \\
+  Contact: {{HR_PHONE}} \ | \ Email: {{HR_EMAIL}}
+\end{minipage}
+
+\end{document}
