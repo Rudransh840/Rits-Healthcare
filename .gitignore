@@ -1,15 +1,21 @@
 # Dependency directories
+frontend/node_modules/
+backend/node_modules/
 node_modules/
 jspm_packages/
 web_modules/
 
 # Build and distribution
+frontend/build/
+frontend/dist/
 build/
 dist/
 out/
 target/
 
 # Local env files
+frontend/.env
+backend/.env
 .env
 .env.local
 .env.development.local
@@ -24,6 +30,16 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# Runtime Folders
+backend/generated-pdf/*
+!backend/generated-pdf/.gitkeep
+
+backend/temp/*
+!backend/temp/.gitkeep
+
+backend/uploads/*
+!backend/uploads/.gitkeep
+
 # Editor/OS files
 .DS_Store
 Thumbs.db
@@ -34,6 +50,3 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
-
-# Uploads
-server/uploads/

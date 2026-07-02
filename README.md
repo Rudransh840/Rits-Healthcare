@@ -298,40 +298,154 @@ These updates are automatically reflected in the portal.
 
 ---
 
-# 🚀 Installation
+# 📁 Project Structure
 
-## Frontend
-
-```bash
-npm install
-npm start
+```text
+Rits Healthcare/
+├── frontend/
+│   ├── src/                 # React Application Code
+│   ├── public/              # Public Assets & index.html
+│   ├── package.json         # Frontend configuration
+│   └── node_modules/        # Frontend dependencies (Git ignored)
+│
+├── backend/
+│   ├── assets/              # Logos & Signatures for PDF rendering
+│   ├── config/              # Configuration (DB connection, etc.)
+│   ├── controllers/         # Request handling logic
+│   ├── middleware/          # Express middlewares (Auth, Upload)
+│   ├── models/              # Model layer (MySQL interaction)
+│   ├── routes/              # Express API Routes
+│   ├── services/            # Service layer (PDF generation, assignment, etc.)
+│   ├── templates/           # LaTeX & Document Templates
+│   ├── uploads/             # User uploaded documents (Git ignored)
+│   ├── generated-pdf/       # Generated PDF letters (Git ignored)
+│   ├── temp/                # Temp files for compilation (Git ignored)
+│   ├── server.js            # Express Entrypoint
+│   └── package.json         # Backend configuration
+│
+├── database/
+│   ├── migrations/          # SQL database migration scripts
+│   ├── schema/              # Database schema scripts & stubs
+│   ├── seed/                # Seed scripts & stubs
+│   ├── scripts/             # Management scripts & stubs
+│   └── backups/             # Database backups & stubs
+│
+├── tools/
+│   ├── debugging/           # Database inspection & diagnostics scripts
+│   ├── migrations/          # Database alteration & migrations utilities
+│   ├── tests/               # E2E & unit verification tests
+│   ├── inspection/          # Table structures & descriptors
+│   ├── reports/             # Excel exported reports
+│   ├── patches/             # Code-patching tools
+│   └── utilities/           # Development & Admin utilities
+│
+├── docs/                    # Architecture, API & operational manuals
+│
+├── README.md                # Project documentation
+└── .gitignore               # Main ignore configurations
 ```
 
-## Backend
+---
 
-```bash
-cd server
-npm install
-npm run dev
-```
+# ⚙️ Prerequisites
+
+- **Node.js**: v18+ recommended
+- **npm**: v9+ recommended
+- **MySQL Database**: v8.0+
+- **LaTeX Distribution**: MiKTeX or TeX Live (for PDF rendering features)
+
+---
+
+# 🚀 Setup and Installation
+
+### 1. Database Setup
+
+1. Create a MySQL database named `rites_healthcare`.
+2. Run database migrations:
+   ```bash
+   mysql -u root -p rites_healthcare < database/migrations/add_vouchers_table.sql
+   ```
+
+### 2. Backend Setup
+
+1. Navigate to the backend directory and install dependencies:
+   ```bash
+   cd backend
+   npm install
+   ```
+2. Configure the environment variables in `backend/.env`.
+
+### 3. Frontend Setup
+
+1. Navigate to the frontend directory and install dependencies:
+   ```bash
+   cd ../frontend
+   npm install
+   ```
+2. Configure environment variables in `frontend/.env`.
 
 ---
 
 # ⚙️ Environment Variables
 
+### Backend (`backend/.env`)
+
+Create a `.env` file under the `backend/` directory:
 ```env
-PORT=8080
-
-JWT_SECRET=your_secret_key
-
-DB_HOST=localhost
-DB_USER=root
-DB_PASSWORD=your_password
+PORT=8085
+MONGO_URI=mongodb://127.0.0.1:27017/rites_healthcare
+JWT_SECRET=rites_enterprise_secret_key_2026
+UPLOAD_PATH=uploads
+EMAIL_USER=rites.healthacaredemo@gmail.com
+EMAIL_PASS=meak psci jxwp vxaf
 DB_NAME=rites_healthcare
-
-EMAIL_USER=your_email
-EMAIL_PASSWORD=your_password
 ```
+
+### Frontend (`frontend/.env`)
+
+Create a `.env` file under the `frontend/` directory:
+```env
+REACT_APP_API_URL=http://localhost:8085
+REACT_APP_APP_NAME=Rites Healthcare
+REACT_APP_COMPANY_NAME=Enterprise Health Management
+```
+
+---
+
+# 🏃 Running the Project
+
+### Running the Backend Server
+```bash
+cd backend
+npm start
+```
+
+### Running the Frontend Client
+```bash
+cd frontend
+npm start
+```
+
+---
+
+# 📦 Production Build
+
+To compile the React production bundle, run:
+```bash
+cd frontend
+npm run build
+```
+This generates the optimized build folder under `frontend/build/`.
+
+---
+
+# 🏛️ Project Architecture
+
+The platform follows a clean, decoupled architecture:
+1. **Frontend (React)**: Handles UI, page routing, and states, communicating asynchronously via Axios clients against API endpoints.
+2. **Backend (Express)**: Manages API routes, roles, business logic, file storage, email notifications, and LaTeX-based dynamic document rendering.
+3. **Database (MySQL)**: Centralized relational repository for claims, vouchers, employees, and transaction records.
+4. **SAP Connector**: Facilitates pulled REST requests and push updates for SAP systems.
 
 ---
 
@@ -348,3 +462,4 @@ To provide a centralized healthcare management ecosystem for employees, HR, fina
 Enterprise Internal Healthcare Platform
 
 RITES Limited
+
