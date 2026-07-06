@@ -1,8 +1,153 @@
 const express = require('express');
 const db = require('../config/db');
 const { sendEmail } = require('../utils/emailService');
+const { verifyToken, authorizeRoles } = require('../middleware/auth');
+const { verifyClaimOwnership } = require('../middleware/claimOwnership');
+const sapService = require('../services/sapService');
 
 const router = express.Router();
+
+/**
+ * @route   POST /api/sap/send-voucher
+ * @desc    Transmit voucher data to SAP integration service
+ * @access  Private (FINANCE_PREPARER, ADMIN)
+ */
+router.post('/send-voucher', verifyToken, authorizeRoles('FINANCE_PREPARER', 'ADMIN'), verifyClaimOwnership, async (req, res) => {
+  const { voucherId } = req.body;
+
+  if (!voucherId) {
+    return res.status(400).json({ message: 'Missing voucherId in request body.' });
+  }
+
+  try {
+    // 1. Fetch voucher details
+    const [vouchers] = await db.promise().query('SELECT * FROM vouchers WHERE id = ?', [voucherId]);
+    if (!vouchers || vouchers.length === 0) {
+      return res.status(404).json({ message: 'Voucher not found.' });
+    }
+    const voucher = vouchers[0];
+
+    // 2. Idempotency and Status Validation
+    if (voucher.status === 'SENT_TO_SAP') {
+      return res.status(409).json({ message: 'Voucher already sent to SAP.' });
+    }
+    if (voucher.status !== 'GENERATED') {
+      return res.status(400).json({ message: `Voucher is not in GENERATED state. Current status: ${voucher.status}.` });
+    }
+
+    // 3. Construct voucher transmission payload
+    const voucherPayload = {
+      voucher_id: voucher.id,
+      voucher_number: voucher.voucher_number,
+      voucher_amount: voucher.voucher_amount,
+      payee_name: voucher.payee_name,
+      payment_destination: voucher.payment_destination,
+      claim_id: voucher.claim_id
+    };
+
+    // 4. Send to SAP (Transaction-Free step - outside SQL transaction)
+    let transmissionResult;
+    try {
+      transmissionResult = await sapService.sendVoucher(voucherPayload);
+    } catch (sapError) {
+      // Failure does NOT change database, returns 502 Bad Gateway
+      return res.status(502).json({
+        success: false,
+        message: 'SAP transmission failed: ' + sapError.message
+      });
+    }
+
+    const { sapReference, correlationId } = transmissionResult;
+
+    // 5. Database update inside a transaction
+    const connection = await db.promise().getConnection();
+    try {
+      await connection.beginTransaction();
+
+      // Lock voucher for update and re-verify status to be absolutely concurrent-safe
+      const [lockVouchers] = await connection.query('SELECT status FROM vouchers WHERE id = ? FOR UPDATE', [voucherId]);
+      if (lockVouchers[0].status !== 'GENERATED') {
+        await connection.rollback();
+        connection.release();
+        return res.status(409).json({ message: 'Voucher status changed concurrently.' });
+      }
+
+      // Update voucher status, sap_reference, sap_sent_at, sap_sent_by
+      await connection.query(
+        `UPDATE vouchers 
+         SET status = 'SENT_TO_SAP', 
+             voucher_status = 'SENT_TO_SAP', 
+             sap_sent_at = CURRENT_TIMESTAMP, 
+             sap_sent_by = ?,
+             sap_reference = ? 
+         WHERE id = ?`, 
+        [req.user.employee_id, sapReference, voucherId]
+      );
+
+      // Log approvals and audit logs
+      await connection.query(
+        'INSERT INTO approvals (claim_id, approver_id, approver_role, action_taken, remarks, old_status, new_status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [voucher.claim_id, req.user.id, req.user.role, 'SENT_TO_SAP', `Voucher sent to SAP for payment processing. Correlation ID: ${correlationId}`, 'VOUCHER_GENERATED', 'SENT_TO_SAP']
+      );
+
+      await connection.query(
+        'INSERT INTO audit_logs (employee_id, action, entity_type, entity_id, description) VALUES (?, ?, ?, ?, ?)',
+        [req.user.id, 'SENT_TO_SAP', 'CLAIM', voucher.claim_id, `Voucher ${voucher.voucher_number} marked as transmitted to SAP. Ref: ${sapReference}`]
+      );
+
+      await connection.commit();
+      connection.release();
+
+      // Trigger Notification for employee (outside transaction)
+      try {
+        const [[claim]] = await db.promise().query(
+          'SELECT employee_id FROM claims WHERE id = ?',
+          [voucher.claim_id]
+        );
+        if (claim) {
+          const [[empDetails]] = await db.promise().query(
+            'SELECT id FROM employees WHERE employee_id = ?',
+            [claim.employee_id]
+          );
+          if (empDetails && empDetails.id) {
+            const { createNotification } = require('../services/notificationService');
+            const { NOTIFICATION_TYPES, notificationRouteBuilder } = require('../utils/notificationHelper');
+            createNotification({
+              recipientId: empDetails.id,
+              claimId: voucher.claim_id,
+              notificationType: NOTIFICATION_TYPES.PAYMENT_RELEASED,
+              title: 'Voucher Sent to SAP',
+              message: 'Your claim voucher has been sent to SAP for payment processing.',
+              actionUrl: notificationRouteBuilder.buildEmployeeClaimUrl(voucher.claim_id)
+            });
+          }
+        }
+      } catch (notifyErr) {
+        console.error('Failed to trigger employee notification:', notifyErr);
+      }
+
+      // Return consistent success response contract
+      return res.status(200).json({
+        success: true,
+        message: 'Voucher successfully sent to SAP.',
+        voucherId: voucher.id,
+        voucherStatus: 'SENT_TO_SAP',
+        sapReference,
+        correlationId
+      });
+
+    } catch (dbError) {
+      await connection.rollback();
+      connection.release();
+      console.error('Database transaction failed during send-voucher updates:', dbError);
+      return res.status(500).json({ message: 'Internal server error committing transmission records.' });
+    }
+
+  } catch (error) {
+    console.error('Send to SAP Error:', error);
+    return res.status(500).json({ message: 'Server error processing send-voucher request.' });
+  }
+});
 
 /**
  * @route   POST /api/sap/payment-update

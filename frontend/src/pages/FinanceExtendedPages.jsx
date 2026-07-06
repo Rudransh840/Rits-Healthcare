@@ -1802,7 +1802,7 @@ export const FinanceVouchersPage = () => {
   const handleSendToSap = async (voucherId) => {
     try {
       setSubmitting(true);
-      const res = await apiClient.post(`/api/vouchers/send-to-sap/${voucherId}`);
+      const res = await apiClient.post('/api/sap/send-voucher', { voucherId });
       setToastMsg(res.data.message || 'Voucher sent to SAP successfully!');
       setToastSeverity('success');
       setToastOpen(true);

@@ -57,12 +57,14 @@ async function checkClaimOwnership(claimId, user) {
 const verifyClaimOwnership = async (req, res, next) => {
   try {
     const { id, claimId, voucherId } = req.params;
+    const bodyVoucherId = req.body ? req.body.voucherId : null;
+    const resolvedVoucherId = voucherId || bodyVoucherId;
     let resolvedClaimId = id || claimId;
 
-    if (voucherId) {
+    if (resolvedVoucherId) {
       const [[voucher]] = await db.promise().query(
         'SELECT claim_id FROM vouchers WHERE id = ?',
-        [voucherId]
+        [resolvedVoucherId]
       );
       if (!voucher) {
         return res.status(404).json({ message: 'Voucher not found' });
