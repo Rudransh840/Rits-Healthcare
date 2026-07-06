@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ClaimTimeline, RejectionDialog, ClarificationDialog } from '../components/ClaimTimeline';
 import {
@@ -1008,34 +1008,72 @@ export const FinanceReimbursementReviewPage = () => {
           return ['HR_APPROVED', 'FINANCE_REVIEW_PENDING', 'FINANCE_PREPARER_CLARIFICATION_REQUIRED'].includes(s);
         })
         .map(claim => ({
-          id: String(claim.id),
-          empId: claim.uploadedBy || 'N/A',
-          name: claim.employeeName || `Employee (${claim.uploadedBy || 'N/A'})`,
-          department: claim.department || 'N/A',
-          hospital: claim.hospitalName || 'N/A',
-          checkupDate: claim.checkupDate || null,
-          claimAmount: claim.claimAmount || 0,
-          hrRecommendedAmount: claim.hrRecommendedAmount || 0,
-          spouseName: claim.spouseName || 'N/A',
-          filepath: claim.filepath || '',
-          summaryReportPath: claim.summaryReportPath || '',
-          hrRecommendationLetter: claim.hrRecommendationLetter || '',
-          employeeAcknowledgement: claim.employeeAcknowledgement || 0,
-          hrRecommendation: claim.hrRecommendation || 0,
-          hrRemarks: claim.hrRemarks || '',
-          status: claim.status,
-          rawStatus: claim.rawStatus || claim.status,
-          admissibleAmount: claim.admissibleAmount || null,
-          financeRemarks: claim.financeRemarks || '',
-          clarificationRemarks: claim.clarificationRemarks || '',
-          rejectedBy: claim.rejectedBy || '',
-          rejectionReason: claim.rejectionReason || '',
-          rejectionDate: claim.rejectionDate || null,
-          voucherNumber: claim.voucherNumber || claim.voucher_number || null,
-          claimType: claim.claimType || 'MEDICAL_BILL',
-          assigned_finance_id: claim.assigned_finance_id || null,
-          assigned_hr_id: claim.assigned_hr_id || null
-        }));
+  id: String(claim.id),
+
+  empId: claim.employeeCode || claim.uploadedBy || 'N/A',
+
+  name: claim.employeeName || claim.ehcEmployeeName || 'N/A',
+
+  department: claim.employeeDepartment || claim.ehcDepartment || 'N/A',
+
+  designation: claim.employeeDesignation || claim.ehcDesignation || 'N/A',
+
+  location: claim.employeeLocation || 'N/A',
+
+  grade: claim.employeeGrade || 'N/A',
+
+  email: claim.employeeEmail || 'N/A',
+
+  phone: claim.employeePhone || 'N/A',
+
+  intercom: claim.employeeIntercom || claim.ehcIntercomNumber || 'N/A',
+
+  hospital: claim.hospitalName || 'N/A',
+
+  checkupDate: claim.checkup_date || claim.checkupDate || null,
+
+  claimAmount: Number(claim.claimAmount) || 0,
+
+  hrRecommendedAmount: Number(claim.hrRecommendedAmount) || 0,
+
+  spouseName: claim.spouseName || 'N/A',
+
+  filepath: claim.filepath || '',
+
+  summaryReportPath: claim.summaryReportPath || '',
+
+  hrRecommendationLetter: claim.hrRecommendationLetter || '',
+
+  employeeAcknowledgement: claim.employeeAcknowledgement || 0,
+
+  hrRecommendation: claim.hrRecommendation || 0,
+
+  hrRemarks: claim.hrRemarks || '',
+
+  status: claim.status,
+
+  rawStatus: claim.rawStatus || claim.status,
+
+  admissibleAmount: claim.admissibleAmount,
+
+  financeRemarks: claim.financeRemarks || '',
+
+  clarificationRemarks:
+    claim.clarification_remarks ||
+    claim.clarificationRemarks ||
+    '',
+
+  voucherNumber:
+    claim.voucherNumber ||
+    claim.voucher_number ||
+    null,
+
+  claimType: claim.claimType || 'MEDICAL_BILL',
+
+  assigned_finance_id: claim.assigned_finance_id,
+
+  assigned_hr_id: claim.assigned_hr_id
+}));
       
       setClaims(filtered);
     } catch (err) {
@@ -1377,6 +1415,59 @@ export const FinanceReimbursementReviewPage = () => {
                     <Typography variant="caption" color="text.secondary" display="block">DEPARTMENT</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedClaim.department}</Typography>
                   </Grid>
+                  <Grid item xs={6}>
+  <Typography variant="caption" color="text.secondary" display="block">
+    DESIGNATION
+  </Typography>
+  <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
+    {selectedClaim.designation || 'N/A'}
+  </Typography>
+</Grid>
+
+<Grid item xs={6}>
+  <Typography variant="caption" color="text.secondary" display="block">
+    GRADE
+  </Typography>
+  <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
+    {selectedClaim.grade || 'N/A'}
+  </Typography>
+</Grid>
+
+<Grid item xs={6}>
+  <Typography variant="caption" color="text.secondary" display="block">
+    LOCATION
+  </Typography>
+  <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
+    {selectedClaim.location || 'N/A'}
+  </Typography>
+</Grid>
+
+<Grid item xs={6}>
+  <Typography variant="caption" color="text.secondary" display="block">
+    EMAIL
+  </Typography>
+  <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
+    {selectedClaim.email || 'N/A'}
+  </Typography>
+</Grid>
+
+<Grid item xs={6}>
+  <Typography variant="caption" color="text.secondary" display="block">
+    PHONE
+  </Typography>
+  <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
+    {selectedClaim.phone || 'N/A'}
+  </Typography>
+</Grid>
+
+<Grid item xs={6}>
+  <Typography variant="caption" color="text.secondary" display="block">
+    INTERCOM
+  </Typography>
+  <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>
+    {selectedClaim.intercom || 'N/A'}
+  </Typography>
+</Grid>
                   <Grid item xs={6}>
                     <Typography variant="caption" color="text.secondary" display="block">SPOUSE NAME</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 700, color: '#2C3E50' }}>{selectedClaim.spouseName}</Typography>
@@ -2040,6 +2131,7 @@ export const FinanceVouchersPage = () => {
                   <Typography variant="body1" sx={{ fontWeight: 600 }}>{selectedVoucher.department}</Typography>
                 </Grid>
               )}
+              
               {selectedVoucher.claim_type && (
                 <Grid item xs={6}>
                   <Typography variant="caption" color="text.secondary" display="block">CLAIM TYPE</Typography>
