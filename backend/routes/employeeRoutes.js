@@ -156,7 +156,7 @@ router.put('/profile/:empNo', verifyToken, async (req, res) => {
 
     const employee = rows[0];
 
-    // Filter properties to update in MySQL (name, email, department)
+    // Filter properties to update in MySQL (name, email, department, intercom_number)
     let updateFields = [];
     let params = [];
 
@@ -171,6 +171,28 @@ router.put('/profile/:empNo', verifyToken, async (req, res) => {
     if (updateData.department || updateData.sbu) {
       updateFields.push('department = ?');
       params.push((updateData.department || updateData.sbu).trim());
+    }
+    if (updateData.intercomNumber !== undefined || updateData.intercom_number !== undefined) {
+      const val = updateData.intercomNumber !== undefined ? updateData.intercomNumber : updateData.intercom_number;
+      if (val === null) {
+        updateFields.push('intercom_number = ?');
+        params.push(null);
+      } else {
+        const trimmed = String(val).trim();
+        if (trimmed === '') {
+          updateFields.push('intercom_number = ?');
+          params.push(null);
+        } else {
+          if (!/^\d+$/.test(trimmed)) {
+            return res.status(400).json({ message: 'Intercom Number must contain only digits.' });
+          }
+          if (trimmed.length > 20) {
+            return res.status(400).json({ message: 'Intercom Number cannot exceed 20 characters.' });
+          }
+          updateFields.push('intercom_number = ?');
+          params.push(trimmed);
+        }
+      }
     }
 
     if (updateFields.length > 0) {
@@ -199,6 +221,7 @@ router.put('/profile/:empNo', verifyToken, async (req, res) => {
         phoneNo: '',
         designation: updated.role === 'ADMIN' ? 'Administrator' : updated.role,
         sbu: updated.department || 'N/A',
+        intercomNumber: updated.intercom_number,
         profileCompleted: 100,
         dependantDetails: [],
         emergencyContact: [],
@@ -337,8 +360,35 @@ router.delete('/dependants/:id', verifyToken, async (req, res) => {
  */
 router.put('/profile', verifyToken, async (req, res) => {
   try {
-    const { phone, address, bloodGroup, emergencyContact } = req.body;
+    const { phone, address, bloodGroup, emergencyContact, intercomNumber } = req.body;
     const userId = req.user.id;
+
+    // Fetch existing intercom number to prevent accidental data loss if omitted
+    const [existing] = await db.promise().query(
+      'SELECT intercom_number FROM employees WHERE id = ?',
+      [userId]
+    );
+    const existingIntercom = existing[0] ? existing[0].intercom_number : null;
+
+    let finalIntercom = existingIntercom;
+    if (intercomNumber !== undefined) {
+      if (intercomNumber === null) {
+        finalIntercom = null;
+      } else {
+        const trimmed = String(intercomNumber).trim();
+        if (trimmed === '') {
+          finalIntercom = null;
+        } else {
+          if (!/^\d+$/.test(trimmed)) {
+            return res.status(400).json({ message: 'Intercom Number must contain only digits.' });
+          }
+          if (trimmed.length > 20) {
+            return res.status(400).json({ message: 'Intercom Number cannot exceed 20 characters.' });
+          }
+          finalIntercom = trimmed;
+        }
+      }
+    }
 
     let eName = '';
     let ePhone = '';
@@ -356,7 +406,8 @@ router.put('/profile', verifyToken, async (req, res) => {
         blood_group = ?, 
         emergency_contact_name = ?, 
         emergency_contact_phone = ?, 
-        emergency_contact_relation = ? 
+        emergency_contact_relation = ?,
+        intercom_number = ? 
        WHERE id = ?`,
       [
         phone, 
@@ -365,6 +416,7 @@ router.put('/profile', verifyToken, async (req, res) => {
         eName, 
         ePhone, 
         eRelation, 
+        finalIntercom,
         userId
       ]
     );

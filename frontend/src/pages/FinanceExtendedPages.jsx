@@ -496,7 +496,6 @@ export const FinanceHistoryPage = () => {
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [summary, setSummary] = useState({ total: 0, page: 1, limit: 20, totalPages: 0 });
 
   const fetchHistoryClaims = async () => {
     try {
@@ -505,7 +504,6 @@ export const FinanceHistoryPage = () => {
       const res = await apiClient.get('/api/finance/payment-history', { params: { limit: 100 } });
       if (res.data && res.data.success) {
         setPayments(res.data.data || []);
-        setSummary(res.data.summary || { total: 0, page: 1, limit: 20, totalPages: 0 });
       } else {
         throw new Error('Invalid API response structure');
       }

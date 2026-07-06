@@ -2,13 +2,11 @@ import React, { useState, useEffect } from 'react';
 import {
   Grid,
   Card,
-  CardContent,
   Typography,
   Box,
   TextField,
   Button,
   Avatar,
-  Chip,
   Tabs,
   Tab,
   Paper,
@@ -34,7 +32,6 @@ import {
 } from '@mui/material';
 import {
   Person,
-  Work,
   People,
   LocalHospital,
   Save,
@@ -49,7 +46,6 @@ import {
 import { useLocation } from 'react-router-dom';
 import DashboardLayout from '../layouts/DashboardLayout';
 import { apiClient } from '../services/authService';
-import authService from '../services/authService';
 
 const ProfilePage = () => {
   const location = useLocation();
@@ -132,12 +128,28 @@ const ProfilePage = () => {
 
   // Save Tab 0: Personal Information
   const handleSaveInfo = async () => {
+    let trimmedIntercom = null;
+    if (profile.intercomNumber !== undefined && profile.intercomNumber !== null) {
+      trimmedIntercom = String(profile.intercomNumber).trim();
+      if (trimmedIntercom !== '') {
+        if (!/^\d+$/.test(trimmedIntercom)) {
+          setToast({ open: true, msg: 'Intercom Number must contain only digits.', severity: 'error' });
+          return;
+        }
+        if (trimmedIntercom.length > 20) {
+          setToast({ open: true, msg: 'Intercom Number cannot exceed 20 characters.', severity: 'error' });
+          return;
+        }
+      }
+    }
+
     try {
       const payload = {
         phone: profile.phoneNo,
         address: profile.correspondenceAddress || profile.permanentAddress,
         bloodGroup: profile.bloodGroup,
-        emergencyContact: profile.emergencyContact
+        emergencyContact: profile.emergencyContact,
+        intercomNumber: trimmedIntercom
       };
       await apiClient.put('/api/employees/profile', payload);
       setToast({ open: true, msg: 'Personal information details updated successfully.', severity: 'success' });
@@ -162,7 +174,8 @@ const ProfilePage = () => {
             relation: emergencyRelation,
             phoneNo: emergencyPhone
           }
-        ]
+        ],
+        intercomNumber: profile.intercomNumber !== undefined && profile.intercomNumber !== null ? String(profile.intercomNumber).trim() : null
       };
       await apiClient.put('/api/employees/profile', payload);
       setToast({ open: true, msg: 'Emergency contact records saved successfully.', severity: 'success' });
@@ -319,7 +332,7 @@ const ProfilePage = () => {
                     {profile?.name}
                   </Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    Employee ID: {profile?.empNo?.toUpperCase()} | Designation: {profile?.designation}
+                    Employee ID: {profile?.empNo?.toUpperCase()} | Designation: {profile?.designation ?? 'N/A'}
                   </Typography>
                 </Box>
               </Box>
@@ -407,6 +420,17 @@ const ProfilePage = () => {
                     </Select>
                   </FormControl>
                 </Grid>
+                <Grid item xs={12} sm={4}>
+                  <TextField 
+                    fullWidth 
+                    label="Intercom Number" 
+                    name="intercomNumber" 
+                    value={profile?.intercomNumber ?? ''} 
+                    onChange={handleChangeInfo} 
+                    disabled={!isEditingInfo} 
+                    size="small" 
+                  />
+                </Grid>
                 <Grid item xs={12} sm={8}>
                   <TextField 
                     fullWidth 
@@ -428,10 +452,13 @@ const ProfilePage = () => {
                 Enterprise Professional Master Records (EmpData)
               </Typography>
               <Grid container spacing={3} sx={{ bgcolor: '#F8FAFC', p: 1.5, borderRadius: 2 }}>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Role Category" value={profile?.designation || 'N/A'} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Employment Placement" value={profile?.placeOfPosting || 'N/A'} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Joining Date" value={profile?.doj || 'N/A'} disabled size="small" /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Category" value={profile?.empType || 'N/A'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Designation" value={profile?.designation ?? 'N/A'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Category" value={profile?.category ?? 'N/A'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Grade" value={profile?.grade ?? 'N/A'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Employment Placement" value={profile?.empType ?? 'N/A'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Date of Joining" value={profile?.doj ?? 'N/A'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Place of Posting" value={profile?.placeOfPosting ?? 'N/A'} disabled size="small" /></Grid>
+                <Grid item xs={12} sm={4}><TextField fullWidth label="Intercom Number" value={profile?.intercomNumber ?? 'N/A'} disabled size="small" /></Grid>
               </Grid>
             </Card>
           )}

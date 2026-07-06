@@ -122,6 +122,16 @@ router.get('/me', verifyToken, async (req, res) => {
       [employee.employee_id]
     );
 
+    const formatDate = (dateVal) => {
+      if (!dateVal) return null;
+      const d = new Date(dateVal);
+      if (isNaN(d.getTime())) return null;
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    };
+
     // Construct schema-compatible employeeDetails object
     const employeeDetails = {
       empNo: employee.employee_id,
@@ -137,11 +147,13 @@ router.get('/me', verifyToken, async (req, res) => {
       permanentAddress: employee.address || 'N/A',
       sbu: employee.department || 'N/A',
       department: employee.department || 'N/A',
-      designation: 'N/A',
-      placeOfPosting: 'N/A',
-      doj: 'N/A',
-      empType: 'N/A',
-      intercomNumber: employee.intercom_number || 'N/A',
+      designation: employee.designation,
+      placeOfPosting: employee.location,
+      doj: formatDate(employee.date_of_joining),
+      empType: employee.employment_placement,
+      category: employee.category,
+      grade: employee.grade,
+      intercomNumber: employee.intercom_number,
       profileCompleted: employee.profile_completed === 1 ? 100 : 15,
       dependantDetails: depRows || [],
       emergencyContact: emergencyContact,
