@@ -26,17 +26,12 @@ import {
   LocationCity,
   MedicalInformation,
   FactCheck,
-  UploadFile,
-  Receipt,
   ExpandLess,
   ExpandMore,
   ChevronRight,
   AccountCircle,
   Person,
   Dashboard,
-  AssignmentInd,
-  CalendarMonth,
-  Folder,
   Analytics,
   Settings,
   People,
@@ -488,7 +483,6 @@ const DashboardLayout = ({ children, title }) => {
               <Collapse in={openFinance} timeout="auto" unmountOnExit onEntering={restoreScroll} onEntered={restoreScroll} onExiting={restoreScroll} onExited={restoreScroll}>
                 <List disablePadding>
                   {renderItem('Reimbursement Queue', '/finance/reimbursement-review', <FactCheck sx={{ fontSize: 18 }} />, true)}
-                  {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Pending Reimbursements', '/finance/pending', <HourglassEmpty sx={{ fontSize: 18 }} />, true)}
                   {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Voucher Management', '/finance/vouchers', <Assignment sx={{ fontSize: 18 }} />, true)}
                   {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Payment History', '/finance/history', <History sx={{ fontSize: 18 }} />, true)}
                   {['FINANCE_PREPARER', 'ADMIN'].includes(r) && renderItem('Approval History', '/finance/export', <FileDownload sx={{ fontSize: 18 }} />, true)}

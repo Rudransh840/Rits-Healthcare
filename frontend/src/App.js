@@ -41,7 +41,6 @@ import {
 } from './pages/HrExtendedPages';
 import {
   FinanceExtendedDashboard,
-  FinancePendingPage,
   FinanceHistoryPage,
   FinanceExportPage,
   FinanceReimbursementReviewPage,
@@ -97,7 +96,6 @@ function App() {
 
           {/* New Finance Extended Pages (Role-based Protected Routes for FINANCE and ADMIN only) */}
           <Route path="/finance/reimbursement-review" element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceReimbursementReviewPage /></ProtectedRoute>} />
-          <Route path="/finance/pending"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER','ADMIN']}><FinancePendingPage /></ProtectedRoute>} />
           <Route path="/finance/history"             element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceHistoryPage /></ProtectedRoute>} />
 
           <Route path="/finance/export"              element={<ProtectedRoute allowedRoles={['FINANCE_PREPARER', 'ADMIN']}><FinanceExportPage /></ProtectedRoute>} />

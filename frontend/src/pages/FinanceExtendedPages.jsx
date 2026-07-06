@@ -58,46 +58,6 @@ import authService, { apiClient } from '../services/authService';
 
 const formatCurrency = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
 
-const getApprovedAmount = (claim) => {
-  if (!claim) return 0;
-
-  const paidAmt =
-    claim.paid_amount !== undefined
-      ? claim.paid_amount
-      : claim.paidAmount;
-
-  const admAmt =
-    claim.admissible_amount !== undefined
-      ? claim.admissible_amount
-      : claim.admissibleAmount;
-
-  const hrRec =
-    claim.hr_recommended_amount !== undefined
-      ? claim.hr_recommended_amount
-      : claim.hrRecommendedAmount;
-
-  const amt =
-    claim.amount !== undefined
-      ? claim.amount
-      : (claim.claimAmount !== undefined ? claim.claimAmount : 0);
-
-  // Highest priority: actual released payment
-  if (paidAmt !== null && paidAmt !== undefined && paidAmt !== '') {
-    return Number(paidAmt);
-  }
-
-  // Second priority: Finance approved/admissible amount
-  if (admAmt !== null && admAmt !== undefined && admAmt !== '') {
-    return Number(admAmt);
-  }
-
-  // Third priority: HR recommended amount
-  if (hrRec !== null && hrRec !== undefined && hrRec !== '') {
-    return Number(hrRec);
-  }
-
-  return Number(amt || 0);
-};
 
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -528,195 +488,33 @@ export const FinanceExtendedDashboard = () => {
   );
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ── 1. PENDING REIMBURSEMENTS PAGE ───────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────────────────────
-export const FinancePendingPage = () => {
-  const [claims, setClaims] = useState([]);
-  const [toastMsg, setToastMsg] = useState('');
-  const [toastOpen, setToastOpen] = useState(false);
-
-  const fetchPendingClaims = async () => {
-    try {
-      const allRes = await apiClient.get('/api/files/all');
-      const filesAll = allRes.data || [];
-
-      const res = await apiClient.get('/api/finance/payments');
-      const mapped = res.data.map(claim => {
-        const rawDbStatus = claim.claim_status || 'PENDING';
-        let internalStatus = 'PENDING';
-        if (claim.payment_status === 'PAID') {
-          internalStatus = 'COMPLETED';
-        } else {
-          internalStatus = 'APPROVED';
-        }
-
-        const matchingFile = filesAll.find(f => String(f.id) === String(claim.claim_id));
-        const enrichedClaim = {
-          ...claim,
-          hr_recommended_amount: matchingFile ? matchingFile.hrRecommendedAmount : claim.hr_recommended_amount,
-          admissible_amount: matchingFile ? matchingFile.admissibleAmount : claim.admissible_amount,
-        };
-
-        return {
-          id: String(claim.claim_id),
-          empId: claim.employee_code || 'N/A',
-          name: claim.employee_name || 'Employee',
-          designation: 'Enterprise Staff',
-          type: claim.claim_type || 'MEDICAL_BILL',
-          hospital: claim.hospital_name || 'RITES HQ Dispensary',
-          amount: getApprovedAmount(enrichedClaim),
-          requested_amount: Number(claim.amount || 0),
-          hr_recommended_amount: enrichedClaim.hr_recommended_amount,
-          admissible_amount: enrichedClaim.admissible_amount,
-          paid_amount: claim.paid_amount,
-          date: claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : '',
-          status: internalStatus,
-          rawStatus: rawDbStatus,
-          priority: 'MEDIUM',
-          bankAcc: '50100' + String(claim.claim_id).padStart(4, '0'),
-          ifsc: 'HDFC0000240',
-          remarks: claim.remarks || ''
-        };
-      });
-      setClaims(mapped.filter(c => c.status === 'APPROVED'));
-    } catch (err) {
-      console.error('Error fetching pending claims:', err);
-      setClaims([]);
-    }
-  };
-
-  useEffect(() => {
-    fetchPendingClaims();
-  }, []);
-
-  const handleVerify = (id) => {
-    setToastMsg(`Sanction details for request ${id} verified. Ready for disbursal.`);
-    setToastOpen(true);
-  };
-
-  return (
-    <DashboardLayout title="Sanctioned Payments Review Log">
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, width: '100%' }}>
-        <Box sx={{ background: 'linear-gradient(135deg, #0A1E36 0%, #061E30 100%)', borderRadius: 3, p: 3, color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.08)' }}>
-          <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>Pending Reimbursement Ledger</Typography>
-          <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.7)' }}>Verify bill items, audit Sanctions, and authorize treasury disbursements for corporate employees.</Typography>
-        </Box>
-
-        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(0,0,0,0.08)', overflow: 'hidden' }}>
-          <TableContainer>
-            <Table size="medium">
-              <TableHead sx={{ bgcolor: '#0A1E36' }}>
-                <TableRow>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Request ID</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Employee</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Hospital</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Bank Account</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Value Amount</TableCell>
-                  <TableCell align="center" sx={{ color: '#fff', fontWeight: 700 }}>Actions</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {claims.length > 0 ? (
-                  claims.map((row) => (
-                    <TableRow key={row.id} hover>
-                      <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
-                      <TableCell sx={{ fontWeight: 600 }}>{row.name}</TableCell>
-                      <TableCell>{row.hospital}</TableCell>
-                      <TableCell>{row.bankAcc} (IFSC: {row.ifsc})</TableCell>
-                      <TableCell sx={{ fontWeight: 700, color: '#C0392B' }}>{formatCurrency(row.amount)}</TableCell>
-                      <TableCell align="center">
-                        <Stack direction="row" spacing={1} justifyContent="center">
-                          <Button size="small" variant="contained" color="primary" onClick={() => handleVerify(row.id)} sx={{ fontSize: '0.72rem', textTransform: 'none', py: 0.25, bgcolor: '#0A3D62' }}>
-                            Verify Bill
-                          </Button>
-                          <Tooltip title="View Attachment Receipt">
-                            <IconButton size="small" onClick={() => { setToastMsg("Viewing attachment document..."); setToastOpen(true); }} sx={{ color: '#008080' }}>
-                              <FilePresent sx={{ fontSize: 16 }} />
-                            </IconButton>
-                          </Tooltip>
-                        </Stack>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={6} align="center" sx={{ py: 6 }}>
-                      <Typography variant="body2" color="text.secondary">All medical invoices verified and cleared.</Typography>
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Card>
-      </Box>
-      <Snackbar open={toastOpen} autoHideDuration={4000} onClose={() => setToastOpen(false)}>
-        <Alert severity="success" onClose={() => setToastOpen(false)} sx={{ fontWeight: 600 }}>{toastMsg}</Alert>
-      </Snackbar>
-    </DashboardLayout>
-  );
-};
-
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ── 3. PAYMENT HISTORY PAGE ──────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 export const FinanceHistoryPage = () => {
-  const [history, setHistory] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [summary, setSummary] = useState({ total: 0, page: 1, limit: 20, totalPages: 0 });
 
   const fetchHistoryClaims = async () => {
     try {
-      const allRes = await apiClient.get('/api/files/all');
-      const filesAll = allRes.data || [];
-
-      const res = await apiClient.get('/api/finance/payments');
-      const mapped = res.data.map(claim => {
-        const rawDbStatus = claim.claim_status || 'PENDING';
-        let internalStatus = 'PENDING';
-        if (claim.payment_status === 'PAID') {
-          internalStatus = 'COMPLETED';
-        } else if (rawDbStatus === 'FINANCE_REJECTED' || rawDbStatus === 'REJECTED' || rawDbStatus === 'HR_REJECTED') {
-          internalStatus = 'REJECTED';
-        } else {
-          internalStatus = 'APPROVED';
-        }
-
-        const matchingFile = filesAll.find(f => String(f.id) === String(claim.claim_id));
-        const enrichedClaim = {
-          ...claim,
-          hr_recommended_amount: matchingFile ? matchingFile.hrRecommendedAmount : claim.hr_recommended_amount,
-          admissible_amount: matchingFile ? matchingFile.admissibleAmount : claim.admissible_amount,
-        };
-
-        return {
-          id: String(claim.claim_id),
-          empId: claim.employee_code || 'N/A',
-          name: claim.employee_name || 'Employee',
-          designation: 'Enterprise Staff',
-          type: claim.claim_type || 'MEDICAL_BILL',
-          hospital: claim.hospital_name || 'RITES HQ Dispensary',
-          amount: getApprovedAmount(enrichedClaim),
-          requested_amount: Number(claim.amount || 0),
-          hr_recommended_amount: enrichedClaim.hr_recommended_amount,
-          admissible_amount: enrichedClaim.admissible_amount,
-          paid_amount: claim.paid_amount,
-          date: claim.payment_date ? new Date(claim.payment_date).toISOString().split('T')[0] : (claim.uploadDate ? new Date(claim.uploadDate).toISOString().split('T')[0] : ''),
-          status: internalStatus,
-          rawStatus: rawDbStatus,
-          priority: 'MEDIUM',
-          bankAcc: '50100' + String(claim.claim_id).padStart(4, '0'),
-          ifsc: 'HDFC0000240',
-          remarks: claim.remarks || '',
-          payment_destination: claim.payment_destination || 'EMPLOYEE',
-          paid_to_name: claim.paid_to_name || claim.employee_name || 'Employee'
-        };
-      });
-      setHistory(mapped.filter(c => c.rawStatus === 'PAID' || ['REJECTED', 'FINANCE_REJECTED', 'HR_REJECTED'].includes(c.rawStatus)));
+      setLoading(true);
+      setError('');
+      const res = await apiClient.get('/api/finance/payment-history', { params: { limit: 100 } });
+      if (res.data && res.data.success) {
+        setPayments(res.data.data || []);
+        setSummary(res.data.summary || { total: 0, page: 1, limit: 20, totalPages: 0 });
+      } else {
+        throw new Error('Invalid API response structure');
+      }
     } catch (err) {
       console.error('Error fetching history claims:', err);
-      setHistory([]);
+      setError('Unable to load payment history.');
+      setPayments([]);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -724,6 +522,26 @@ export const FinanceHistoryPage = () => {
     fetchHistoryClaims();
   }, []);
 
+  if (loading) {
+    return (
+      <DashboardLayout title="Disbursed Funds Archive Logs">
+        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', py: 10, gap: 2 }}>
+          <CircularProgress color="primary" />
+          <Typography sx={{ color: '#6B7280', fontWeight: 600 }}>Loading payment history...</Typography>
+        </Box>
+      </DashboardLayout>
+    );
+  }
+
+  if (error) {
+    return (
+      <DashboardLayout title="Disbursed Funds Archive Logs">
+        <Box sx={{ p: 3 }}>
+          <Alert severity="error" sx={{ borderRadius: 2 }}>{error}</Alert>
+        </Box>
+      </DashboardLayout>
+    );
+  }
 
   return (
     <DashboardLayout title="Disbursed Funds Archive Logs">
@@ -739,42 +557,74 @@ export const FinanceHistoryPage = () => {
               <TableHead sx={{ bgcolor: '#0A1E36' }}>
                 <TableRow>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Request ID</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Payee</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Hospital Particulars</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Voucher Number</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Employee</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Employee ID</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Hospital</TableCell>
                   <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Paid To</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Payment Type</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Amount Disbursed</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Status</TableCell>
-                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Ledger Audit Notes</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Payment Destination</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Amount</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Payment Date</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Payment Status</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>SAP Reference</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Transaction Reference (UTR)</TableCell>
+                  <TableCell sx={{ color: '#fff', fontWeight: 700 }}>Remarks</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
-                {history.map((row) => (
-                  <TableRow key={row.id} hover>
-                    <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.id}</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>{row.name} (Code: #{row.empId})</TableCell>
-                    <TableCell>{row.hospital}</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>{row.rawStatus.includes('REJECTED') ? '-' : row.paid_to_name}</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>{row.rawStatus.includes('REJECTED') ? '-' : (row.payment_destination === 'HOSPITAL' ? 'Hospital' : 'Employee')}</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>{formatCurrency(row.paid_amount !== null && row.paid_amount !== undefined ? row.paid_amount : row.amount)}</TableCell>
-                    <TableCell>
-                      <Chip
-                        label={row.status}
-                        size="small"
-                        sx={{
-                          height: 20,
-                          fontSize: '0.64rem',
-                          fontWeight: 800,
-                          bgcolor: row.status === 'COMPLETED' ? '#E8F8F5' : '#FADBD8',
-                          color: row.status === 'COMPLETED' ? '#1E8449' : '#C0392B',
-                        }}
-                      />
-                    </TableCell>
-                    <TableCell sx={{ fontSize: '0.78rem', color: 'text.secondary', fontStyle: 'italic' }}>
-                      {row.remarks || 'No auditor comments attached.'}
+                {payments.length > 0 ? (
+                  payments.map((row) => (
+                    <TableRow key={row.requestId} hover>
+                      <TableCell sx={{ fontWeight: 700, color: '#0A3D62' }}>{row.requestId}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{row.voucherNumber || 'N/A'}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{row.employeeName || 'N/A'}</TableCell>
+                      <TableCell>{row.employeeId || 'N/A'}</TableCell>
+                      <TableCell>{row.hospitalName || 'N/A'}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>
+                        {row.paymentDestination === 'HOSPITAL' ? (row.hospitalName || 'N/A') : (row.employeeName || 'N/A')}
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>
+                        {row.paymentDestination || 'EMPLOYEE'}
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: 700, color: '#C0392B' }}>
+                        {formatCurrency(row.amount)}
+                      </TableCell>
+                      <TableCell>
+                        {row.paymentDate || 'N/A'}
+                      </TableCell>
+                      <TableCell>
+                        <Chip
+                          label={row.paymentStatus || 'PENDING'}
+                          size="small"
+                          sx={{
+                            height: 20,
+                            fontSize: '0.64rem',
+                            fontWeight: 800,
+                            bgcolor: row.paymentStatus === 'PAID' || row.paymentStatus === 'COMPLETED' ? '#E8F8F5' : '#FADBD8',
+                            color: row.paymentStatus === 'PAID' || row.paymentStatus === 'COMPLETED' ? '#1E8449' : '#C0392B',
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        {row.sapReference || 'N/A'}
+                      </TableCell>
+                      <TableCell>
+                        {row.transactionReference || 'N/A'}
+                      </TableCell>
+                      <TableCell sx={{ fontSize: '0.78rem', color: 'text.secondary', fontStyle: 'italic' }}>
+                        {row.remarks || 'No remarks'}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={13} align="center" sx={{ py: 6 }}>
+                      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
+                        No completed SAP payments found. Payments will automatically appear here after SAP confirms voucher settlement.
+                      </Typography>
                     </TableCell>
                   </TableRow>
-                ))}
+                )}
               </TableBody>
             </Table>
           </TableContainer>
